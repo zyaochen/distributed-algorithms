@@ -259,7 +259,7 @@ def sim_raft(seed: int) -> dict:
 
 
 def sim_multi_raft(seed: int) -> dict:
-    """Compare Multi-Raft heartbeat amplification with and without region hibernation."""
+    """Compare Multi-Raft heartbeat amplification across hibernation and coalescing."""
     _ = seed
     regions = 100_000
     replicas_per_region = 3
@@ -268,10 +268,23 @@ def sim_multi_raft(seed: int) -> dict:
     msg_bytes = 128
 
     raw_msgs_sec = regions * (replicas_per_region - 1) * hb_per_sec
-    hibernated_msgs_sec = int(raw_msgs_sec * active_ratio)
-    # Coalesced heartbeat per node pair across 100 physical nodes:
-    nodes = 100
-    coalesced_msgs_sec = nodes * (nodes - 1) * hb_per_sec
+    active_regions = int(regions * active_ratio)
+    hibernated_msgs_sec = active_regions * (replicas_per_region - 1) * hb_per_sec
+
+    def coalesced_all(n_nodes: int) -> int:
+        return n_nodes * (n_nodes - 1) * hb_per_sec
+
+    def coalesced_active(n_nodes: int, n_active_regions: int) -> int:
+        # Exact expected number of non-empty directed node pairs per tick
+        pairs = n_nodes * (n_nodes - 1)
+        p_hit = (replicas_per_region - 1) / pairs
+        expected_pairs = pairs * (1.0 - (1.0 - p_hit) ** n_active_regions)
+        return round(expected_pairs * hb_per_sec)
+
+    coalesced_100 = coalesced_all(100)
+    coalesced_1000 = coalesced_all(1000)
+    combined_100 = coalesced_active(100, active_regions)
+    combined_1000 = coalesced_active(1000, active_regions)
 
     return {
         "regions": regions,
@@ -280,7 +293,10 @@ def sim_multi_raft(seed: int) -> dict:
         "naive_bandwidth_mb_per_sec": round(raw_msgs_sec * msg_bytes / 1_000_000, 1),
         "hibernated_5pct_msgs_per_sec": hibernated_msgs_sec,
         "hibernated_reduction_pct": round((1 - active_ratio) * 100, 1),
-        "node_coalesced_msgs_per_sec": coalesced_msgs_sec,
+        "node_coalesced_msgs_per_sec": coalesced_100,
+        "node_coalesced_1000_nodes_msgs_per_sec": coalesced_1000,
+        "combined_5pct_coalesced_100_nodes_msgs_per_sec": combined_100,
+        "combined_5pct_coalesced_1000_nodes_msgs_per_sec": combined_1000,
     }
 
 

@@ -20,6 +20,16 @@ class TestSim(unittest.TestCase):
         self.assertTrue(raft["figure8"]["naive_rule_violates_safety"])
         self.assertTrue(raft["figure8"]["raft_rule_prevents_overwrite"])
         self.assertEqual(raft["prevote"]["term_with_prevote"], 1)
+        mr = sim.sim_multi_raft(42)
+        self.assertEqual(mr["node_coalesced_1000_nodes_msgs_per_sec"], 9_990_000)
+        self.assertLess(
+            mr["combined_5pct_coalesced_100_nodes_msgs_per_sec"],
+            mr["node_coalesced_msgs_per_sec"],
+        )
+        self.assertLess(
+            mr["combined_5pct_coalesced_1000_nodes_msgs_per_sec"],
+            mr["hibernated_5pct_msgs_per_sec"],
+        )
         self.assertTrue(sim.sim_merkle(42)["exact_match"])
         self.assertEqual(sim.sim_crdt(42)["unique_final_states"], 1)
         self.assertTrue(sim.sim_lease(42)["stale_client1_with_fencing_rejected"])
