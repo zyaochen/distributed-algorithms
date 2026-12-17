@@ -297,24 +297,41 @@ python3 tools/sim.py merkle
 
 ## 参考文献
 
-[1] Giuseppe DeCandia, Deniz Hastorun, Madan Jampani, Gunavardhan Kakulapati, Avinash Lakshman, Alex Pilchin, Swaminathan Sivasubramanian, Peter Vosshall, Werner Vogels, Dynamo: Amazon's Highly Available Key-value Store, ACM SOSP 2007 (https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)
-[2] David K. Gifford, Weighted Voting for Replicated Data, ACM SOSP 1979 (https://dl.acm.org/doi/10.1145/800215.806583)
-[3] Hagit Attiya, Amotz Bar-Noy, Danny Dolev, Sharing Memory Robustly in Message-Passing Systems, Journal of the ACM 1995 (https://dl.acm.org/doi/10.1145/200836.200869)
-[4] Alan Demers, Dan Greene, Carl Hauser, Wes Irish, John Larson, Scott Shenker, Howard Sturgis, Dan Swinehart, Doug Terry, Epidemic Algorithms for Replicated Database Maintenance, ACM PODC 1987 (https://dl.acm.org/doi/10.1145/41840.41841)
-[5] Douglas B. Terry, Marvin M. Theimer, Karin Petersen, Alan J. Demers, Mike J. Spreitzer, Carl H. Hauser, Managing Update Conflicts in Bayou, a Weakly Connected Replicated Storage System, ACM SOSP 1995 (https://dl.acm.org/doi/10.1145/224056.224070)
-[6] Ralph C. Merkle, A Digital Signature Based on a Conventional Encryption Function, CRYPTO 1987 (https://link.springer.com/chapter/10.1007/3-540-48184-2_32)
-[7] Werner Vogels, Eventually Consistent, Communications of the ACM 2009 (https://dl.acm.org/doi/10.1145/1466443.1466448)
-[8] Avinash Lakshman, Prashant Malik, Cassandra: A Decentralized Structured Storage System, ACM SIGOPS Operating Systems Review 2010 (https://dl.acm.org/doi/10.1145/1773912.1773922)
-[9] Apache Cassandra Documentation, Dynamo Architecture and Tunable Consistency (https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html)
-[10] Apache Cassandra Documentation, Anti-Entropy Repair and Tombstone Garbage Collection (https://cassandra.apache.org/doc/latest/cassandra/managing/operating/repair.html)
-[11] Apache Cassandra Documentation, Hinted Handoff (https://cassandra.apache.org/doc/latest/cassandra/managing/operating/hints.html)
-[12] Apache Cassandra Enhancement Proposal CEP-15, General Purpose Transactions with Accord (https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15%3A+General+Purpose+Transactions)
-[13] ScyllaDB Open-Source Repository, Seastar Share-Nothing Engine, Row-Level Repair and Raft Metadata (https://github.com/scylladb/scylladb)
-[14] Basho Riak KV Open-Source Repository, Distributed Dynamo-Style Key-Value Store (https://github.com/basho/riak_kv)
-[15] Nuno Preguiça, Carlos Baquero, Paulo Sérgio Almeida, Victor Fonte, Ricardo Gonçalves, Dotted Version Vectors: Logical Clocks for Optimistic Replication, arXiv 2010 (https://arxiv.org/abs/1011.5808)
-[16] Kyle Kingsbury (Jepsen), Call Me Maybe: Cassandra (https://aphyr.com/posts/294-call-me-maybe-cassandra)
-[17] Kyle Kingsbury (Jepsen), Call Me Maybe: Riak (https://aphyr.com/posts/285-call-me-maybe-riak)
-[18] Mostafa Elhemali, Niall Gallagher, Nicholas Gordon, Joseph Idziorek, Richard Krog, Colin Lazier, Erben Mo, Akhilesh Mritunjai, Somu Perianayagam, Tim Rath, Sivasubramanian Swaminathan, Christopher Taylor, Amazon DynamoDB: A Scalable, Predictably Performant, and Fully Managed NoSQL Database Service, USENIX ATC 2022 (https://www.usenix.org/conference/atc22/presentation/elhemali)
+[1] Giuseppe DeCandia, Deniz Hastorun, Madan Jampani, Gunavardhan Kakulapati, Avinash Lakshman, Alex Pilchin, Swaminathan Sivasubramanian, Peter Vosshall, Werner Vogels, Dynamo: Amazon's Highly Available Key-value Store, ACM SOSP 2007 [https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)
+
+[2] David K. Gifford, Weighted Voting for Replicated Data, ACM SOSP 1979 [https://dl.acm.org/doi/10.1145/800215.806583](https://dl.acm.org/doi/10.1145/800215.806583)
+
+[3] Hagit Attiya, Amotz Bar-Noy, Danny Dolev, Sharing Memory Robustly in Message-Passing Systems, Journal of the ACM 1995 [https://dl.acm.org/doi/10.1145/200836.200869](https://dl.acm.org/doi/10.1145/200836.200869)
+
+[4] Alan Demers, Dan Greene, Carl Hauser, Wes Irish, John Larson, Scott Shenker, Howard Sturgis, Dan Swinehart, Doug Terry, Epidemic Algorithms for Replicated Database Maintenance, ACM PODC 1987 [https://dl.acm.org/doi/10.1145/41840.41841](https://dl.acm.org/doi/10.1145/41840.41841)
+
+[5] Douglas B. Terry, Marvin M. Theimer, Karin Petersen, Alan J. Demers, Mike J. Spreitzer, Carl H. Hauser, Managing Update Conflicts in Bayou, a Weakly Connected Replicated Storage System, ACM SOSP 1995 [https://dl.acm.org/doi/10.1145/224056.224070](https://dl.acm.org/doi/10.1145/224056.224070)
+
+[6] Ralph C. Merkle, A Digital Signature Based on a Conventional Encryption Function, CRYPTO 1987 [https://link.springer.com/chapter/10.1007/3-540-48184-2_32](https://link.springer.com/chapter/10.1007/3-540-48184-2_32)
+
+[7] Werner Vogels, Eventually Consistent, Communications of the ACM 2009 [https://dl.acm.org/doi/10.1145/1466443.1466448](https://dl.acm.org/doi/10.1145/1466443.1466448)
+
+[8] Avinash Lakshman, Prashant Malik, Cassandra: A Decentralized Structured Storage System, ACM SIGOPS Operating Systems Review 2010 [https://dl.acm.org/doi/10.1145/1773912.1773922](https://dl.acm.org/doi/10.1145/1773912.1773922)
+
+[9] Apache Cassandra Documentation, Dynamo Architecture and Tunable Consistency [https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html](https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html)
+
+[10] Apache Cassandra Documentation, Anti-Entropy Repair and Tombstone Garbage Collection [https://cassandra.apache.org/doc/latest/cassandra/managing/operating/repair.html](https://cassandra.apache.org/doc/latest/cassandra/managing/operating/repair.html)
+
+[11] Apache Cassandra Documentation, Hinted Handoff [https://cassandra.apache.org/doc/latest/cassandra/managing/operating/hints.html](https://cassandra.apache.org/doc/latest/cassandra/managing/operating/hints.html)
+
+[12] Apache Cassandra Enhancement Proposal CEP-15, General Purpose Transactions with Accord [https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15%3A+General+Purpose+Transactions](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15%3A+General+Purpose+Transactions)
+
+[13] ScyllaDB Open-Source Repository, Seastar Share-Nothing Engine, Row-Level Repair and Raft Metadata [https://github.com/scylladb/scylladb](https://github.com/scylladb/scylladb)
+
+[14] Basho Riak KV Open-Source Repository, Distributed Dynamo-Style Key-Value Store [https://github.com/basho/riak_kv](https://github.com/basho/riak_kv)
+
+[15] Nuno Preguiça, Carlos Baquero, Paulo Sérgio Almeida, Victor Fonte, Ricardo Gonçalves, Dotted Version Vectors: Logical Clocks for Optimistic Replication, arXiv 2010 [https://arxiv.org/abs/1011.5808](https://arxiv.org/abs/1011.5808)
+
+[16] Kyle Kingsbury (Jepsen), Call Me Maybe: Cassandra [https://aphyr.com/posts/294-call-me-maybe-cassandra](https://aphyr.com/posts/294-call-me-maybe-cassandra)
+
+[17] Kyle Kingsbury (Jepsen), Call Me Maybe: Riak [https://aphyr.com/posts/285-call-me-maybe-riak](https://aphyr.com/posts/285-call-me-maybe-riak)
+
+[18] Mostafa Elhemali, Niall Gallagher, Nicholas Gordon, Joseph Idziorek, Richard Krog, Colin Lazier, Erben Mo, Akhilesh Mritunjai, Somu Perianayagam, Tim Rath, Sivasubramanian Swaminathan, Christopher Taylor, Amazon DynamoDB: A Scalable, Predictably Performant, and Fully Managed NoSQL Database Service, USENIX ATC 2022 [https://www.usenix.org/conference/atc22/presentation/elhemali](https://www.usenix.org/conference/atc22/presentation/elhemali)
 
 ---
 

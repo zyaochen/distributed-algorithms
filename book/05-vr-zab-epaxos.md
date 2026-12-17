@@ -351,24 +351,41 @@ Cassandra 原本用经典的 Paxos LWT（Lightweight Transactions）支撑单分
 
 ## 参考文献
 
-[1] Brian M. Oki, Barbara H. Liskov, Viewstamped Replication: A New Primary Copy Method to Support Highly-Available Distributed Systems, ACM PODC 1988 (https://doi.org/10.1145/62546.62549)
-[2] Barbara Liskov, James Cowling, Viewstamped Replication Revisited, MIT CSAIL Technical Report MIT-CSAIL-TR-2012-021, 2012 (https://pmg.csail.mit.edu/papers/vr-revisited.pdf)
-[3] TigerBeetle Documentation, Viewstamped Replication Internals (docs/internals/vsr.md) (https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/internals/vsr.md)
-[4] Ramnatthan Alagappan, Aishwarya Ganesan, Eric Lee, Aws Albarghouthi, Vijay Chidambaram, Andrea C. Arpaci-Dusseau, Remzi H. Arpaci-Dusseau, Protocol-Aware Recovery for Consensus-Based Storage, USENIX FAST 2018 (https://www.usenix.org/conference/fast18/presentation/alagappan)
-[5] Flavio Paiva Junqueira, Benjamin C. Reed, Marco Serafini, Zab: High-performance broadcast for primary-backup systems, IEEE/IFIP DSN 2011 (https://doi.org/10.1109/DSN.2011.5958223)
-[6] Patrick Hunt, Mahadev Konar, Flavio P. Junqueira, Benjamin Reed, ZooKeeper: Wait-free Coordination for Internet-scale Systems, USENIX ATC 2010 (https://www.usenix.org/conference/usenix-atc-10/zookeeper-wait-free-coordination-internet-scale-systems)
-[7] Apache ZooKeeper Wiki, Zab 1.0 Specification (https://cwiki.apache.org/confluence/display/ZOOKEEPER/Zab1.0)
-[8] Apache ZooKeeper Documentation, ZooKeeper Internals (https://zookeeper.apache.org/doc/current/zookeeperInternals.html)
-[9] Apache ZooKeeper Repository, Official TLA+ Specifications (zookeeper-specifications) (https://github.com/apache/zookeeper/tree/master/zookeeper-specifications)
-[10] Leslie Lamport, Fast Paxos, Distributed Computing 19(2), 2006 (https://doi.org/10.1007/s00446-006-0005-x)
-[11] Yanhua Mao, Flavio P. Junqueira, Keith Marzullo, Mencius: Building Efficient Replicated State Machines for WANs, USENIX OSDI 2008 (https://www.usenix.org/conference/osdi-08/mencius-building-efficient-replicated-state-machines-wans)
-[12] Iulian Moraru, David G. Andersen, Michael Kaminsky, There Is More Consensus in Egalitarian Parliaments, ACM SOSP 2013 (https://doi.org/10.1145/2517349.2517350)
-[13] Pierre Sutra, On the correctness of Egalitarian Paxos, Information Processing Letters 156, 2020 (https://doi.org/10.1016/j.ipl.2019.105901)
-[14] Sarah Tollman, Seo Jin Park, John Ousterhout, EPaxos Revisited, USENIX NSDI 2021 (https://www.usenix.org/conference/nsdi21/presentation/tollman)
-[15] Apache Cassandra Wiki, CEP-15: General Purpose Transactions (Accord) (https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15:+General+Purpose+Transactions)
-[16] Apache Cassandra, Accord Consensus Library (apache/cassandra-accord) (https://github.com/apache/cassandra-accord)
-[17] CockroachDB Documentation, Multi-Region Capabilities Overview (https://www.cockroachlabs.com/docs/stable/multiregion-overview)
-[18] Tushar Deepak Chandra, Robert Griesemer, Joshua Redstone, Paxos Made Live: An Engineering Perspective, ACM PODC 2007 (https://doi.org/10.1145/1281100.1281103)
+[1] Brian M. Oki, Barbara H. Liskov, Viewstamped Replication: A New Primary Copy Method to Support Highly-Available Distributed Systems, ACM PODC 1988 [https://doi.org/10.1145/62546.62549](https://doi.org/10.1145/62546.62549)
+
+[2] Barbara Liskov, James Cowling, Viewstamped Replication Revisited, MIT CSAIL Technical Report MIT-CSAIL-TR-2012-021, 2012 [https://pmg.csail.mit.edu/papers/vr-revisited.pdf](https://pmg.csail.mit.edu/papers/vr-revisited.pdf)
+
+[3] TigerBeetle Documentation, Viewstamped Replication Internals (docs/internals/vsr.md) [https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/internals/vsr.md](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/internals/vsr.md)
+
+[4] Ramnatthan Alagappan, Aishwarya Ganesan, Eric Lee, Aws Albarghouthi, Vijay Chidambaram, Andrea C. Arpaci-Dusseau, Remzi H. Arpaci-Dusseau, Protocol-Aware Recovery for Consensus-Based Storage, USENIX FAST 2018 [https://www.usenix.org/conference/fast18/presentation/alagappan](https://www.usenix.org/conference/fast18/presentation/alagappan)
+
+[5] Flavio Paiva Junqueira, Benjamin C. Reed, Marco Serafini, Zab: High-performance broadcast for primary-backup systems, IEEE/IFIP DSN 2011 [https://doi.org/10.1109/DSN.2011.5958223](https://doi.org/10.1109/DSN.2011.5958223)
+
+[6] Patrick Hunt, Mahadev Konar, Flavio P. Junqueira, Benjamin Reed, ZooKeeper: Wait-free Coordination for Internet-scale Systems, USENIX ATC 2010 [https://www.usenix.org/conference/usenix-atc-10/zookeeper-wait-free-coordination-internet-scale-systems](https://www.usenix.org/conference/usenix-atc-10/zookeeper-wait-free-coordination-internet-scale-systems)
+
+[7] Apache ZooKeeper Wiki, Zab 1.0 Specification [https://cwiki.apache.org/confluence/display/ZOOKEEPER/Zab1.0](https://cwiki.apache.org/confluence/display/ZOOKEEPER/Zab1.0)
+
+[8] Apache ZooKeeper Documentation, ZooKeeper Internals [https://zookeeper.apache.org/doc/current/zookeeperInternals.html](https://zookeeper.apache.org/doc/current/zookeeperInternals.html)
+
+[9] Apache ZooKeeper Repository, Official TLA+ Specifications (zookeeper-specifications) [https://github.com/apache/zookeeper/tree/master/zookeeper-specifications](https://github.com/apache/zookeeper/tree/master/zookeeper-specifications)
+
+[10] Leslie Lamport, Fast Paxos, Distributed Computing 19(2), 2006 [https://doi.org/10.1007/s00446-006-0005-x](https://doi.org/10.1007/s00446-006-0005-x)
+
+[11] Yanhua Mao, Flavio P. Junqueira, Keith Marzullo, Mencius: Building Efficient Replicated State Machines for WANs, USENIX OSDI 2008 [https://www.usenix.org/conference/osdi-08/mencius-building-efficient-replicated-state-machines-wans](https://www.usenix.org/conference/osdi-08/mencius-building-efficient-replicated-state-machines-wans)
+
+[12] Iulian Moraru, David G. Andersen, Michael Kaminsky, There Is More Consensus in Egalitarian Parliaments, ACM SOSP 2013 [https://doi.org/10.1145/2517349.2517350](https://doi.org/10.1145/2517349.2517350)
+
+[13] Pierre Sutra, On the correctness of Egalitarian Paxos, Information Processing Letters 156, 2020 [https://doi.org/10.1016/j.ipl.2019.105901](https://doi.org/10.1016/j.ipl.2019.105901)
+
+[14] Sarah Tollman, Seo Jin Park, John Ousterhout, EPaxos Revisited, USENIX NSDI 2021 [https://www.usenix.org/conference/nsdi21/presentation/tollman](https://www.usenix.org/conference/nsdi21/presentation/tollman)
+
+[15] Apache Cassandra Wiki, CEP-15: General Purpose Transactions (Accord) [https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15:+General+Purpose+Transactions](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15:+General+Purpose+Transactions)
+
+[16] Apache Cassandra, Accord Consensus Library (apache/cassandra-accord) [https://github.com/apache/cassandra-accord](https://github.com/apache/cassandra-accord)
+
+[17] CockroachDB Documentation, Multi-Region Capabilities Overview [https://www.cockroachlabs.com/docs/stable/multiregion-overview](https://www.cockroachlabs.com/docs/stable/multiregion-overview)
+
+[18] Tushar Deepak Chandra, Robert Griesemer, Joshua Redstone, Paxos Made Live: An Engineering Perspective, ACM PODC 2007 [https://doi.org/10.1145/1281100.1281103](https://doi.org/10.1145/1281100.1281103)
 
 ---
 

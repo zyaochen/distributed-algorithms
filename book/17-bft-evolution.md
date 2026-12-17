@@ -311,27 +311,47 @@ python3 tools/sim.py bft
 
 ## 参考文献
 
-[1] Jim Gray, Notes on Data Base Operating Systems (LNCS Vol. 60, 1978) (https://doi.org/10.1007/3-540-08755-9_9)
-[2] Marshall Pease, Robert Shostak, Leslie Lamport, Reaching Agreement in the Presence of Faults (JACM 1980) (https://lamport.azurewebsites.net/pubs/reaching.pdf)
-[3] Leslie Lamport, Robert Shostak, Marshall Pease, The Byzantine Generals Problem (ACM TOPLAS 1982) (https://lamport.azurewebsites.net/pubs/byz.pdf)
-[4] Leslie Lamport, My Writings: The Byzantine Generals Problem (Author's Historical Note) (https://lamport.azurewebsites.net/pubs/pubs.html#byz)
-[5] Cynthia Dwork, Nancy Lynch, Larry Stockmeyer, Consensus in the Presence of Partial Synchrony (JACM 1988) (https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf)
-[6] Miguel Castro, Barbara Liskov, Practical Byzantine Fault Tolerance (USENIX OSDI 1999) (https://pmg.csail.mit.edu/papers/osdi99.pdf)
-[7] Miguel Castro, Barbara Liskov, Practical Byzantine Fault Tolerance and Proactive Recovery (ACM TOCS 2002) (https://pmg.csail.mit.edu/papers/bft-tocs.pdf)
-[8] Satoshi Nakamoto, Bitcoin: A Peer-to-Peer Electronic Cash System (2008) (https://bitcoin.org/bitcoin.pdf)
-[9] Ethan Buchman, Tendermint: Byzantine Fault Tolerance in the Age of Blockchains (M.Sc. Thesis, 2016) (https://atrium.lib.uoguelph.ca/items/5459099e-67aa-4a23-83ae-d3471d8d8336)
-[10] Ethan Buchman, Jae Kwon, Zarko Milosevic, The latest gossip on BFT consensus (arXiv:1807.04938) (https://arxiv.org/abs/1807.04938)
-[11] CometBFT Authors, cometbft/cometbft: A distributed, Byzantine fault-tolerant, deterministic state machine replication engine (https://github.com/cometbft/cometbft)
-[12] Maofan Yin, Dahlia Malkhi, Michael K. Reiter, Guy Golan Gueta, Ittai Abraham, HotStuff: BFT Consensus with Linearity and Responsiveness (ACM PODC 2019 / arXiv:1803.05069) (https://arxiv.org/abs/1803.05069)
-[13] Rati Gelashvili, Lefteris Kokoris-Kogias, Alberto Sonnino, Alexander Spiegelman, Zhuolun Xiang, Jolteon and Ditto: Network-Adaptive Efficient Consensus with Asynchronous Fallback (FC 2022 / arXiv:2106.10362) (https://arxiv.org/abs/2106.10362)
-[14] Dahlia Malkhi, Kartik Nayak, HotStuff-2: Optimal Two-Phase Responsive BFT (IACR ePrint 2023/397) (https://eprint.iacr.org/2023/397)
-[15] Aptos Labs, aptos-labs/aptos-core: AptosBFT and Quorum Store implementation (https://github.com/aptos-labs/aptos-core)
-[16] George Danezis, Lefteris Kokoris-Kogias, Alberto Sonnino, Alexander Spiegelman, Narwhal and Tusk: A DAG-based Mempool and Efficient BFT Consensus (EuroSys 2022 / arXiv:2105.11827) (https://arxiv.org/abs/2105.11827)
-[17] Alexander Spiegelman, Neil Giridharan, Alberto Sonnino, Lefteris Kokoris-Kogias, Bullshark: DAG BFT Protocols Made Practical (ACM CCS 2022 / arXiv:2201.05677) (https://arxiv.org/abs/2201.05677)
-[18] Kushal Babel, Andrey Chursin, George Danezis, Anastasios Kichidis, Lefteris Kokoris-Kogias, Arun Koshy, Alberto Sonnino, Mingwei Tian, Mysticeti: Reaching the Latency Limits with Uncertified DAGs (ACM SOSP 2024 / arXiv:2310.14821) (https://arxiv.org/abs/2310.14821)
-[19] Elli Androulaki et al., Hyperledger Fabric: A Distributed Operating System for Permissioned Blockchains (EuroSys 2018 / arXiv:1801.10228) (https://arxiv.org/abs/1801.10228)
-[20] Vitalik Buterin, Diego Hernandez, Thor Kamphefner, Khiem Pham, Zhi Qiao, Danny Ryan, Juhyeok Sin, Ying Wang, Yan X Zhang, Combining GHOST and Casper (arXiv:2003.03052) (https://arxiv.org/abs/2003.03052)
-[21] Joachim Neu, Ertem Nusret Tas, David Tse, Ebb-and-Flow Protocols: A Resolution of the Availability-Finality Dilemma (IEEE S&P 2021 / arXiv:2009.04987) (https://arxiv.org/abs/2009.04987)
+[1] Jim Gray, Notes on Data Base Operating Systems (LNCS Vol. 60, 1978) [https://doi.org/10.1007/3-540-08755-9_9](https://doi.org/10.1007/3-540-08755-9_9)
+
+[2] Marshall Pease, Robert Shostak, Leslie Lamport, Reaching Agreement in the Presence of Faults (JACM 1980) [https://lamport.azurewebsites.net/pubs/reaching.pdf](https://lamport.azurewebsites.net/pubs/reaching.pdf)
+
+[3] Leslie Lamport, Robert Shostak, Marshall Pease, The Byzantine Generals Problem (ACM TOPLAS 1982) [https://lamport.azurewebsites.net/pubs/byz.pdf](https://lamport.azurewebsites.net/pubs/byz.pdf)
+
+[4] Leslie Lamport, My Writings: The Byzantine Generals Problem (Author's Historical Note) [https://lamport.azurewebsites.net/pubs/pubs.html#byz](https://lamport.azurewebsites.net/pubs/pubs.html#byz)
+
+[5] Cynthia Dwork, Nancy Lynch, Larry Stockmeyer, Consensus in the Presence of Partial Synchrony (JACM 1988) [https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf](https://groups.csail.mit.edu/tds/papers/Lynch/jacm88.pdf)
+
+[6] Miguel Castro, Barbara Liskov, Practical Byzantine Fault Tolerance (USENIX OSDI 1999) [https://pmg.csail.mit.edu/papers/osdi99.pdf](https://pmg.csail.mit.edu/papers/osdi99.pdf)
+
+[7] Miguel Castro, Barbara Liskov, Practical Byzantine Fault Tolerance and Proactive Recovery (ACM TOCS 2002) [https://pmg.csail.mit.edu/papers/bft-tocs.pdf](https://pmg.csail.mit.edu/papers/bft-tocs.pdf)
+
+[8] Satoshi Nakamoto, Bitcoin: A Peer-to-Peer Electronic Cash System (2008) [https://bitcoin.org/bitcoin.pdf](https://bitcoin.org/bitcoin.pdf)
+
+[9] Ethan Buchman, Tendermint: Byzantine Fault Tolerance in the Age of Blockchains (M.Sc. Thesis, 2016) [https://atrium.lib.uoguelph.ca/items/5459099e-67aa-4a23-83ae-d3471d8d8336](https://atrium.lib.uoguelph.ca/items/5459099e-67aa-4a23-83ae-d3471d8d8336)
+
+[10] Ethan Buchman, Jae Kwon, Zarko Milosevic, The latest gossip on BFT consensus (arXiv:1807.04938) [https://arxiv.org/abs/1807.04938](https://arxiv.org/abs/1807.04938)
+
+[11] CometBFT Authors, cometbft/cometbft: A distributed, Byzantine fault-tolerant, deterministic state machine replication engine [https://github.com/cometbft/cometbft](https://github.com/cometbft/cometbft)
+
+[12] Maofan Yin, Dahlia Malkhi, Michael K. Reiter, Guy Golan Gueta, Ittai Abraham, HotStuff: BFT Consensus with Linearity and Responsiveness (ACM PODC 2019 / arXiv:1803.05069) [https://arxiv.org/abs/1803.05069](https://arxiv.org/abs/1803.05069)
+
+[13] Rati Gelashvili, Lefteris Kokoris-Kogias, Alberto Sonnino, Alexander Spiegelman, Zhuolun Xiang, Jolteon and Ditto: Network-Adaptive Efficient Consensus with Asynchronous Fallback (FC 2022 / arXiv:2106.10362) [https://arxiv.org/abs/2106.10362](https://arxiv.org/abs/2106.10362)
+
+[14] Dahlia Malkhi, Kartik Nayak, HotStuff-2: Optimal Two-Phase Responsive BFT (IACR ePrint 2023/397) [https://eprint.iacr.org/2023/397](https://eprint.iacr.org/2023/397)
+
+[15] Aptos Labs, aptos-labs/aptos-core: AptosBFT and Quorum Store implementation [https://github.com/aptos-labs/aptos-core](https://github.com/aptos-labs/aptos-core)
+
+[16] George Danezis, Lefteris Kokoris-Kogias, Alberto Sonnino, Alexander Spiegelman, Narwhal and Tusk: A DAG-based Mempool and Efficient BFT Consensus (EuroSys 2022 / arXiv:2105.11827) [https://arxiv.org/abs/2105.11827](https://arxiv.org/abs/2105.11827)
+
+[17] Alexander Spiegelman, Neil Giridharan, Alberto Sonnino, Lefteris Kokoris-Kogias, Bullshark: DAG BFT Protocols Made Practical (ACM CCS 2022 / arXiv:2201.05677) [https://arxiv.org/abs/2201.05677](https://arxiv.org/abs/2201.05677)
+
+[18] Kushal Babel, Andrey Chursin, George Danezis, Anastasios Kichidis, Lefteris Kokoris-Kogias, Arun Koshy, Alberto Sonnino, Mingwei Tian, Mysticeti: Reaching the Latency Limits with Uncertified DAGs (ACM SOSP 2024 / arXiv:2310.14821) [https://arxiv.org/abs/2310.14821](https://arxiv.org/abs/2310.14821)
+
+[19] Elli Androulaki et al., Hyperledger Fabric: A Distributed Operating System for Permissioned Blockchains (EuroSys 2018 / arXiv:1801.10228) [https://arxiv.org/abs/1801.10228](https://arxiv.org/abs/1801.10228)
+
+[20] Vitalik Buterin, Diego Hernandez, Thor Kamphefner, Khiem Pham, Zhi Qiao, Danny Ryan, Juhyeok Sin, Ying Wang, Yan X Zhang, Combining GHOST and Casper (arXiv:2003.03052) [https://arxiv.org/abs/2003.03052](https://arxiv.org/abs/2003.03052)
+
+[21] Joachim Neu, Ertem Nusret Tas, David Tse, Ebb-and-Flow Protocols: A Resolution of the Availability-Finality Dilemma (IEEE S&P 2021 / arXiv:2009.04987) [https://arxiv.org/abs/2009.04987](https://arxiv.org/abs/2009.04987)
 
 ---
 

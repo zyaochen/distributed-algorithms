@@ -345,26 +345,45 @@ python3 tools/sim.py flp
 
 ## 参考文献
 
-[1] Michael J. Fischer, Nancy A. Lynch, Michael S. Paterson, Impossibility of Distributed Consensus with One Faulty Process, Journal of the ACM 32(2), 1985 (https://doi.org/10.1145/3149.214121)
-[2] Cynthia Dwork, Nancy Lynch, Larry Stockmeyer, Consensus in the Presence of Partial Synchrony, Journal of the ACM 35(2), 1988 (https://doi.org/10.1145/42282.42283)
-[3] Tushar Deepak Chandra, Sam Toueg, Unreliable Failure Detectors for Reliable Distributed Systems, Journal of the ACM 43(2), 1996 (https://doi.org/10.1145/226643.226647)
-[4] Tushar Deepak Chandra, Vassos Hadzilacos, Sam Toueg, The Weakest Failure Detector for Solving Consensus, Journal of the ACM 43(4), 1996 (https://doi.org/10.1145/234533.234549)
-[5] Michael Ben-Or, Another Advantage of Free Choice: Completely Asynchronous Agreement Protocols, ACM PODC 1983 (https://doi.org/10.1145/800221.806707)
-[6] Eric A. Brewer, Towards Robust Distributed Systems (Invited Talk), ACM PODC 2000 (https://people.eecs.berkeley.edu/~brewer/cs262b-2004/PODC-keynote.pdf)
-[7] Seth Gilbert, Nancy Lynch, Brewer's Conjecture and the Feasibility of Consistent, Available, Partition-Tolerant Web Services, ACM SIGACT News 33(2), 2002 (https://doi.org/10.1145/564585.564601)
-[8] Eric Brewer, CAP Twelve Years Later: How the "Rules" Have Changed, IEEE Computer 45(2), 2012 (https://doi.org/10.1109/MC.2012.37)
-[9] Martin Kleppmann, A Critique of the CAP Theorem, arXiv:1509.05393, 2015 (https://arxiv.org/abs/1509.05393)
-[10] Daniel J. Abadi, Consistency Tradeoffs in Modern Distributed Database System Design: CAP is Only Part of the Story, IEEE Computer 45(2), 2012 (https://doi.org/10.1109/MC.2012.33)
-[11] Joseph M. Hellerstein, Peter Alvaro, Keeping CALM: When Distributed Consistency is Easy, Communications of the ACM 63(9), 2020 (https://doi.org/10.1145/3369736)
-[12] Leslie Lamport, Robert Shostak, Marshall Pease, The Byzantine Generals Problem, ACM TOPLAS 4(3), 1982 (https://doi.org/10.1145/357172.357176)
-[13] Peng Huang, Chuanxiong Guo, Lidong Zhou, Jacob R. Lorch, Yingnong Dang, Murali Chintalapati, Randolph Yao, Gray Failure: The Achilles' Heel of Cloud-Scale Systems, ACM HotOS XVI, 2017 (https://doi.org/10.1145/3102980.3103005)
-[14] James C. Corbett et al., Spanner: Google's Globally-Distributed Database, USENIX OSDI 2012 (https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)
-[15] Eric Brewer, Spanner, TrueTime and the CAP Theorem, Google Research Whitepaper, 2017 (https://research.google/pubs/spanner-truetime-and-the-cap-theorem/)
-[16] Giuseppe DeCandia et al., Dynamo: Amazon's Highly Available Key-value Store, ACM SOSP 2007 (https://doi.org/10.1145/1294261.1294281)
-[17] Patrick Hunt, Mahadev Konar, Flavio P. Junqueira, Benjamin Reed, ZooKeeper: Wait-free Coordination for Internet-scale Systems, USENIX ATC 2010 (https://www.usenix.org/conference/atc10/technical-sessions/presentation/hunt)
-[18] Microsoft Azure Documentation, Consistency levels in Azure Cosmos DB (https://learn.microsoft.com/en-us/azure/cosmos-db/consistency-levels)
-[19] Kyle Kingsbury (Jepsen), MongoDB 4.2.6 Analysis, 2020 (https://jepsen.io/analyses/mongodb-4.2.6)
-[20] etcd Documentation, etcd API Guarantees (https://etcd.io/docs/v3.5/learning/api_guarantees/)
+[1] Michael J. Fischer, Nancy A. Lynch, Michael S. Paterson, Impossibility of Distributed Consensus with One Faulty Process, Journal of the ACM 32(2), 1985 [https://doi.org/10.1145/3149.214121](https://doi.org/10.1145/3149.214121)
+
+[2] Cynthia Dwork, Nancy Lynch, Larry Stockmeyer, Consensus in the Presence of Partial Synchrony, Journal of the ACM 35(2), 1988 [https://doi.org/10.1145/42282.42283](https://doi.org/10.1145/42282.42283)
+
+[3] Tushar Deepak Chandra, Sam Toueg, Unreliable Failure Detectors for Reliable Distributed Systems, Journal of the ACM 43(2), 1996 [https://doi.org/10.1145/226643.226647](https://doi.org/10.1145/226643.226647)
+
+[4] Tushar Deepak Chandra, Vassos Hadzilacos, Sam Toueg, The Weakest Failure Detector for Solving Consensus, Journal of the ACM 43(4), 1996 [https://doi.org/10.1145/234533.234549](https://doi.org/10.1145/234533.234549)
+
+[5] Michael Ben-Or, Another Advantage of Free Choice: Completely Asynchronous Agreement Protocols, ACM PODC 1983 [https://doi.org/10.1145/800221.806707](https://doi.org/10.1145/800221.806707)
+
+[6] Eric A. Brewer, Towards Robust Distributed Systems (Invited Talk), ACM PODC 2000 [https://people.eecs.berkeley.edu/~brewer/cs262b-2004/PODC-keynote.pdf](https://people.eecs.berkeley.edu/~brewer/cs262b-2004/PODC-keynote.pdf)
+
+[7] Seth Gilbert, Nancy Lynch, Brewer's Conjecture and the Feasibility of Consistent, Available, Partition-Tolerant Web Services, ACM SIGACT News 33(2), 2002 [https://doi.org/10.1145/564585.564601](https://doi.org/10.1145/564585.564601)
+
+[8] Eric Brewer, CAP Twelve Years Later: How the "Rules" Have Changed, IEEE Computer 45(2), 2012 [https://doi.org/10.1109/MC.2012.37](https://doi.org/10.1109/MC.2012.37)
+
+[9] Martin Kleppmann, A Critique of the CAP Theorem, arXiv:1509.05393, 2015 [https://arxiv.org/abs/1509.05393](https://arxiv.org/abs/1509.05393)
+
+[10] Daniel J. Abadi, Consistency Tradeoffs in Modern Distributed Database System Design: CAP is Only Part of the Story, IEEE Computer 45(2), 2012 [https://doi.org/10.1109/MC.2012.33](https://doi.org/10.1109/MC.2012.33)
+
+[11] Joseph M. Hellerstein, Peter Alvaro, Keeping CALM: When Distributed Consistency is Easy, Communications of the ACM 63(9), 2020 [https://doi.org/10.1145/3369736](https://doi.org/10.1145/3369736)
+
+[12] Leslie Lamport, Robert Shostak, Marshall Pease, The Byzantine Generals Problem, ACM TOPLAS 4(3), 1982 [https://doi.org/10.1145/357172.357176](https://doi.org/10.1145/357172.357176)
+
+[13] Peng Huang, Chuanxiong Guo, Lidong Zhou, Jacob R. Lorch, Yingnong Dang, Murali Chintalapati, Randolph Yao, Gray Failure: The Achilles' Heel of Cloud-Scale Systems, ACM HotOS XVI, 2017 [https://doi.org/10.1145/3102980.3103005](https://doi.org/10.1145/3102980.3103005)
+
+[14] James C. Corbett et al., Spanner: Google's Globally-Distributed Database, USENIX OSDI 2012 [https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)
+
+[15] Eric Brewer, Spanner, TrueTime and the CAP Theorem, Google Research Whitepaper, 2017 [https://research.google/pubs/spanner-truetime-and-the-cap-theorem/](https://research.google/pubs/spanner-truetime-and-the-cap-theorem/)
+
+[16] Giuseppe DeCandia et al., Dynamo: Amazon's Highly Available Key-value Store, ACM SOSP 2007 [https://doi.org/10.1145/1294261.1294281](https://doi.org/10.1145/1294261.1294281)
+
+[17] Patrick Hunt, Mahadev Konar, Flavio P. Junqueira, Benjamin Reed, ZooKeeper: Wait-free Coordination for Internet-scale Systems, USENIX ATC 2010 [https://www.usenix.org/conference/atc10/technical-sessions/presentation/hunt](https://www.usenix.org/conference/atc10/technical-sessions/presentation/hunt)
+
+[18] Microsoft Azure Documentation, Consistency levels in Azure Cosmos DB [https://learn.microsoft.com/en-us/azure/cosmos-db/consistency-levels](https://learn.microsoft.com/en-us/azure/cosmos-db/consistency-levels)
+
+[19] Kyle Kingsbury (Jepsen), MongoDB 4.2.6 Analysis, 2020 [https://jepsen.io/analyses/mongodb-4.2.6](https://jepsen.io/analyses/mongodb-4.2.6)
+
+[20] etcd Documentation, etcd API Guarantees [https://etcd.io/docs/v3.5/learning/api_guarantees/](https://etcd.io/docs/v3.5/learning/api_guarantees/)
 
 ---
 

@@ -260,32 +260,57 @@ python3 tools/sim.py dst --seed 42
 
 ## 参考文献
 
-[1] Leslie Lamport, Time, Clocks, and the Ordering of Events in a Distributed System, Communications of the ACM 21(7):558–565, 1978 (https://lamport.azurewebsites.net/pubs/time-clocks.pdf)
-[2] K. Mani Chandy, Leslie Lamport, Distributed Snapshots: Determining Global States of Distributed Systems, ACM TOCS 3(1), 1985 (https://doi.org/10.1145/214451.214456)
-[3] Michael J. Fischer, Nancy A. Lynch, Michael S. Paterson, Impossibility of Distributed Consensus with One Faulty Process, JACM 32(2), 1985 (https://doi.org/10.1145/3149.214121)
-[4] Cynthia Dwork, Nancy Lynch, Larry Stockmeyer, Consensus in the Presence of Partial Synchrony, JACM 35(2), 1988 (https://doi.org/10.1145/42282.42283)
-[5] Seth Gilbert, Nancy Lynch, Brewer's Conjecture and the Feasibility of Consistent, Available, Partition-Tolerant Web Services, ACM SIGACT News 33(2), 2002 (https://doi.org/10.1145/564585.564601)
-[6] Daniel J. Abadi, Consistency Tradeoffs in Modern Distributed Database System Design: CAP is Only Part of the Story, IEEE Computer 45(2), 2012 (https://doi.org/10.1109/MC.2012.33)
-[7] Leslie Lamport, Paxos Made Simple, ACM SIGACT News 32(4):51–58, 2001 (https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)
-[8] Brian M. Oki, Barbara H. Liskov, Viewstamped Replication: A New Primary Copy Method to Support Highly-Available Distributed Systems, ACM PODC 1988 (https://doi.org/10.1145/62546.62549)
-[9] Flavio Paiva Junqueira, Benjamin C. Reed, Marco Serafini, Zab: High-performance broadcast for primary-backup systems, IEEE/IFIP DSN 2011 (https://doi.org/10.1109/DSN.2011.5958223)
-[10] Iulian Moraru, David G. Andersen, Michael Kaminsky, There Is More Consensus in Egalitarian Parliaments, ACM SOSP 2013 (https://doi.org/10.1145/2517349.2517350)
-[11] Diego Ongaro, John Ousterhout, In Search of an Understandable Consensus Algorithm (Extended Version), USENIX ATC 2014 (https://raft.github.io/raft.pdf)
-[12] Siyuan Zhou, Shuai Mu, Fault-Tolerant Replication with Pull-Based Consensus in MongoDB, USENIX NSDI 2021 (https://www.usenix.org/conference/nsdi21/presentation/zhou)
-[13] Heidi Howard, Dahlia Malkhi, Alexander Spiegelman, Flexible Paxos: Quorum Intersection Revisited, OPODIS 2016 (https://doi.org/10.4230/LIPIcs.OPODIS.2016.25)
-[14] Alexandre Verbitski et al., Amazon Aurora: Design Considerations for High Throughput Cloud-Native Relational Databases, ACM SIGMOD 2017 (https://doi.org/10.1145/3035918.3056101)
-[15] David Karger et al., Consistent Hashing and Random Trees: Distributed Caching Protocols for Relieving Hot Spots on the World Wide Web, ACM STOC 1997 (https://dl.acm.org/doi/10.1145/258533.258660)
-[16] Giuseppe DeCandia et al., Dynamo: Amazon's Highly Available Key-value Store, ACM SOSP 2007 (https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)
-[17] Maurice P. Herlihy, Jeannette M. Wing, Linearizability: A Correctness Condition for Concurrent Objects, ACM TOPLAS 1990 (https://cs.brown.edu/~mph/HerlihyW90/p463-herlihy.pdf)
-[18] Marc Shapiro, Nuno Preguiça, Carlos Baquero, Marek Zawirski, Conflict-Free Replicated Data Types, SSS 2011 (https://inria.hal.science/inria-00609399/document)
-[19] Jim Gray, Notes on Data Base Operating Systems, LNCS 60, Springer, 1978 (https://doi.org/10.1007/3-540-08755-9_9)
-[20] James C. Corbett et al., Spanner: Google's Globally-Distributed Database, USENIX OSDI 2012 (https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf)
-[21] Sandeep S. Kulkarni et al., Logical Physical Clocks and Consistent Snapshots in Globally Distributed Databases, OPODIS 2014 (https://cse.buffalo.edu/tech-reports/2014-04.pdf)
-[22] Martin Kleppmann, How to do distributed locking, 2016 (https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)
-[23] Abhinandan Das, Indranil Gupta, Ashish Motivala, SWIM: Scalable Weakly-consistent Infection-style Process Group Membership Protocol, IEEE/IFIP DSN 2002 (https://www.cs.cornell.edu/projects/Quicksilver/public_pdfs/SWIM.pdf)
-[24] Maofan Yin, Dahlia Malkhi, Michael K. Reiter, Guy Golan Gueta, Ittai Abraham, HotStuff: BFT Consensus with Linearity and Responsiveness, ACM PODC 2019 (https://arxiv.org/abs/1803.05069)
-[25] Jingyu Zhou et al., FoundationDB: A Distributed Unbundled Transactional Key Value Store, ACM SIGMOD 2021 (https://dl.acm.org/doi/10.1145/3448016.3457559)
-[26] Kyle Kingsbury, Jepsen: Distributed Systems Safety Research (https://jepsen.io/)
+[1] Leslie Lamport, Time, Clocks, and the Ordering of Events in a Distributed System, Communications of the ACM 21(7):558–565, 1978 [https://lamport.azurewebsites.net/pubs/time-clocks.pdf](https://lamport.azurewebsites.net/pubs/time-clocks.pdf)
+
+[2] K. Mani Chandy, Leslie Lamport, Distributed Snapshots: Determining Global States of Distributed Systems, ACM TOCS 3(1), 1985 [https://doi.org/10.1145/214451.214456](https://doi.org/10.1145/214451.214456)
+
+[3] Michael J. Fischer, Nancy A. Lynch, Michael S. Paterson, Impossibility of Distributed Consensus with One Faulty Process, JACM 32(2), 1985 [https://doi.org/10.1145/3149.214121](https://doi.org/10.1145/3149.214121)
+
+[4] Cynthia Dwork, Nancy Lynch, Larry Stockmeyer, Consensus in the Presence of Partial Synchrony, JACM 35(2), 1988 [https://doi.org/10.1145/42282.42283](https://doi.org/10.1145/42282.42283)
+
+[5] Seth Gilbert, Nancy Lynch, Brewer's Conjecture and the Feasibility of Consistent, Available, Partition-Tolerant Web Services, ACM SIGACT News 33(2), 2002 [https://doi.org/10.1145/564585.564601](https://doi.org/10.1145/564585.564601)
+
+[6] Daniel J. Abadi, Consistency Tradeoffs in Modern Distributed Database System Design: CAP is Only Part of the Story, IEEE Computer 45(2), 2012 [https://doi.org/10.1109/MC.2012.33](https://doi.org/10.1109/MC.2012.33)
+
+[7] Leslie Lamport, Paxos Made Simple, ACM SIGACT News 32(4):51–58, 2001 [https://lamport.azurewebsites.net/pubs/paxos-simple.pdf](https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)
+
+[8] Brian M. Oki, Barbara H. Liskov, Viewstamped Replication: A New Primary Copy Method to Support Highly-Available Distributed Systems, ACM PODC 1988 [https://doi.org/10.1145/62546.62549](https://doi.org/10.1145/62546.62549)
+
+[9] Flavio Paiva Junqueira, Benjamin C. Reed, Marco Serafini, Zab: High-performance broadcast for primary-backup systems, IEEE/IFIP DSN 2011 [https://doi.org/10.1109/DSN.2011.5958223](https://doi.org/10.1109/DSN.2011.5958223)
+
+[10] Iulian Moraru, David G. Andersen, Michael Kaminsky, There Is More Consensus in Egalitarian Parliaments, ACM SOSP 2013 [https://doi.org/10.1145/2517349.2517350](https://doi.org/10.1145/2517349.2517350)
+
+[11] Diego Ongaro, John Ousterhout, In Search of an Understandable Consensus Algorithm (Extended Version), USENIX ATC 2014 [https://raft.github.io/raft.pdf](https://raft.github.io/raft.pdf)
+
+[12] Siyuan Zhou, Shuai Mu, Fault-Tolerant Replication with Pull-Based Consensus in MongoDB, USENIX NSDI 2021 [https://www.usenix.org/conference/nsdi21/presentation/zhou](https://www.usenix.org/conference/nsdi21/presentation/zhou)
+
+[13] Heidi Howard, Dahlia Malkhi, Alexander Spiegelman, Flexible Paxos: Quorum Intersection Revisited, OPODIS 2016 [https://doi.org/10.4230/LIPIcs.OPODIS.2016.25](https://doi.org/10.4230/LIPIcs.OPODIS.2016.25)
+
+[14] Alexandre Verbitski et al., Amazon Aurora: Design Considerations for High Throughput Cloud-Native Relational Databases, ACM SIGMOD 2017 [https://doi.org/10.1145/3035918.3056101](https://doi.org/10.1145/3035918.3056101)
+
+[15] David Karger et al., Consistent Hashing and Random Trees: Distributed Caching Protocols for Relieving Hot Spots on the World Wide Web, ACM STOC 1997 [https://dl.acm.org/doi/10.1145/258533.258660](https://dl.acm.org/doi/10.1145/258533.258660)
+
+[16] Giuseppe DeCandia et al., Dynamo: Amazon's Highly Available Key-value Store, ACM SOSP 2007 [https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)
+
+[17] Maurice P. Herlihy, Jeannette M. Wing, Linearizability: A Correctness Condition for Concurrent Objects, ACM TOPLAS 1990 [https://cs.brown.edu/~mph/HerlihyW90/p463-herlihy.pdf](https://cs.brown.edu/~mph/HerlihyW90/p463-herlihy.pdf)
+
+[18] Marc Shapiro, Nuno Preguiça, Carlos Baquero, Marek Zawirski, Conflict-Free Replicated Data Types, SSS 2011 [https://inria.hal.science/inria-00609399/document](https://inria.hal.science/inria-00609399/document)
+
+[19] Jim Gray, Notes on Data Base Operating Systems, LNCS 60, Springer, 1978 [https://doi.org/10.1007/3-540-08755-9_9](https://doi.org/10.1007/3-540-08755-9_9)
+
+[20] James C. Corbett et al., Spanner: Google's Globally-Distributed Database, USENIX OSDI 2012 [https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf](https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf)
+
+[21] Sandeep S. Kulkarni et al., Logical Physical Clocks and Consistent Snapshots in Globally Distributed Databases, OPODIS 2014 [https://cse.buffalo.edu/tech-reports/2014-04.pdf](https://cse.buffalo.edu/tech-reports/2014-04.pdf)
+
+[22] Martin Kleppmann, How to do distributed locking, 2016 [https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)
+
+[23] Abhinandan Das, Indranil Gupta, Ashish Motivala, SWIM: Scalable Weakly-consistent Infection-style Process Group Membership Protocol, IEEE/IFIP DSN 2002 [https://www.cs.cornell.edu/projects/Quicksilver/public_pdfs/SWIM.pdf](https://www.cs.cornell.edu/projects/Quicksilver/public_pdfs/SWIM.pdf)
+
+[24] Maofan Yin, Dahlia Malkhi, Michael K. Reiter, Guy Golan Gueta, Ittai Abraham, HotStuff: BFT Consensus with Linearity and Responsiveness, ACM PODC 2019 [https://arxiv.org/abs/1803.05069](https://arxiv.org/abs/1803.05069)
+
+[25] Jingyu Zhou et al., FoundationDB: A Distributed Unbundled Transactional Key Value Store, ACM SIGMOD 2021 [https://dl.acm.org/doi/10.1145/3448016.3457559](https://dl.acm.org/doi/10.1145/3448016.3457559)
+
+[26] Kyle Kingsbury, Jepsen: Distributed Systems Safety Research [https://jepsen.io/](https://jepsen.io/)
 
 ---
 

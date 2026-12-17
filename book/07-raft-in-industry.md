@@ -366,29 +366,51 @@ $$M_{\text{coalesced}} = N \times (N - 1) \times f = 100 \times 99 \times 10 = 9
 
 ## 参考文献
 
-[1] Diego Ongaro, John Ousterhout, In Search of an Understandable Consensus Algorithm (Extended Version) (https://raft.github.io/raft.pdf)
-[2] etcd Authors, etcd-io/raft: Go Raft Consensus Library (https://github.com/etcd-io/raft)
-[3] etcd Authors, etcd-io/etcd: Distributed reliable key-value store (https://github.com/etcd-io/etcd)
-[4] TiKV Authors, tikv/raft-rs: Raft distributed consensus algorithm implemented in Rust (https://github.com/tikv/raft-rs)
-[5] TiKV Authors, tikv/tikv: Distributed transactional key-value database (https://github.com/tikv/tikv)
-[6] TiKV Documentation, Scalability: Multi-Raft (https://tikv.org/deep-dive/scalability/multi-raft/)
-[7] PingCAP Documentation, TiKV Configuration File (https://docs.pingcap.com/tidb/stable/tikv-configuration-file)
-[8] Ben Darnell (Cockroach Labs), Scaling Raft (https://www.cockroachlabs.com/blog/scaling-raft/)
-[9] CockroachDB Documentation, Architecture: Replication Layer (https://www.cockroachlabs.com/docs/stable/architecture/replication-layer)
-[10] Cockroach Labs, Parallel Commits: An atomic commit protocol for globally distributed transactions (https://www.cockroachlabs.com/blog/parallel-commits/)
-[11] CockroachDB Documentation, Architecture: Transaction Layer (https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer)
-[12] HashiCorp, hashicorp/raft: Golang implementation of the Raft consensus protocol (https://github.com/hashicorp/raft)
-[13] HashiCorp, hashicorp/raft-autopilot: Server health, redundancy zones, and non-voter staging (https://github.com/hashicorp/raft-autopilot)
-[14] Siyuan Zhou, Shuai Mu, Fault-Tolerant Replication with Pull-Based Consensus in MongoDB (USENIX NSDI 2021) (https://www.usenix.org/conference/nsdi21/presentation/zhou)
-[15] William Schultz, Tess Avitabile, Alyson Cabral, Tunable Consistency in MongoDB (PVLDB 2019) (https://www.vldb.org/pvldb/vol12/p2071-schultz.pdf)
-[16] William Schultz, Siyuan Zhou, Ian Dardik, Stavros Tripakis, Design and Analysis of a Logless Dynamic Reconfiguration Protocol (https://arxiv.org/abs/2102.11960)
-[17] Apache Kafka, KIP-500: Replace ZooKeeper with a Self-Managed Metadata Quorum (https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum)
-[18] Jason Gustafson (Apache Kafka), KIP-595: A Raft Protocol for the Metadata Quorum (https://cwiki.apache.org/confluence/display/KAFKA/KIP-595%3A+A+Raft+Protocol+for+the+Metadata+Quorum)
-[19] SOFAStack, sofastack/sofa-jraft: Production-grade Java implementation of Raft (https://github.com/sofastack/sofa-jraft)
-[20] Baidu / bRPC Community, baidu/braft: Industrial-grade C++ implementation of Raft based on brpc (https://github.com/baidu/braft)
-[21] eBay, eBay/NuRaft: C++ implementation of Raft core logic (https://github.com/eBay/NuRaft)
-[22] ClickHouse Documentation, ClickHouse Keeper: C++ Drop-in Replacement for ZooKeeper (https://clickhouse.com/docs/guides/sre/keeper/clickhouse-keeper)
-[23] ClickHouse GitHub Issue #134150, Raft commitment safety and stale peer::matched_idx_ across terms in NuRaft (https://github.com/ClickHouse/ClickHouse/issues/134150)
+[1] Diego Ongaro, John Ousterhout, In Search of an Understandable Consensus Algorithm (Extended Version) [https://raft.github.io/raft.pdf](https://raft.github.io/raft.pdf)
+
+[2] etcd Authors, etcd-io/raft: Go Raft Consensus Library [https://github.com/etcd-io/raft](https://github.com/etcd-io/raft)
+
+[3] etcd Authors, etcd-io/etcd: Distributed reliable key-value store [https://github.com/etcd-io/etcd](https://github.com/etcd-io/etcd)
+
+[4] TiKV Authors, tikv/raft-rs: Raft distributed consensus algorithm implemented in Rust [https://github.com/tikv/raft-rs](https://github.com/tikv/raft-rs)
+
+[5] TiKV Authors, tikv/tikv: Distributed transactional key-value database [https://github.com/tikv/tikv](https://github.com/tikv/tikv)
+
+[6] TiKV Documentation, Scalability: Multi-Raft [https://tikv.org/deep-dive/scalability/multi-raft/](https://tikv.org/deep-dive/scalability/multi-raft/)
+
+[7] PingCAP Documentation, TiKV Configuration File [https://docs.pingcap.com/tidb/stable/tikv-configuration-file](https://docs.pingcap.com/tidb/stable/tikv-configuration-file)
+
+[8] Ben Darnell (Cockroach Labs), Scaling Raft [https://www.cockroachlabs.com/blog/scaling-raft/](https://www.cockroachlabs.com/blog/scaling-raft/)
+
+[9] CockroachDB Documentation, Architecture: Replication Layer [https://www.cockroachlabs.com/docs/stable/architecture/replication-layer](https://www.cockroachlabs.com/docs/stable/architecture/replication-layer)
+
+[10] Cockroach Labs, Parallel Commits: An atomic commit protocol for globally distributed transactions [https://www.cockroachlabs.com/blog/parallel-commits/](https://www.cockroachlabs.com/blog/parallel-commits/)
+
+[11] CockroachDB Documentation, Architecture: Transaction Layer [https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer)
+
+[12] HashiCorp, hashicorp/raft: Golang implementation of the Raft consensus protocol [https://github.com/hashicorp/raft](https://github.com/hashicorp/raft)
+
+[13] HashiCorp, hashicorp/raft-autopilot: Server health, redundancy zones, and non-voter staging [https://github.com/hashicorp/raft-autopilot](https://github.com/hashicorp/raft-autopilot)
+
+[14] Siyuan Zhou, Shuai Mu, Fault-Tolerant Replication with Pull-Based Consensus in MongoDB (USENIX NSDI 2021) [https://www.usenix.org/conference/nsdi21/presentation/zhou](https://www.usenix.org/conference/nsdi21/presentation/zhou)
+
+[15] William Schultz, Tess Avitabile, Alyson Cabral, Tunable Consistency in MongoDB (PVLDB 2019) [https://www.vldb.org/pvldb/vol12/p2071-schultz.pdf](https://www.vldb.org/pvldb/vol12/p2071-schultz.pdf)
+
+[16] William Schultz, Siyuan Zhou, Ian Dardik, Stavros Tripakis, Design and Analysis of a Logless Dynamic Reconfiguration Protocol [https://arxiv.org/abs/2102.11960](https://arxiv.org/abs/2102.11960)
+
+[17] Apache Kafka, KIP-500: Replace ZooKeeper with a Self-Managed Metadata Quorum [https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum](https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum)
+
+[18] Jason Gustafson (Apache Kafka), KIP-595: A Raft Protocol for the Metadata Quorum [https://cwiki.apache.org/confluence/display/KAFKA/KIP-595%3A+A+Raft+Protocol+for+the+Metadata+Quorum](https://cwiki.apache.org/confluence/display/KAFKA/KIP-595%3A+A+Raft+Protocol+for+the+Metadata+Quorum)
+
+[19] SOFAStack, sofastack/sofa-jraft: Production-grade Java implementation of Raft [https://github.com/sofastack/sofa-jraft](https://github.com/sofastack/sofa-jraft)
+
+[20] Baidu / bRPC Community, baidu/braft: Industrial-grade C++ implementation of Raft based on brpc [https://github.com/baidu/braft](https://github.com/baidu/braft)
+
+[21] eBay, eBay/NuRaft: C++ implementation of Raft core logic [https://github.com/eBay/NuRaft](https://github.com/eBay/NuRaft)
+
+[22] ClickHouse Documentation, ClickHouse Keeper: C++ Drop-in Replacement for ZooKeeper [https://clickhouse.com/docs/guides/sre/keeper/clickhouse-keeper](https://clickhouse.com/docs/guides/sre/keeper/clickhouse-keeper)
+
+[23] ClickHouse GitHub Issue #134150, Raft commitment safety and stale peer::matched_idx_ across terms in NuRaft [https://github.com/ClickHouse/ClickHouse/issues/134150](https://github.com/ClickHouse/ClickHouse/issues/134150)
 
 ---
 

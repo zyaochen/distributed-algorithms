@@ -312,25 +312,43 @@ python3 tools/sim.py snapshot
 
 ## 参考文献
 
-[1] K. Mani Chandy, Leslie Lamport, Distributed Snapshots: Determining Global States of Distributed Systems, ACM Transactions on Computer Systems (TOCS), Vol. 3, No. 1, 1985 (https://doi.org/10.1145/214451.214456)
-[2] Leslie Lamport, Time, Clocks, and the Ordering of Events in a Distributed System, Communications of the ACM, Vol. 21, No. 7, 1978 (https://doi.org/10.1145/359545.359563)
-[3] Ten H. Lai, Tao H. Yang, On Distributed Snapshots, Information Processing Letters, Vol. 25, No. 3, 1987 (https://doi.org/10.1016/0020-0190%2887%2990125-6)
-[4] Friedemann Mattern, Efficient Algorithms for Distributed Snapshots and Global Virtual Time Approximation, Journal of Parallel and Distributed Computing (JPDC), Vol. 18, No. 4, 1993 (https://doi.org/10.1006/jpdc.1993.1075)
-[5] Michael J. Fischer, Nancy A. Lynch, Michael S. Paterson, Impossibility of Distributed Consensus with One Faulty Process, Journal of the ACM (JACM), Vol. 32, No. 2, 1985 (https://doi.org/10.1145/3149.214121)
-[6] Paris Carbone, Gyula Fóra, Stephan Ewen, Seif Haridi, Kostas Tzoumas, Lightweight Asynchronous Snapshots for Distributed Dataflows, arXiv:1506.08603, 2015 (https://arxiv.org/abs/1506.08603)
-[7] Paris Carbone, Stephan Ewen, Gyula Fóra, Seif Haridi, Stefan Richter, Kostas Tzoumas, State Management in Apache Flink: Consistent Stateful Distributed Stream Processing, PVLDB, Vol. 10, No. 12, 2017 (https://doi.org/10.14778/3137765.3137777)
-[8] Arvid Heise, Stephan Ewen, From Aligned to Unaligned Checkpoints - Part 1: Checkpoints, Alignment, and Backpressure, Apache Flink Blog, 2020 (https://flink.apache.org/2020/10/15/from-aligned-to-unaligned-checkpoints-part-1.html)
-[9] Apache Flink Documentation, Checkpointing under Backpressure (https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)
-[10] Piotr Nowojski, Mike Winters, An Overview of End-to-End Exactly-Once Processing in Apache Flink (with Apache Kafka, too!), Apache Flink Blog, 2018 (https://flink.apache.org/2018/02/28/an-overview-of-end-to-end-exactly-once-processing-in-apache-flink/)
-[11] Tyler Akidau, Alex Balikov, Kaya Bekiroğlu, Slava Chernyak, Josh Haberman, Reuven Lax, Sam McVeety, Daniel Mills, Paul Nordstrom, Sam Whittle, MillWheel: Fault-Tolerant Stream Processing at Internet Scale, PVLDB, Vol. 6, No. 11, 2013 (https://doi.org/10.14778/2536222.2536229)
-[12] Tyler Akidau, Robert Bradshaw, Craig Chambers, Slava Chernyak, Rafael J. Fernández-Moctezuma, Reuven Lax, Sam McVeety, Daniel Mills, Frances Perry, Eric Schmidt, Sam Whittle, The Dataflow Model: A Practical Approach to Balancing Correctness, Latency, and Cost in Massive-Scale, Unbounded, Out-of-Order Data Processing, PVLDB, Vol. 8, No. 12, 2015 (https://doi.org/10.14778/2824032.2824076)
-[13] Matei Zaharia, Tathagata Das, Haoyuan Li, Timothy Hunter, Scott Shenker, Ion Stoica, Discretized Streams: Fault-Tolerant Streaming Computation at Scale, ACM SOSP 2013 (https://doi.org/10.1145/2517349.2522737)
-[14] Michael Armbrust, Tathagata Das, Joseph Torres, Burak Yavuz, Shixiong Zhu, Reynold Xin, Ali Ghodsi, Ion Stoica, Matei Zaharia, Structured Streaming: A Declarative API for Real-Time Applications in Apache Spark, ACM SIGMOD 2018 (https://doi.org/10.1145/3183713.3190664)
-[15] Apache Spark Documentation, Structured Streaming Programming Guide (https://spark.apache.org/docs/latest/structured-streaming-programming-guide.html)
-[16] Guozhang Wang, Lei Chen, Ayusman Dikshit, Jason Gustafson, Bo-Shoe Chen, Matthias Sax, John Roesler, Sophie Blee-Goldman, Bruno Cadonna, Apurva Mehta, Varun Madan, Jun Rao, Consistency and Completeness: Rethinking Distributed Stream Processing in Apache Kafka, ACM SIGMOD 2021 (https://doi.org/10.1145/3448016.3457556)
-[17] Ankit Toshniwal et al., Storm@twitter, ACM SIGMOD 2014 (https://doi.org/10.1145/2588555.2595641)
-[18] RisingWave Documentation, Fault Tolerance (https://docs.risingwave.com/reference/fault-tolerance)
-[19] RisingWave Documentation, Data Persistence (https://docs.risingwave.com/reference/data-persistence)
+[1] K. Mani Chandy, Leslie Lamport, Distributed Snapshots: Determining Global States of Distributed Systems, ACM Transactions on Computer Systems (TOCS), Vol. 3, No. 1, 1985 [https://doi.org/10.1145/214451.214456](https://doi.org/10.1145/214451.214456)
+
+[2] Leslie Lamport, Time, Clocks, and the Ordering of Events in a Distributed System, Communications of the ACM, Vol. 21, No. 7, 1978 [https://doi.org/10.1145/359545.359563](https://doi.org/10.1145/359545.359563)
+
+[3] Ten H. Lai, Tao H. Yang, On Distributed Snapshots, Information Processing Letters, Vol. 25, No. 3, 1987 [https://doi.org/10.1016/0020-0190%2887%2990125-6](https://doi.org/10.1016/0020-0190%2887%2990125-6)
+
+[4] Friedemann Mattern, Efficient Algorithms for Distributed Snapshots and Global Virtual Time Approximation, Journal of Parallel and Distributed Computing (JPDC), Vol. 18, No. 4, 1993 [https://doi.org/10.1006/jpdc.1993.1075](https://doi.org/10.1006/jpdc.1993.1075)
+
+[5] Michael J. Fischer, Nancy A. Lynch, Michael S. Paterson, Impossibility of Distributed Consensus with One Faulty Process, Journal of the ACM (JACM), Vol. 32, No. 2, 1985 [https://doi.org/10.1145/3149.214121](https://doi.org/10.1145/3149.214121)
+
+[6] Paris Carbone, Gyula Fóra, Stephan Ewen, Seif Haridi, Kostas Tzoumas, Lightweight Asynchronous Snapshots for Distributed Dataflows, arXiv:1506.08603, 2015 [https://arxiv.org/abs/1506.08603](https://arxiv.org/abs/1506.08603)
+
+[7] Paris Carbone, Stephan Ewen, Gyula Fóra, Seif Haridi, Stefan Richter, Kostas Tzoumas, State Management in Apache Flink: Consistent Stateful Distributed Stream Processing, PVLDB, Vol. 10, No. 12, 2017 [https://doi.org/10.14778/3137765.3137777](https://doi.org/10.14778/3137765.3137777)
+
+[8] Arvid Heise, Stephan Ewen, From Aligned to Unaligned Checkpoints - Part 1: Checkpoints, Alignment, and Backpressure, Apache Flink Blog, 2020 [https://flink.apache.org/2020/10/15/from-aligned-to-unaligned-checkpoints-part-1.html](https://flink.apache.org/2020/10/15/from-aligned-to-unaligned-checkpoints-part-1.html)
+
+[9] Apache Flink Documentation, Checkpointing under Backpressure [https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)
+
+[10] Piotr Nowojski, Mike Winters, An Overview of End-to-End Exactly-Once Processing in Apache Flink (with Apache Kafka, too!), Apache Flink Blog, 2018 [https://flink.apache.org/2018/02/28/an-overview-of-end-to-end-exactly-once-processing-in-apache-flink/](https://flink.apache.org/2018/02/28/an-overview-of-end-to-end-exactly-once-processing-in-apache-flink/)
+
+[11] Tyler Akidau, Alex Balikov, Kaya Bekiroğlu, Slava Chernyak, Josh Haberman, Reuven Lax, Sam McVeety, Daniel Mills, Paul Nordstrom, Sam Whittle, MillWheel: Fault-Tolerant Stream Processing at Internet Scale, PVLDB, Vol. 6, No. 11, 2013 [https://doi.org/10.14778/2536222.2536229](https://doi.org/10.14778/2536222.2536229)
+
+[12] Tyler Akidau, Robert Bradshaw, Craig Chambers, Slava Chernyak, Rafael J. Fernández-Moctezuma, Reuven Lax, Sam McVeety, Daniel Mills, Frances Perry, Eric Schmidt, Sam Whittle, The Dataflow Model: A Practical Approach to Balancing Correctness, Latency, and Cost in Massive-Scale, Unbounded, Out-of-Order Data Processing, PVLDB, Vol. 8, No. 12, 2015 [https://doi.org/10.14778/2824032.2824076](https://doi.org/10.14778/2824032.2824076)
+
+[13] Matei Zaharia, Tathagata Das, Haoyuan Li, Timothy Hunter, Scott Shenker, Ion Stoica, Discretized Streams: Fault-Tolerant Streaming Computation at Scale, ACM SOSP 2013 [https://doi.org/10.1145/2517349.2522737](https://doi.org/10.1145/2517349.2522737)
+
+[14] Michael Armbrust, Tathagata Das, Joseph Torres, Burak Yavuz, Shixiong Zhu, Reynold Xin, Ali Ghodsi, Ion Stoica, Matei Zaharia, Structured Streaming: A Declarative API for Real-Time Applications in Apache Spark, ACM SIGMOD 2018 [https://doi.org/10.1145/3183713.3190664](https://doi.org/10.1145/3183713.3190664)
+
+[15] Apache Spark Documentation, Structured Streaming Programming Guide [https://spark.apache.org/docs/latest/structured-streaming-programming-guide.html](https://spark.apache.org/docs/latest/structured-streaming-programming-guide.html)
+
+[16] Guozhang Wang, Lei Chen, Ayusman Dikshit, Jason Gustafson, Bo-Shoe Chen, Matthias Sax, John Roesler, Sophie Blee-Goldman, Bruno Cadonna, Apurva Mehta, Varun Madan, Jun Rao, Consistency and Completeness: Rethinking Distributed Stream Processing in Apache Kafka, ACM SIGMOD 2021 [https://doi.org/10.1145/3448016.3457556](https://doi.org/10.1145/3448016.3457556)
+
+[17] Ankit Toshniwal et al., Storm@twitter, ACM SIGMOD 2014 [https://doi.org/10.1145/2588555.2595641](https://doi.org/10.1145/2588555.2595641)
+
+[18] RisingWave Documentation, Fault Tolerance [https://docs.risingwave.com/reference/fault-tolerance](https://docs.risingwave.com/reference/fault-tolerance)
+
+[19] RisingWave Documentation, Data Persistence [https://docs.risingwave.com/reference/data-persistence](https://docs.risingwave.com/reference/data-persistence)
 
 ---
 

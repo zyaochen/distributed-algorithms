@@ -413,30 +413,53 @@ python3 tools/sim.py dst --seed 12
 
 ## 参考文献
 
-[1] Leslie Lamport, Specifying Systems: The TLA+ Language and Tools for Hardware and Software Engineers (Addison-Wesley 2002) (https://lamport.azurewebsites.net/tla/book.html)
-[2] Chris Newcombe, Tim Rath, Fan Zhang, Bogdan Munteanu, Marc Brooker, Michael Deardeuff, How Amazon Web Services Uses Formal Methods (CACM 2015) (https://doi.org/10.1145/2699417)
-[3] Leslie Lamport, PlusCal Algorithm Language (https://lamport.azurewebsites.net/tla/pluscal.html)
-[4] Daniel Jackson, Alloy: A Language and Tool for Relational Models (https://alloytools.org/)
-[5] James R. Wilcox, Doug Woos, Pavel Panchekha, Zachary Tatlock, Xi Wang, Michael D. Ernst, Thomas Anderson, Verdi: A Framework for Implementing and Formally Verifying Distributed Systems (ACM PLDI 2015) (https://doi.org/10.1145/2737924.2737958)
-[6] Ankush Desai, Vivek Gupta, Ethan Jackson, Shaz Qadeer, Sriram Rajamani, Damien Zufferey, P: Safe Asynchronous Event-Driven Programming (https://p-org.github.io/P/)
-[7] Jayaprabhakar Kadarkarai, FizzBee: Formal Methods and Model Checking for Distributed Systems (https://fizzbee.io/)
-[8] Jingyu Zhou et al., FoundationDB: A Distributed Unbundled Transactional Key Value Store (ACM SIGMOD 2021) (https://doi.org/10.1145/3448016.3457559)
-[9] FoundationDB Authors, apple/foundationdb: The open source, distributed, transactional key-value store (https://github.com/apple/foundationdb)
-[10] Will Wilson, Testing Distributed Systems w/ Deterministic Simulation (Strange Loop 2014) (https://www.youtube.com/watch?v=4fFDFbi3toc)
-[11] TigerBeetle Authors, tigerbeetle/tigerbeetle: Mission-critical financial transactions database and VOPR simulation (https://github.com/tigerbeetle/tigerbeetle)
-[12] RisingWave Labs, madsim-rs/madsim: Magical Deterministic Simulator for distributed systems in Rust (https://github.com/madsim-rs/madsim)
-[13] Antithesis, Antithesis: Deterministic Simulation Testing Platform (https://antithesis.com/)
-[14] Kyle Kingsbury, Jepsen: Distributed Systems Safety Research (https://jepsen.io/)
-[15] Kyle Kingsbury, Jepsen: RabbitMQ (2014) (https://aphyr.com/posts/315-jepsen-rabbitmq)
-[16] Kyle Kingsbury, Jepsen: MongoDB 4.2.6 (2020) (https://jepsen.io/analyses/mongodb-4.2.6)
-[17] Kyle Kingsbury, Jepsen: etcd 3.4.3 (2020) (https://jepsen.io/analyses/etcd-3.4.3)
-[18] Kyle Kingsbury, Jepsen: CockroachDB beta-20160829 (2017) (https://jepsen.io/analyses/cockroachdb-beta-20160829)
-[19] Kyle Kingsbury, Jepsen: TiDB 2.1.7 (2019) (https://jepsen.io/analyses/tidb-2.1.7)
-[20] Kyle Kingsbury, Jepsen: Redis-Raft 1b3fbf6 (2020) (https://jepsen.io/analyses/redis-raft-1b3fbf6)
-[21] Kyle Kingsbury, jepsen-io/knossos: A linearizability checker in Clojure (https://github.com/jepsen-io/knossos)
-[22] Anish Athalye, anishathalye/porcupine: A fast linearizability checker written in Go (https://github.com/anishathalye/porcupine)
-[23] Kyle Kingsbury, Peter Alvaro, Elle: Inferring Isolation Anomalies from Experimental Observations (PVLDB 2021) (https://doi.org/10.14778/3430915.3430918)
-[24] Kyle Kingsbury, jepsen-io/maelstrom: A workbench for writing toy implementations of distributed systems (https://github.com/jepsen-io/maelstrom)
+[1] Leslie Lamport, Specifying Systems: The TLA+ Language and Tools for Hardware and Software Engineers (Addison-Wesley 2002) [https://lamport.azurewebsites.net/tla/book.html](https://lamport.azurewebsites.net/tla/book.html)
+
+[2] Chris Newcombe, Tim Rath, Fan Zhang, Bogdan Munteanu, Marc Brooker, Michael Deardeuff, How Amazon Web Services Uses Formal Methods (CACM 2015) [https://doi.org/10.1145/2699417](https://doi.org/10.1145/2699417)
+
+[3] Leslie Lamport, PlusCal Algorithm Language [https://lamport.azurewebsites.net/tla/pluscal.html](https://lamport.azurewebsites.net/tla/pluscal.html)
+
+[4] Daniel Jackson, Alloy: A Language and Tool for Relational Models [https://alloytools.org/](https://alloytools.org/)
+
+[5] James R. Wilcox, Doug Woos, Pavel Panchekha, Zachary Tatlock, Xi Wang, Michael D. Ernst, Thomas Anderson, Verdi: A Framework for Implementing and Formally Verifying Distributed Systems (ACM PLDI 2015) [https://doi.org/10.1145/2737924.2737958](https://doi.org/10.1145/2737924.2737958)
+
+[6] Ankush Desai, Vivek Gupta, Ethan Jackson, Shaz Qadeer, Sriram Rajamani, Damien Zufferey, P: Safe Asynchronous Event-Driven Programming [https://p-org.github.io/P/](https://p-org.github.io/P/)
+
+[7] Jayaprabhakar Kadarkarai, FizzBee: Formal Methods and Model Checking for Distributed Systems [https://fizzbee.io/](https://fizzbee.io/)
+
+[8] Jingyu Zhou et al., FoundationDB: A Distributed Unbundled Transactional Key Value Store (ACM SIGMOD 2021) [https://doi.org/10.1145/3448016.3457559](https://doi.org/10.1145/3448016.3457559)
+
+[9] FoundationDB Authors, apple/foundationdb: The open source, distributed, transactional key-value store [https://github.com/apple/foundationdb](https://github.com/apple/foundationdb)
+
+[10] Will Wilson, Testing Distributed Systems w/ Deterministic Simulation (Strange Loop 2014) [https://www.youtube.com/watch?v=4fFDFbi3toc](https://www.youtube.com/watch?v=4fFDFbi3toc)
+
+[11] TigerBeetle Authors, tigerbeetle/tigerbeetle: Mission-critical financial transactions database and VOPR simulation [https://github.com/tigerbeetle/tigerbeetle](https://github.com/tigerbeetle/tigerbeetle)
+
+[12] RisingWave Labs, madsim-rs/madsim: Magical Deterministic Simulator for distributed systems in Rust [https://github.com/madsim-rs/madsim](https://github.com/madsim-rs/madsim)
+
+[13] Antithesis, Antithesis: Deterministic Simulation Testing Platform [https://antithesis.com/](https://antithesis.com/)
+
+[14] Kyle Kingsbury, Jepsen: Distributed Systems Safety Research [https://jepsen.io/](https://jepsen.io/)
+
+[15] Kyle Kingsbury, Jepsen: RabbitMQ (2014) [https://aphyr.com/posts/315-jepsen-rabbitmq](https://aphyr.com/posts/315-jepsen-rabbitmq)
+
+[16] Kyle Kingsbury, Jepsen: MongoDB 4.2.6 (2020) [https://jepsen.io/analyses/mongodb-4.2.6](https://jepsen.io/analyses/mongodb-4.2.6)
+
+[17] Kyle Kingsbury, Jepsen: etcd 3.4.3 (2020) [https://jepsen.io/analyses/etcd-3.4.3](https://jepsen.io/analyses/etcd-3.4.3)
+
+[18] Kyle Kingsbury, Jepsen: CockroachDB beta-20160829 (2017) [https://jepsen.io/analyses/cockroachdb-beta-20160829](https://jepsen.io/analyses/cockroachdb-beta-20160829)
+
+[19] Kyle Kingsbury, Jepsen: TiDB 2.1.7 (2019) [https://jepsen.io/analyses/tidb-2.1.7](https://jepsen.io/analyses/tidb-2.1.7)
+
+[20] Kyle Kingsbury, Jepsen: Redis-Raft 1b3fbf6 (2020) [https://jepsen.io/analyses/redis-raft-1b3fbf6](https://jepsen.io/analyses/redis-raft-1b3fbf6)
+
+[21] Kyle Kingsbury, jepsen-io/knossos: A linearizability checker in Clojure [https://github.com/jepsen-io/knossos](https://github.com/jepsen-io/knossos)
+
+[22] Anish Athalye, anishathalye/porcupine: A fast linearizability checker written in Go [https://github.com/anishathalye/porcupine](https://github.com/anishathalye/porcupine)
+
+[23] Kyle Kingsbury, Peter Alvaro, Elle: Inferring Isolation Anomalies from Experimental Observations (PVLDB 2021) [https://doi.org/10.14778/3430915.3430918](https://doi.org/10.14778/3430915.3430918)
+
+[24] Kyle Kingsbury, jepsen-io/maelstrom: A workbench for writing toy implementations of distributed systems [https://github.com/jepsen-io/maelstrom](https://github.com/jepsen-io/maelstrom)
 
 ---
 
