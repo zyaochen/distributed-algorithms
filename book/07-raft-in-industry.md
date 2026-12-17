@@ -21,7 +21,7 @@
 - `etcd/raft` 里你翻遍核心包都找不到一行 `net.Dial` 或 `os.Write`，它连发包和写盘都不干，只肯吐出一张清单让你自己跑腿 [[2]](https://github.com/etcd-io/raft)；
 - `TiKV` 和 `CockroachDB` 往同一个集群里塞进了十万甚至上百万个 Raft 组，一边让冷分片集体「装睡停心跳」，一边把成千上万个分片的心跳塞进同一个 TCP 包里捎带出去 [[6]](https://tikv.org/deep-dive/scalability/multi-raft/) [[8]](https://www.cockroachlabs.com/blog/scaling-raft/)；
 - `MongoDB` 和 `Apache Kafka KRaft` 干脆把论文里的箭头反着画——原本是 Leader 居高临下往 Follower 嘴里灌 `AppendEntries`，到了它们手里变成 Follower 拿个大碗追着 Leader 喊 `PullEntries` 或 `Fetch` [[14]](https://www.usenix.org/conference/nsdi21/presentation/zhou) [[18]](https://cwiki.apache.org/confluence/display/KAFKA/KIP-595%3A+A+Raft+Protocol+for+the+Metadata+Quorum)；
-- `SOFAJRaft` 和 `Baidu braft` 往日志提交路径里焊进了 LMAX Disruptor 和 `bthread` 无锁流水线 [[19]](https://github.com/sofastack/sofa-jraft) [[20]](https://github.com/baidu/braft)，而 `ClickHouse Keeper` 拿着 `eBay/NuRaft` 把整个状态机装进 C++ 内存，只为彻底摆脱 ZooKeeper 的 JVM GC 惊魂 [[21]](https://github.com/eBay/NuRaft) [[22]](https://clickhouse.com/docs/guides/sre/keeper/clickhouse-keeper)。
+- `SOFAJRaft` 和 `Baidu braft` 往日志提交路径里焊进了 LMAX Disruptor 和 `bthread` 无锁流水线 [[19]](https://github.com/sofastack/sofa-jraft) [[20]](https://github.com/baidu/braft)，而 `ClickHouse Keeper` 拿着 `eBay/NuRaft` 把整个状态机装进 C++ 内存，只为彻底摆脱 ZooKeeper 的 JVM GC 惊魂 [[21]](https://github.com/eBay/NuRaft) [[22]](https://clickhouse.com/docs/guides/oss/deployment-and-scaling/keeper)。
 
 ![一篇 Raft 论文的八路分叉：四种工程痛点逼出四大家族](assets/07-raft-in-industry/fig-01.svg)
 
@@ -53,7 +53,8 @@ for {
     case <-ticker.C:
         n.Tick() // 外部注入逻辑时钟滴答，核心绝不自己读物理时间
     case rd := <-n.Ready():
-        // 1. 先将 HardState(Term/Vote/Commit) 与未持久化 Entries 写入 WAL 并 fsync
+        // 1. Follower 必须先将 HardState(Term/Vote/Commit) 与 Entries 写入 WAL 并 fsync，再回包；
+        //    Leader 则可按论文 §10.2.1 将 sendMessages(AppendEntries) 与本地 WAL 落盘并行。
         saveToStorage(rd.HardState, rd.Entries, rd.Snapshot)
         // 2. 将 raft 生成的 raftpb.Message 交给外层网络层异步发送
         sendMessages(rd.Messages)
@@ -67,7 +68,7 @@ for {
 
 这个「把所有脏活累活甩给调用方」的极简设计，带来了三个改变行业的工程红利：
 
-1. **并行刷盘与发包成为可能**：在 `etcd/raft` 里，Leader 收到 `Ready` 后，不必傻等本地 WAL `fsync` 完才发网络包——它可以在发送 `AppendEntries` 给 Follower 的同时并行写本地 WAL。只要在 `n.Advance()` 之前保证本地 `HardState` 和日志已落盘，且 Follower 回复前不会提前推进提交，就能把「本地刷盘耗时」和「网络 RTT」重叠起来，直接砍掉一截写尾延迟。
+1. **并行刷盘与发包成为可能**：在 `etcd/raft` 的契约里，Leader 收到 `Ready` 后不必傻等本地 WAL `fsync` 完才发 `AppendEntries`，可以把发送网络包与写本地 WAL 并行执行（对应 Raft 论文 §10.2.1 的并行写盘优化），只要在 `n.Advance()` 前完成本地持久化即可；但必须严守边界——**只有 Leader 能并行发包，Follower 必须先把 `HardState` 和日志安全 `fsync` 落盘后才能发送回包**，否则一旦 Follower 提前回 `AppendEntriesResponse` 后掉电丢盘，就可能打破已提交日志的持久性不变量。这一不对称顺序直接把 Leader 的「本地刷盘耗时」和「网络 RTT」重叠起来，砍掉一截写尾延迟。
 2. **极致的确定性测试能力**：因为核心不碰系统时钟也不碰真实 Socket，测试框架可以用一个内存数组充当网络队列，手工控制每一次 `Tick()` 的先后顺序、随意丢包、乱序、分区甚至模拟节点重启，在几秒钟内跑完上万种极端故障交错场景。我们在 [DIST-18](./18-verification-testing.md) 会专门拆解这种确定性仿真的威力。
 3. **跨系统的基因复用**：因为不绑定任何存储引擎（不管是 bbolt、RocksDB 还是 Pebble）或 RPC 框架（HTTP、gRPC 还是自研协议），CockroachDB 直接引入了 `etcd/raft`，而 PingCAP 则照着它的接口哲学用 Rust 完整移植出了 `tikv/raft-rs` [[4]](https://github.com/tikv/raft-rs)。可以说，今天分布式数据库半壁江山的共识代码里都流着 `Ready/Advance` 的血。
 
@@ -112,7 +113,7 @@ for {
 2. **大快照灾难**：单组里塞进 1 TB 数据，哪怕某个 Follower 断网半小时触发 `InstallSnapshot`，传完快照不仅把机架局域网打满，恢复期间的磁盘抖动还会连累在线业务；
 3. **跨地域局部性丧失**：全球部署的集群里，亚洲用户的数据和欧洲用户的数据如果挤在同一个 Raft 组里，总有一半用户每次写入都要跨洋跑 150 ms。
 
-解法听起来非常直觉：Multi-Raft——把整个键空间按连续范围切成成千上万个小分片（TiKV 叫 Region，默认约 96 MB 或可配更大；CockroachDB 叫 Range，默认约 512 MiB），每个分片各自运行一个独立的三副本或五副本 Raft 共识组，然后把这些分片像拼图一样均匀散落在几十到几百台物理机（Store/Node）上 [[6]](https://tikv.org/deep-dive/scalability/multi-raft/) [[8]](https://www.cockroachlabs.com/blog/scaling-raft/)。
+解法听起来非常直觉：Multi-Raft——把整个键空间按连续范围切成成千上万个小分片（TiKV 叫 Region，其 `region-split-size` 在 v8.4.0 之前默认 96 MiB，自 v8.4.0 起默认上调至 256 MiB [[7]](https://docs.pingcap.com/tidb/stable/tikv-configuration-file)；CockroachDB 叫 Range，默认上限 `512 MiB`），每个分片各自运行一个独立的三副本或五副本 Raft 共识组，然后把这些分片像拼图一样均匀散落在几十到几百台物理机（Store/Node）上 [[6]](https://tikv.org/deep-dive/scalability/multi-raft/) [[8]](https://www.cockroachlabs.com/blog/scaling-raft/)。
 
 ![Multi-Raft 拓扑精髓：多组混部、租约解耦与节点级合并心跳](assets/07-raft-in-industry/fig-06.svg)
 
@@ -129,18 +130,19 @@ TiKV 底层使用纯 Rust 实现的 `tikv/raft-rs` [[4]](https://github.com/tikv
 第二刀是把写盘和 Apply 从主循环里彻底剥离：
 
 - **Async Apply（异步应用）**：Raftstore 线程拿到已提交日志（`CommittedEntries`）后，不亲自解析写入 KV 存储引擎，而是直接丢进独立的 `ApplyFsm` 线程池异步落盘。Raftstore 线程立刻转身去处理下一批共识消息，避免大事务的 KV 写入阻塞同线程上其他上百个 Region 的心跳与选举；
-- **Async Write（异步落盘，`StoreWriter`）**：在早期架构里，Raftstore 线程仍要同步等待 Raft 日志的本地 `fsync`，这让共识主循环卡在磁盘 I/O 上。TiKV 引入独立的 `StoreWriter` 线程池（由 `raftstore.store-io-pool-size` 控制，在 v8.0 起默认设为 `1`）[[7]](https://docs.pingcap.com/tidb/stable/tikv-configuration-file)，把 Raft 日志持久化异步卸载出去，甚至允许 Leader 在收到多数派回复前并行推进多批日志。新版本还进一步引入了「未持久化日志提前 Apply」（pre-persistence apply）优化，进一步削平本地 SSD 长尾抖动带来的 P99 毛刺。
+- **Async Write（异步落盘，`StoreWriter`）**：在早期架构里，Raftstore 线程仍要同步等待 Raft 日志的本地 `fsync`，这让共识主循环卡在磁盘 I/O 上。TiKV 引入独立的 `StoreWriter` 线程池（由 `raftstore.store-io-pool-size` 控制，在 v8.0.0 起默认由 `0` 改为 `1`）[[7]](https://docs.pingcap.com/tidb/stable/tikv-configuration-file)，把 Raft 日志持久化异步卸载出去，甚至允许 Leader 在收到多数派回复前并行推进多批日志。TiKV 还提供由 `max_apply_unpersisted_log_limit` 控制的「未持久化日志提前 Apply」优化，允许多数派已确认的条目不必苦等本机 WAL 落盘完毕即可先进入 Apply 队列，进一步削平本地 SSD 长尾抖动带来的 P99 毛刺；不过这一优化的代价也很明确——节点必须严守持久化边界，在真正落盘前不得将结果暴露为外部已持久化状态，且崩溃重启后必须按已落盘的 Raft 日志精确重放对齐，否则会埋下状态机与日志脱节的隐患。
 
-第三刀专治十万分片的心跳风暴——Hibernated Regions（休眠分片）[[7]](https://docs.pingcap.com/tidb/stable/tikv-configuration-file)。真实业务的数据访问天然遵循二八甚至一九定律：集群里十万个 Region，可能只有 5% 是正在承受读写的冷热焦点，其余 95% 都是几个月没人碰的历史订单或归档分区。TiKV 在 v5.0.2 起默认开启 `raftstore.hibernate-regions = true`：当一个 Region 的所有副本日志完全追平，且超过静默阈值（如 `hibernate-timeout` 与数个选举周期）没有任何读写或成员变更消息时，Leader 通知所有 Follower 一起进入休眠态——Raftstore 直接把该 Region 从周期性 `Tick` 列表里摘除，心跳彻底归零。
+第三刀专治十万分片的心跳风暴——Hibernated Regions（休眠分片）[[7]](https://docs.pingcap.com/tidb/stable/tikv-configuration-file)。真实业务的数据访问天然遵循二八甚至一九定律：集群里十万个 Region，可能只有 5% 是正在承受读写的冷热焦点，其余 95% 都是几个月没人碰的历史订单或归档分区。TiKV 在 v5.0.2 起默认开启 `raftstore.hibernate-regions = true`：当一个 Region 的所有副本日志完全追平，且连续多个选举周期（由 `raft-election-timeout-ticks` 决定）没有任何读写或成员变更消息时，Leader 通知所有 Follower 一起进入休眠态——Raftstore 直接把该 Region 从周期性 `Tick` 列表里摘除，心跳彻底归零。
 
 ![冷分片休眠周期：TiKV Hibernated Region 与 CockroachDB Quiescence](assets/07-raft-in-industry/fig-05.svg)
 
 休眠听起来省心，却暗藏一个狡猾的边界问题：如果休眠期间 Leader 所在的物理机突然断电，Follower 们因为停了选举计时器都在安心睡觉，岂不是永远不知道主已经死了？TiKV 的修补方式是双管齐下：一方面，一旦有新读写请求打到某个副本或客户端路由重试失败，会立刻唤醒对应 Region 恢复 Tick；另一方面，配置了低频后台检查间隔（`peer-stale-state-check-interval`），让休眠副本以极低频率抽查主节点存活状态，一旦发现失联立刻唤醒发起重选 [[7]](https://docs.pingcap.com/tidb/stable/tikv-configuration-file)。
 
-第四刀则是围绕分片动态演化与低成本容灾的两大结构件：
+第四刀则是围绕分片动态演化、存储隔离与低成本容灾的三大结构件：
 
 - **Region Split/Merge 与 `RegionEpoch`**：当单个 Region 体积长大到阈值，TiKV 不需要搬迁底层 SST 文件，只需在 Raft 日志里提交一条 `AdminCmdType::Split` 元数据指令，将键区间一分为二，同时递增 `RegionEpoch` 里的 `version`（成员变更则递增 `conf_ver`）。任何携带旧 `RegionEpoch` 的读写请求都会被 Raftstore 当场拒收并让客户端向 PD（Placement Driver）刷新路由，彻底杜绝分裂瞬间的跨分片错写；
-- **Follower Read 与 Witness（仅投票副本）**：读多写少场景下，TiKV 支持在 Leader 上用 `LeaseRead` 跳过心跳（基于本地时钟租约），也支持 Follower 向 Leader 取一次 `ReadIndex` 并在本地追平后直接提供线性一致的 Follower Read；而在跨两地三中心部署时，如果第三机房只为凑多数派仲裁而不想白花一份全量数据盘与计算资源，TiKV 借鉴 Spanner 引入了 Witness 副本——它参与投票和日志元数据复制，不应用状态机也不存全量业务数据，也不当选 Leader，直接省掉近三分之一的存储与计算成本 [[5]](https://github.com/tikv/tikv)。
+- **Follower Read 与 Witness（仅投票副本）**：读多写少场景下，TiKV 支持在 Leader 上用 `LeaseRead` 跳过心跳（基于本地时钟租约），也支持 Follower 向 Leader 取一次 `ReadIndex` 并在本地追平后直接提供线性一致的 Follower Read；而在跨两地三中心部署时，如果第三机房只为凑多数派仲裁而不想白花一份全量数据盘与计算资源，TiKV 借鉴 Spanner 引入了 Witness 副本——它参与投票和日志元数据复制，不应用状态机也不存全量业务数据，也不当选 Leader，直接省掉近三分之一的存储与计算成本 [[5]](https://github.com/tikv/tikv)；
+- **下一代演进：Partitioned Raft KV（Raftstore v2）**：在经典 Raftstore v1 中，单台 TiKV 节点上成千上万个 Region 共享同一个巨大的 RocksDB 实例；当单机容量扩张到数 TB 且扩缩容频繁时，不同 Region 的 SST 混杂在同一个 LSM-Tree 里会造成严重的 Compaction 读写放大，删除或迁移一个 Region 也必须走范围清理。为此，TiKV 从 TiDB v6.6.0 起引入了 `storage.engine = "partitioned-raft-kv"`（即 Raftstore v2 路线），为每个 Region 独立分配一个轻量 RocksDB 实例（Tablet），在物理层隔离各分片的读写与 Compaction，搬迁或下线 Region 时可直接整目录切分与销毁 [[24]](https://docs.pingcap.com/tidb/stable/partitioned-raft-kv/)。它的反面代价同样清晰：多实例元数据会明显推高单机内存占用，目前官方文档仍将其标注为实验特性，不建议直接用于生产集群——这恰恰印证了 Multi-Raft 在存储隔离与内存开销之间持续拉锯的现实。
 
 ### 物种 4：`CockroachDB`（Go）——租约解耦、节点级合并心跳与 Parallel Commits
 
@@ -187,7 +189,7 @@ MongoDB PV1 对标准 Raft 动了五处极其硬核的手术：
    - `UpdatePosition`：Secondary 拉完并本地落盘后，通过该消息把自己的最新日志位点汇报给上游，一路汇聚回 Primary 用于推进 `commitPoint`（多数派提交位点）；
    - `Heartbeats`：独立的心跳协议，负责选主存活探测、传递当前 `Term` 与全局 `commitPoint`。
 2. **链式同步（Chained Replication，`chainingAllowed`）**：这是 Push 派 Raft 做梦都很难优雅支持的特性。在跨机房三副本或五副本部署里，MongoDB 允许机房 B 里的 Secondary 2 直接去拉取同机房里 Secondary 1 的 Oplog，而不必所有从节点都跨专线挤爆机房 A 的 Primary 出口带宽。只要每跳节点都通过 `UpdatePosition` 把真实持久化的位点传回 Primary，多数派提交的安全性依然完全成立。
-3. **推测执行与公共点回滚（Speculative Execution & Rollback）**：标准 Raft 要求日志必须先获得多数派提交，才能 Apply 到状态机。MongoDB 为了把文档写入吞吐拉到极致，允许 Primary 和 Secondary 在收到 Oplog 后先直接应用到 WiredTiger 存储引擎（即所谓推测执行），同时在内存里维护多数派快照位点 [[15]](https://www.vldb.org/pvldb/vol12/p2071-schultz.pdf)。这也解释了为什么 MongoDB 需要区分 `WriteConcern: {w: "majority"}`（等多数派落盘才回复客户端）和 `ReadConcern: "majority"` / `"linearizable"`（只读已达多数派快照的数据，防止读到未来可能回滚的脏写）。一旦旧 Primary 在分区期间写了一批未获多数派承认的推测数据，重新归队时它必须执行 Rollback-to-Common-Point：沿着 Oplog 倒推找到与新 Primary 的最近公共祖先，把多出来的本地文档变更逆向撤销并把冲突文档转存进回滚文件。
+3. **推测执行与公共点回滚（Speculative Execution & Rollback）**：标准 Raft 要求日志必须先获得多数派提交，才能 Apply 到状态机。MongoDB 为了把文档写入吞吐拉到极致，允许 Primary 和 Secondary 在收到 Oplog 后先直接应用到 WiredTiger 存储引擎（即所谓推测执行），同时在内存里维护多数派快照位点 [[15]](https://www.vldb.org/pvldb/vol12/p2071-schultz.pdf)。这也解释了为什么 MongoDB 需要区分 `WriteConcern: {w: "majority"}`（等多数派落盘才回复客户端）和 `ReadConcern: "majority"` / `"linearizable"`（只读已达多数派快照的数据，防止读到未来可能回滚的脏写）。一旦旧 Primary 在分区期间写了一批未获多数派承认的推测数据，重新归队时它必须执行 Rollback-to-Common-Point：沿着 Oplog 倒推找到与新 Primary 的最近公共祖先，把多出来的本地文档变更逆向撤销。这一魔改的运维代价同样真实存在——被撤销的文档会被写入 `<dbpath>/rollback/<database>.<collection>/` 目录下的独立 BSON 文件，MongoDB 无法自动将其合并回主库，只能由管理员用 `bsondump` 逐条排查并结合业务语义决定是否手工补写；此外，回滚跨度受 `rollbackTimeLimitSecs`（默认 24 小时）限制，一旦超出上限自动回滚会直接中止，只能靠全量重建副本恢复 [[25]](https://www.mongodb.com/docs/manual/core/replica-set-rollbacks/)。
 4. **优先级加权选主（Priority-Weighted Elections）**：MongoDB 生产集群经常有「主力高配机房」和「灾备低配机房」，不允许低配灾备节点因为运气好早 10 毫秒超时就抢走 Primary 宝座。PV1 给每个投票节点赋予 `priority` 权重：低优先级节点在发现更高优先级且日志足够新的节点存活时，会主动延迟发起选举，或者在临时上位后等待高优先级节点追平 Oplog 并在 `catchUpTimeoutMillis` 窗口内主动让贤（step down）。
 5. **无日志动态成员变更（`MongoRaftReconfig`）** [[16]](https://arxiv.org/abs/2102.11960)：标准 Raft 把成员配置变更当成普通日志写进 Log 里，但在 MongoDB 的架构里，管理员经常需要在多数派尚在恢复或主从状态微妙时执行 `replSetReconfig`。MongoDB 团队设计并形式化验证了名为 `MongoRaftReconfig` 的无日志动态变配协议：将配置版本号 `(configVersion, configTerm)` 独立于数据 Oplog 之外持久化，通过严格的配置多数派交集条件与「任期内至少提交过当前任期日志」约束，确保不走 Oplog 也能无脑裂地安全切换集群成员。
 
@@ -202,9 +204,10 @@ KRaft 的设计美感在于它几乎把「物尽其用」四个字刻进了骨�
 - **元数据的本质就是一条单分区 Topic**：所有集群元数据变更（建 Topic、切分区 Leader、Broker 上下线）全部以事件记录的形式追加写入内部单分区主题 `__cluster_metadata` 中。几台专职 Controller 节点组成投票法定人数（Voter Quorum，典型 3 或 5 节点），而集群里成百上千台普通数据 Broker 则作为非投票观察者（Observer）订阅这条元数据流，在本地实时回放成内存元数据缓存。哪怕有 1,000 台 Broker 同时在线，投票 Quorum 依然只有 3 或 5 台，完全不拖慢提交速度 [[17]](https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum)。
 - **`Fetch` 一箭三雕：拉数据 + 报进度 + 当心跳**：在 KIP-595 的 `KafkaRaftClient` 里，既没有 `AppendEntries`，也没有单独的稳态 `Heartbeat` RPC [[18]](https://cwiki.apache.org/confluence/display/KAFKA/KIP-595%3A+A+Raft+Protocol+for+the+Metadata+Quorum)。无论 Voter 还是 Observer，统统通过复用 Kafka 原生协议的 `Fetch` 请求去向当前 Leader 拉取日志段：
   - Follower 在 `Fetch(fetchOffset, lastFetchedEpoch)` 里报出自己要拉的偏移量，Leader 一看偏移量就知道它上一批已经安全落盘，顺手就能更新该 Follower 的复制进度并推进全局 High Watermark（HW，对应 Raft 的 `commitIndex`）；
-  - 当没有新元数据写入时，`Fetch` 会利用 Kafka 经典的长轮询机制挂起等待直到超时或有新数据，这一来一回本身就完成了双向存活探测——Follower 只要在 `fetchTimeout` 内能持续拿到 Leader 的 `FetchResponse`，就不会触发选举超时；反之，Leader 只要在周期内持续收到多数派 Voter 发来的 `Fetch`，就知道自己仍握有合法多数派（天然自带 `CheckQuorum` 效果）；
+  - 当没有新元数据写入时，`Fetch` 会利用 Kafka 经典的长轮询机制挂起等待直到超时或有新数据，这一来一回本身就完成了双向存活探测——Follower 只要在 `controller.quorum.fetch.timeout.ms`（默认 `2000` ms）内能持续拿到 Leader 的 `FetchResponse`，就不会触发选举超时；反之，Leader 只要在周期内持续收到多数派 Voter 发来的 `Fetch`，就知道自己仍握有合法多数派（天然自带 `CheckQuorum` 效果）；
   - 只有在新主刚当选或主动卸任的瞬间，Leader 才会主动推一次控制包：`BeginQuorumEpoch`（通知大家新纪元开始了，快朝我发 `Fetch`）和 `EndQuorumEpoch`（我要体面退位了，接班人请立刻上位），并写入一条 `LeaderChangeMessage` 日志记录。
 - **Leader Epoch 截断替代逐条回溯**：标准 Raft 发生日志冲突时，Leader 需要不断往回试探 `nextIndex`。KRaft 直接沿用了 Kafka 成熟的 Leader Epoch 机制：Follower 发起 `Fetch` 时携带 `(fetchOffset, lastFetchedEpoch)`，如果 Leader 发现这个偏移和纪元与本地日志分叉，会在响应里直接返回 `DivergingEpoch(epoch, endOffset)`，告诉 Follower「你在那个纪元最多只能留到 `endOffset`，后面全砍掉」，一个 RTT 就能精确截断全部冲突日志，不需要像早期教科书 Raft 那样一步步往回挪。
+- **从静态 Quorum 到 KIP-853 动态成员变更的补课**：早期按 KIP-595 落地的 KRaft 曾背负一笔沉重的运维欠债——Controller 投票列表（`controller.quorum.voters`）被写死在静态配置文件里，哪怕只是替换一台损坏的控制器机器，都必须滚动修改全集群配置并重启节点。为了补齐这道缺口，Kafka 社区专门设计了 KIP-853 [[26]](https://cwiki.apache.org/confluence/display/KAFKA/KIP-853%3A+KRaft+Controller+Membership+Changes)，在元数据日志里引入独立的 `VotersRecord` 与单节点步进变更（AddVoter / RemoveVoter），让控制器 Quorum 终于能在不中断集群服务的前提下在线扩缩容与换机，彻底走完去 ZooKeeper 的最后一公里。
 
 把 MongoDB PV1 和 Kafka KRaft 放在一起看，一个深刻的系统定律浮出水面：协议在白板上怎么画箭头是次要的，真正决定 Push 还是 Pull 的，是你在跟什么历史资产和流量形态打交道。对于已经拥有成熟拉流协议、页缓存零拷贝、或存在海量只读订阅者（如数百台 Broker Observer）和慢速跨区从节点的系统，反向 Pull Raft 不是妥协，而是最省心、最贴合底层物理特性的最优解。
 
@@ -223,7 +226,7 @@ KRaft 的设计美感在于它几乎把「物尽其用」四个字刻进了骨�
 拆开 `SOFAJRaft` 的 `NodeImpl`（以及 `braft` 的对应组件），你能看到一条堪比现代汽车总装厂的四级流水线 [[19]](https://github.com/sofastack/sofa-jraft)：
 
 1. **全链路 MPSC 无锁环形队列批处理**：传统多线程实现往往在锁竞争和逐条刷盘上白白浪费 70% 的 CPU。`SOFAJRaft` 在核心路径的四个关卡——客户端任务提交（`apply(task)`）、日志写入 `LogManager`、已提交日志派发给业务状态机（`FSMCaller`）、以及读请求聚合（`ReadOnlyService`）——全部部署了 LMAX Disruptor 多生产者单消费者（MPSC）环形缓冲区（默认容量 `disruptorBufferSize = 16384`），而 `braft` 则用 `bthread` 的无锁 `ExecutionQueue` 实现同等效果。当高并发写请求涌入时，消费者线程每次唤醒都会把环形队列里攒下的一整批事件一次性收割，打包成单次网络发送、单次合并 `fsync` 落盘，最后通过 `Iterator` 批量喂给用户状态机，既没有给单请求强加人为延迟，又在高负载下自动放大批量收益。
-2. **`Replicator` / `ReplicatorGroup` 与 Replication Pipeline**：Leader 写本地日志与向 Follower 发网络包完全并发进行。在稳态复制阶段，每个 Follower 对应一个 `Replicator`，默认开启 Replication Pipeline（允许多个 `AppendEntries` 批次同时在途，由 `max_in_flight` 流控上限兜底），而不必傻等上一批 RPC 返回再发下一批。根据开源基准记录，仅开启流水线复制一项就能让吞吐提升约 30% [[19]](https://github.com/sofastack/sofa-jraft)。
+2. **`Replicator` / `ReplicatorGroup` 与 Replication Pipeline**：Leader 写本地日志与向 Follower 发网络包完全并发进行。在稳态复制阶段，每个 Follower 对应一个 `Replicator`，支持 Replication Pipeline 允许多个 `AppendEntries` 批次同时在途，而不必傻等上一批 RPC 返回再发下一批——在 `SOFAJRaft` 里这一选项（`replicatorPipeline`）默认开启，在途上限由 `maxReplicatorInflightMsgs`（默认 `256`）控制；在 `baidu/braft` 中则由标志位 `raft_max_parallel_append_entries_rpc_num`（默认 `1`，高吞吐场景需显式调大）控制并发度 [[20]](https://github.com/baidu/braft)。根据开源基准记录，仅开启流水线复制一项就能让吞吐提升约 30% [[19]](https://github.com/sofastack/sofa-jraft)。
 3. **快照限流（`SnapshotThrottle`）与抗不对称分区**：工业界最惨痛的故障之一，是某台新扩容 Follower 一上线就拉取全量快照，直接把 Leader 的磁盘读带宽和万兆网卡打满，导致在线业务 P99 延迟雪崩。`braft` 与 `SOFAJRaft` 原生提供 `ThroughputSnapshotThrottle`，对快照生成和网络传输精确限速；同时完整补齐了 PreVote 与领导者租约校验，防止出现「节点 A 能发包给 B、B 收不到 C」这类不对称网络分区引发的反复无效选举。
 4. **半确定性优先级选主与 `RheaKV`**：和 MongoDB 类似，它们也支持给节点配置选举优先级，通过动态衰减优先级门槛避免高优节点永远宕机导致选不出主的活锁问题；同时内置了 `ReadIndex` 与 Follower Read，并在 `SOFAJRaft` 上层直接打包了基于 Multi-Raft-Group 的嵌入式分布式 KV 组件 `RheaKV`，让 Java 业务团队不必自己从零拼装分片路由。
 
@@ -233,17 +236,24 @@ KRaft 的设计美感在于它几乎把「物尽其用」四个字刻进了骨�
 
 ClickHouse 依赖协调服务来管理 `ReplicatedMergeTree` 副本日志和分布式 DDL。早年大家清一色外挂三节点 ZooKeeper，但在高吞吐写入场景下，Java 编写的 ZooKeeper 暴露出三个顽疾：内存占用居高不下且频繁触发 JVM GC 停顿（一次十几秒的 Stop-The-World 就足以让临时节点会话过期、触发雪崩重连）；事务 ID `zxid` 存在高位溢出重启魔咒；且必须额外维护一套独立的 Java 集群运维体系。
 
-ClickHouse 团队没有去重写一整套 ZAB 协议，而是挑选了 eBay 开源的轻量级 C++ Raft 库 `eBay/NuRaft`（最初源自 Andy Chen 的极简项目 `cornerstone`，经 eBay 工程团队加固为生产级复制库）[[21]](https://github.com/eBay/NuRaft)，在其上打造了与 ZooKeeper 客户端协议 100% 兼容的 `ClickHouse Keeper` [[22]](https://clickhouse.com/docs/guides/sre/keeper/clickhouse-keeper)。
+ClickHouse 团队没有去重写一整套 ZAB 协议，而是挑选了 eBay 开源的轻量级 C++ Raft 库 `eBay/NuRaft`（最初源自 Andy Chen 的极简项目 `cornerstone`，经 eBay 工程团队加固为生产级复制库）[[21]](https://github.com/eBay/NuRaft)，在其上打造了与 ZooKeeper 客户端协议 100% 兼容的 `ClickHouse Keeper` [[22]](https://clickhouse.com/docs/guides/oss/deployment-and-scaling/keeper)。
 
 `ClickHouse Keeper` + `NuRaft` 的魔改打法非常精准，每一刀都切在 ZooKeeper 的痛处上：
 
-- **全内存状态机 + 压缩异步快照**：ZooKeeper 节点树结构原本就要求放进内存。改用 C++ 实现后（`KeeperStorage`），不仅没有 JVM 对象头膨胀和 GC 停顿，相同数据量下内存占用往往只有 ZooKeeper 的几分之一；快照由 `KeeperSnapshotManager` 配合 NuRaft 的异步快照接口在后台压缩生成，不阻塞前台在线写请求，故障恢复速度成倍提升，也彻底告别了 `zxid` 溢出 [[22]](https://clickhouse.com/docs/guides/sre/keeper/clickhouse-keeper)。
+- **全内存状态机 + 压缩异步快照**：ZooKeeper 节点树结构原本就要求放进内存。改用 C++ 实现后（`KeeperStorage`），不仅没有 JVM 对象头膨胀和 GC 停顿，相同数据量下内存占用往往只有 ZooKeeper 的几分之一；快照由 `KeeperSnapshotManager` 配合 NuRaft 的异步快照接口在后台压缩生成，不阻塞前台在线写请求，故障恢复速度成倍提升，也彻底告别了 `zxid` 溢出 [[22]](https://clickhouse.com/docs/guides/oss/deployment-and-scaling/keeper)。
 - **兼容协议与双部署形态**：它完整复刻了 ZooKeeper 的客户端二进制协议、数据树模型、ACL（`world` / `auth` / `digest`）以及运维最爱的四字命令（`mntr` / `stat` / `srvr` / `cons`），既可以独立起三节点进程，也可以直接内嵌进 `clickhouse-server` 里跑，极大降低了中小集群的部署负担。
-- **语义对齐与 Streaming Mode 演进**：默认情况下，ClickHouse Keeper 为了贴合 ZooKeeper 的低延迟习惯，提供「线性一致写 + 允许非线性一致读」（同时支持按需开启 Raft 强一致线性读）。早期 `NuRaft` 采用较保守的逐包复制模型，随着高并发场景增多，上游 `eBay/NuRaft` v3.0 推出了 Streaming Mode，允许在途并发多批 `AppendEntries` RPC，ClickHouse 随之合入该能力，将高延迟网络下的写吞吐推高了数倍。
+- **语义对齐与 Streaming Mode 演进**：默认情况下，ClickHouse Keeper 为了贴合 ZooKeeper 的低延迟习惯，提供「线性一致写 + 允许非线性一致读」（同时支持按需开启 Raft 强一致线性读 `quorum_reads`）。早期 `NuRaft` 采用较保守的逐包复制模型，随着高并发场景增多，上游 `eBay/NuRaft` v3.0.0 推出了 Streaming Mode，允许在途并发多批 `AppendEntries` RPC，ClickHouse 随之合入并默认启用 `nuraft_streaming_mode = true`，将高延迟网络下的写吞吐推高了数倍。
 
-不过，讲到 `NuRaft` 时有一个极具教学价值的真实反例必须如实记录。`【开源缺陷】` 在 ClickHouse 社区公开追踪的 Issue `#134150` 中 [[23]](https://github.com/ClickHouse/ClickHouse/issues/134150)，研究者发现在上游 `eBay/NuRaft`（并被 ClickHouse 分叉继承）的代码实现里，存在一处违背 Raft 论文 §5.4.2（即我们在 [DIST-06](./06-raft-design.md) 剖析过的 Figure 8 幽灵覆盖规则）的隐患：跨任期切换时未能正确重置对端节点的 `peer::matched_idx_`，在特定停滞节点重选与日志交错场景下，可能导致原本被视为已提交的旧任期条目遭到回滚，从而造成状态机分叉。
+不过，讲到 `NuRaft` 时有一个极具教学价值的真实反例必须如实记录。`【开源缺陷】` 在 ClickHouse 社区公开追踪的 Issue `#134150` 中 [[23]](https://github.com/ClickHouse/ClickHouse/issues/134150)，研究者发现在 `contrib/NuRaft` 的提交逻辑中同时存在两处违背 Raft 论文 §5.4.2（即我们在 [DIST-06](./06-raft-design.md) 剖析过的 Figure 8 幽灵覆盖规则）的隐患：其一，`get_expected_committed_log_idx` 直接对各投票节点的 `peer::matched_idx_` 取多数派中位数就触发提交，缺少 `term_at(committed_index) == current_term` 的当前任期约束；其二，跨任期切换时未能正确重置对端节点的 `peer::matched_idx_`。两处缺陷叠加，在 ClickHouse Keeper 默认 `max_append_size = 100` 下甚至可能让 5 节点集群中仅复制到 2 个节点的旧任期条目被提前提交，随后在切主时发生已提交条目回滚与状态机分叉。
 
 这件事给所有迷信「C++ 成熟库肯定没 Bug」的工程师敲了一记极其清醒的警钟：哪怕是一个已经在无数生产集群稳定运行多年的明星 Raft 库，只要有一行状态重置漏掉了论文里的隐含不变量，在极端网络调度下依然会踩进 Figure 8 的陷阱。魔改优化可以百花齐放，但形式化验证与确定性故障注入（见 [DIST-18](./18-verification-testing.md)）永远不能省。
+
+### 延伸分叉：Thread-per-Core 与 Async-First 新物种（Redpanda 与 OpenRaft）
+
+上述八大家族覆盖了云原生控制面、分布式存储、文档库与消息流的主干，但如果把视线拉到近几年的新一代共识工程实践，还有两个极具启发性的分叉值得放在视野里对照：
+
+- **Redpanda（C++ Seastar Thread-per-Core Raft）** [[27]](https://docs.redpanda.com/streaming/current/get-started/architecture/)：同样做 Kafka 协议兼容的流式日志，Kafka KRaft 只用一条 Raft 组管元数据、数据分区继续走 ISR 复制，而 Redpanda 干脆让**每一个 Topic Partition 本身就是一个独立 Raft 组**。为了扛住数万分区的并发复制且彻底绕开 JVM GC 与 OS Page Cache 抖动，Redpanda 建立在 C++ Seastar 的 share-nothing thread-per-core 框架之上——每个 CPU 核心独占固定线程、本地内存和分区 Raft 状态机，跨核不抢锁，磁盘 I/O 直接走 DMA 与异步调度，走出了一条把 Raft 与硬件微架构深度绑定的硬核路线。
+- **`databendlabs/openraft`（Rust Async-First Raft）** [[28]](https://github.com/databendlabs/openraft)：在 Rust 生态里，`tikv/raft-rs` 沿袭了 `etcd/raft` 的纯同步零 I/O 驱动哲学，调用方必须自己手写事件循环、批落盘与网络调度；而支撑 Databend 元数据服务的 `openraft` 则走向了另一端——原生基于 Rust `async/await` 与可插拔异步运行时，把网络与存储抽象为异步 Trait，开箱即内置 Joint Consensus 联合共识成员变更、内置基于 `turmoil` 的确定性仿真模糊测试以及持续集成的 Jepsen 混沌测试，大幅降低了新团队构建强一致存储服务的起步门槛。
 
 ---
 
@@ -264,7 +274,7 @@ ClickHouse 团队没有去重写一整套 ZAB 协议，而是挑选了 eBay 开�
 | `MongoDB PV1` (C++) [[14]](https://www.usenix.org/conference/nsdi21/presentation/zhou) [[15]](https://www.vldb.org/pvldb/vol12/p2071-schultz.pdf) | **反向 Pull**；Secondary 拉取 Oplog，支持多跳链式拉取 | 拆分 `PullEntries`、`UpdatePosition`、`Heartbeats`；推测执行先落 WiredTiger | 可调 `WriteConcern` / `ReadConcern`（`majority` / `linearizable`） | 单副本集高吞吐；分片集群顶层由路由协调多副本集 | 优先级加权选主、公共点回滚、`MongoRaftReconfig` 无日志动态变配 | 通用文档数据库、跨地域高吞吐副本集 |
 | `Apache Kafka KRaft` (Java) [[17]](https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum) [[18]](https://cwiki.apache.org/confluence/display/KAFKA/KIP-595%3A+A+Raft+Protocol+for+the+Metadata+Quorum) | **反向 Pull**；复用原生零拷贝 `Fetch` 拉取 `__cluster_metadata` | 单分区元数据日志 + 事件循环 `KafkaRaftClient`；Broker 作 Observer 拉流 | `High Watermark` 提交位点 + `Leader Epoch` 一轮精确截断 | **`Fetch` 兼任心跳与进度确认**；海量 Broker 不入投票组 | `BeginQuorumEpoch`/`EndQuorumEpoch` 快速切主、KIP-853 动态控制器变更 | 百万分区级流式消息中间件无 ZK 控制面 |
 | `SOFAJRaft` / `braft` (Java / C++) [[19]](https://github.com/sofastack/sofa-jraft) [[20]](https://github.com/baidu/braft) | Leader Push；`ReplicatorGroup` 并发 Pipeline 复制 | LMAX Disruptor / `bthread` 无锁队列全链路批处理与合并 `fsync` | `ReadIndex` + Follower Read，读请求跳过日志落盘 | 原生 `MULTI-RAFT-GROUP`；`SnapshotThrottle` 限速保护在线流量 | 半确定性优先级选主、不对称分区防护、`RheaKV` 嵌入式存储 | 高并发 Java/C++ 企业 RPC 中间件与自研分布式存储 |
-| `ClickHouse Keeper` / `NuRaft` (C++) [[21]](https://github.com/eBay/NuRaft) [[22]](https://clickhouse.com/docs/guides/sre/keeper/clickhouse-keeper) | Leader Push；NuRaft v3 引入 `Streaming Mode` 多在途复制 | C++ 全内存状态机 + 异步压缩快照，彻底消除 JVM GC 停顿 | 默认对齐 ZK 语义（线性写+可选线性读） | 单组高 IOPS 元数据，极低内存与依赖开销 | 完整兼容 ZK 客户端协议/ACL/四字命令、支持嵌入服务端运行 | 替换 ZooKeeper 支撑 ClickHouse 复制与分布式 DDL |
+| `ClickHouse Keeper` / `NuRaft` (C++) [[21]](https://github.com/eBay/NuRaft) [[22]](https://clickhouse.com/docs/guides/oss/deployment-and-scaling/keeper) | Leader Push；NuRaft v3.0.0 引入 `Streaming Mode` 多在途复制 | C++ 全内存状态机 + 异步压缩快照，彻底消除 JVM GC 停顿 | 默认对齐 ZK 语义（线性写+可选线性读） | 单组高 IOPS 元数据，极低内存与依赖开销 | 完整兼容 ZK 客户端协议/ACL/四字命令、支持嵌入服务端运行 | 替换 ZooKeeper 支撑 ClickHouse 复制与分布式 DDL |
 
 透过这张大表，你会发现所有看似纷繁复杂的工业变种，其实只由四根正交工程轴张成：
 
@@ -295,11 +305,14 @@ python3 tools/sim.py multi_raft
   "naive_bandwidth_mb_per_sec": 256.0,
   "hibernated_5pct_msgs_per_sec": 100000,
   "hibernated_reduction_pct": 95.0,
-  "node_coalesced_msgs_per_sec": 99000
+  "node_coalesced_msgs_per_sec": 99000,
+  "node_coalesced_1000_nodes_msgs_per_sec": 9990000,
+  "combined_5pct_coalesced_100_nodes_msgs_per_sec": 62950,
+  "combined_5pct_coalesced_1000_nodes_msgs_per_sec": 99501
 }
 ```
 
-让我们把这七行 JSON 背后的算术展开，每一项都值得架构评审时直接写在白板上：
+让我们把这组 JSON 背后的算术展开，每一项都值得架构评审时直接写在白板上：
 
 ### 1. 裸跑标准 Multi-Raft 的心跳公式
 
@@ -313,24 +326,34 @@ $$BW_{\text{naive}} = M_{\text{naive}} \times B = 2{,}000{,}000 \times 128\text{
 
 ### 2. TiKV 路线：冷分片休眠（Hibernated Regions）
 
-按照真实在线业务的典型冷热分布，假设只有 $`\alpha = 5\%`$ 的分片处于持续读写活跃态，其余 $`95.0\%`$ 的历史分片进入休眠停发 Tick。此时集群每秒心跳消息数骤降为：
+按照真实在线业务的典型冷热分布，假设只有 $`\alpha = 5\%`$ 的分片（$`R_{\text{active}} = 5{,}000`$）处于持续读写活跃态，其余 $`95.0\%`$ 的历史分片进入休眠停发 Tick。此时集群每秒心跳消息数骤降为：
 
 $$M_{\text{hibernate}} = \alpha \cdot M_{\text{naive}} = 0.05 \times 2{,}000{,}000 = 100{,}000\text{ msg/s}$$
 
 消息量直接砍掉 95.0%，更关键的是，它把网络与 CPU 开销从「与总存储容量 $`R`$ 成正比」彻底改写成了「与实时活跃流量成正比」。但注意它的软肋：如果业务突然发起一次全表大扫描（比如凌晨批量离线导出扫过全部十万个 Region），所有休眠分片会在几秒钟内集体惊醒，心跳曲线会瞬间弹回 `2,000,000 msg/s` 的高位。
 
-### 3. CockroachDB 路线：节点级合并心跳（Coalesced Heartbeats）
+### 3. CockroachDB 路线与双开组合拳：节点级合并心跳（Coalesced Heartbeats）
 
-如果把十万个分片部署在 $`N = 100`$ 台物理机上，按物理节点对合并心跳——每对有序物理节点 $`(i, j)`$ 每个心跳周期只发 1 个打包后的心跳消息，每秒包数立刻变成：
+如果把十万个分片部署在 $`N`$ 台物理机上，按有序物理节点对 $`(i, j)`$ 合并心跳——每对物理节点每个心跳周期只发 1 个打包后的心跳消息，全活跃时的每秒包数变为：
 
-$$M_{\text{coalesced}} = N \times (N - 1) \times f = 100 \times 99 \times 10 = 99{,}000\text{ msg/s}$$
+$$M_{\text{coalesced}}(N) = N \times (N - 1) \times f$$
 
-你看，同样降到了约十万条/秒（甚至比 5% 活跃休眠还略低），但两者的扩展渐近线完全不同：
+当 $`N = 100`$ 时，$`M_{\text{coalesced}}(100) = 99{,}000\text{ msg/s}`$，哪怕十万分片被全表扫描同时惊醒，网络包数依然死锁在十万以内；可一旦集群扩大到 $`N = 1{,}000`$ 台物理机，$`O(N^2)`$ 反噬立刻显现，全节点合并心跳会暴涨到 `9,990,000 msg/s`，反而比裸跑标准 Multi-Raft 还高出近 5 倍。
 
-- **合并心跳怕节点数 $`N`$ 爆炸**：因为是 $`O(N^2)`$ 复杂度，当集群只有 100 台物理机时它稳如泰山，哪怕十万分片全被全表扫描唤醒，网络包数依然死锁在 `99,000 msg/s`；可一旦集群扩大到 $`N = 1{,}000`$ 台物理机，$`1{,}000 \times 999 \times 10`$ 会飙升到将近一千万包/秒。
-- **休眠怕全量唤醒**：当物理机很多（比如 500 台）但数据极度冷热不均时，休眠能把无效轮询压到接近零；但需要配合 `peer-stale-state-check-interval` 或去中心化探活防止主节点静默宕机后长期无人接管。
+而当「冷分片休眠（5% 活跃）」与「节点级合并心跳」双管齐下时，每个活跃分片均匀命中任意有向节点对的概率为 $`p = \frac{k - 1}{N(N - 1)}`$，因此每秒非空心跳包的精确期望为：
 
-这也完美解释了为什么现代工业 Multi-Raft 最终走向了殊途同归：CockroachDB 在合并心跳之外叠加了 `Quiescence` 静默和去中心化 Liveness Fabric，TiKV 在休眠分片之外也用连接复用批发送和分片大小调优（如将单 Region 容量调大以减少总 Region 数 $`R`$）双管齐下。两条曲线交汇的地方，才是十万分片集群既抗全表扫描又省日常 CPU 的甜点区。
+$$M_{\text{combined}}(N) = N(N - 1)\left[1 - \left(1 - \frac{k - 1}{N(N - 1)}\right)^{R_{\text{active}}}\right] \times f$$
+
+把四种策略放进同一张对照表，渐近曲线高下立判：
+
+| 心跳治理策略（$`R = 100{,}000, k = 3, f = 10\text{ Hz}`$） | $`N = 100`$ 节点（msg/s） | $`N = 1{,}000`$ 节点（msg/s） | 扩展瓶颈与失效场景 |
+|---|---|---|---|
+| 裸跑标准 Multi-Raft | `2,000,000` | `2,000,000` | 与总分片数 $`R`$ 线性增长，空集群即打满 PPS |
+| 仅冷分片休眠（5% 活跃） | `100,000` | `100,000` | 怕全表扫描一次性惊醒全部冷分片 |
+| 仅节点级合并心跳 | `99,000` | `9,990,000` | 受 $`O(N^2)`$ 支配，千节点集群直接爆炸 |
+| **休眠（5% 活跃）+ 节点级合并双开** | **`62,950`** | **`99,501`** | 兼顾日常最低开销与局部热点合并，仅在「千节点 + 全量扫描」极端态退化 |
+
+这也完美解释了为什么现代工业 Multi-Raft 最终走向了殊途同归：CockroachDB 在合并心跳之外叠加了 `Quiescence` 静默和去中心化 Liveness Fabric，TiKV 在休眠分片之外也用连接复用批发送和分片大小调优（如自 v8.4.0 起将单 Region 默认容量从 `96 MiB` 上调至 `256 MiB` 以减少总 Region 数 $`R`$）双管齐下。两条曲线交汇的地方，才是十万分片集群既抗全表扫描又省日常 CPU 的甜点区。
 
 ---
 
@@ -347,7 +370,7 @@ $$M_{\text{coalesced}} = N \times (N - 1) \times f = 100 \times 99 \times 10 = 9
 2. **第二问：单组场景里，你是在写控制面框架，还是替换 ZooKeeper？**
    - Go 生态自建高可用控制面：想要完全掌控存储引擎与确定性测试，或者后续有演化为 Multi-Raft 的可能，选 `etcd/raft` [[2]](https://github.com/etcd-io/raft)；想两周内上线且顺手拿走健康巡检、Non-Voter 预热和冗余区自动运维，选 `HashiCorp Raft` + `Autopilot` [[12]](https://github.com/hashicorp/raft) [[13]](https://github.com/hashicorp/raft-autopilot)。
    - C++ / Java 高吞吐 RPC 服务：Java 团队首选 `SOFAJRaft` [[19]](https://github.com/sofastack/sofa-jraft)，C++ 团队若已在用 `brpc` 首选 `baidu/braft` [[20]](https://github.com/baidu/braft)，想要极小依赖的嵌入式 C++ 共识库选 `eBay/NuRaft` [[21]](https://github.com/eBay/NuRaft)。
-   - 现有架构苦 ZooKeeper 的 JVM GC 和内存占用久矣：直接考察 `ClickHouse Keeper` 这类 C++ 协议兼容替身 [[22]](https://clickhouse.com/docs/guides/sre/keeper/clickhouse-keeper)，不必为了换底座去重写全套业务客户端。
+   - 现有架构苦 ZooKeeper 的 JVM GC 和内存占用久矣：直接考察 `ClickHouse Keeper` 这类 C++ 协议兼容替身 [[22]](https://clickhouse.com/docs/guides/oss/deployment-and-scaling/keeper)，不必为了换底座去重写全套业务客户端。
 3. **第三问：超大规模场景里，你的数据是随机点查/事务，还是顺序事件流/文档副本？**
    - 强一致分布式 KV 与分布式 SQL：直接复用成熟成品（TiKV / CockroachDB），或在其开源架构范式上组装 Multi-Raft，务必把「异步落盘 + 异步 Apply + 休眠/合并心跳 + 分片 Epoch」作为第一版就落地的刚需，不要幻想先上线裸版以后再优化。
    - 高吞吐流式日志、海量只读 Observer 订阅或需要跨机房多跳链式复制：认真评估反向 Pull Raft（参考 Kafka KRaft 与 MongoDB PV1）。把背压还给下游、让 `Fetch` 兼任心跳，往往比在 Push 框架上打十层流控补丁干净得多。
@@ -408,9 +431,19 @@ $$M_{\text{coalesced}} = N \times (N - 1) \times f = 100 \times 99 \times 10 = 9
 
 [21] eBay, eBay/NuRaft: C++ implementation of Raft core logic [https://github.com/eBay/NuRaft](https://github.com/eBay/NuRaft)
 
-[22] ClickHouse Documentation, ClickHouse Keeper: C++ Drop-in Replacement for ZooKeeper [https://clickhouse.com/docs/guides/sre/keeper/clickhouse-keeper](https://clickhouse.com/docs/guides/sre/keeper/clickhouse-keeper)
+[22] ClickHouse Documentation, ClickHouse Keeper: C++ Drop-in Replacement for ZooKeeper [https://clickhouse.com/docs/guides/oss/deployment-and-scaling/keeper](https://clickhouse.com/docs/guides/oss/deployment-and-scaling/keeper)
 
 [23] ClickHouse GitHub Issue #134150, Raft commitment safety and stale peer::matched_idx_ across terms in NuRaft [https://github.com/ClickHouse/ClickHouse/issues/134150](https://github.com/ClickHouse/ClickHouse/issues/134150)
+
+[24] PingCAP Documentation, Partitioned Raft KV (`storage.engine = "partitioned-raft-kv"`) [https://docs.pingcap.com/tidb/stable/partitioned-raft-kv/](https://docs.pingcap.com/tidb/stable/partitioned-raft-kv/)
+
+[25] MongoDB Documentation, Rollbacks During Replica Set Failover [https://www.mongodb.com/docs/manual/core/replica-set-rollbacks/](https://www.mongodb.com/docs/manual/core/replica-set-rollbacks/)
+
+[26] José Armando García Sancio (Apache Kafka), KIP-853: KRaft Controller Membership Changes [https://cwiki.apache.org/confluence/display/KAFKA/KIP-853%3A+KRaft+Controller+Membership+Changes](https://cwiki.apache.org/confluence/display/KAFKA/KIP-853%3A+KRaft+Controller+Membership+Changes)
+
+[27] Redpanda Documentation, How Redpanda Works (Seastar Thread-per-Core & Per-Partition Raft) [https://docs.redpanda.com/streaming/current/get-started/architecture/](https://docs.redpanda.com/streaming/current/get-started/architecture/)
+
+[28] Databend Labs, databendlabs/openraft: Async-first Raft in Rust [https://github.com/databendlabs/openraft](https://github.com/databendlabs/openraft)
 
 ---
 
