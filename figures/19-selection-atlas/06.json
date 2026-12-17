@@ -1,0 +1,73 @@
+{
+  "type": "decision_tree",
+  "title": "分布式系统上线前的「验钞三步曲」：TLA+ 查协议 → DST 查代码 → Jepsen 查部署",
+  "subtitle": "三道防线各守一层盲区，彼此不可替代；漏掉任何一层，缺陷都会在生产分区或重启时兑现",
+  "width": 1160,
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "question",
+      "label": "新协议或魔改上线前：先验哪一层？",
+      "tone": "amber"
+    },
+    {
+      "id": "s1_tla",
+      "kind": "choice",
+      "label": "第一步：TLA+ / PlusCal 形式化建模",
+      "detail": "穷举状态空间查设计缺陷（Figure 8、选举安全、2PC 提交不变量）",
+      "tone": "blue"
+    },
+    {
+      "id": "anti_tla",
+      "kind": "anti_pattern",
+      "label": "反模式：白板画完直接编码",
+      "detail": "直觉漏掉 12 步以上罕见交错，把协议级脑裂写死进源码",
+      "tone": "red"
+    },
+    {
+      "id": "s2_dst",
+      "kind": "choice",
+      "label": "第二步：确定性仿真测试（DST）",
+      "detail": "接管随机种子/虚拟时钟/网络磁盘，一晚上跑完十年故障并 100% 复现",
+      "tone": "purple"
+    },
+    {
+      "id": "anti_dst",
+      "kind": "anti_pattern",
+      "label": "反模式：只靠单测与 Mock",
+      "detail": "抓不住真实源码里的竞态、序列化丢字、崩溃半写与非对称分区",
+      "tone": "red"
+    },
+    {
+      "id": "s3_jepsen",
+      "kind": "choice",
+      "label": "第三步：Jepsen / Maelstrom 黑盒混沌测试",
+      "detail": "在真实 OS/文件系统/NTP 上注入分区、时钟跳变与 kill -9，用 Knossos/Porcupine 验历史",
+      "tone": "teal"
+    },
+    {
+      "id": "anti_jepsen",
+      "kind": "anti_pattern",
+      "label": "反模式：跳过黑盒直奔生产",
+      "detail": "fsync 误配、内核页缓存与时钟回拨会把“证明过”的协议当场打穿",
+      "tone": "red"
+    },
+    {
+      "id": "done",
+      "kind": "choice",
+      "label": "准入上线：三层证据链闭环",
+      "detail": "协议不变量通过 + 百万级 DST 种子零违背 + 黑盒线性化/隔离级别验钞全绿",
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    { "from": "start", "to": "s1_tla", "label": "先查协议", "tone": "blue" },
+    { "from": "start", "to": "anti_tla", "label": "直接编码", "tone": "red" },
+    { "from": "s1_tla", "to": "s2_dst", "label": "建模过关", "tone": "purple" },
+    { "from": "s1_tla", "to": "anti_dst", "label": "跳过仿真", "tone": "red" },
+    { "from": "s2_dst", "to": "s3_jepsen", "label": "仿真全绿", "tone": "teal" },
+    { "from": "s2_dst", "to": "anti_jepsen", "label": "跳过黑盒", "tone": "red" },
+    { "from": "s3_jepsen", "to": "done", "label": "黑盒通过", "tone": "green" }
+  ],
+  "note": "FoundationDB、TigerBeetle 与 Antithesis 把第二步推到极致，AWS 与 MongoDB 则用第一步与第三步反复抓出隐藏多年的共识隐患。"
+}

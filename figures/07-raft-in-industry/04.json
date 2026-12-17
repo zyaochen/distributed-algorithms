@@ -1,0 +1,96 @@
+{
+  "type": "log_tape",
+  "title": "吞吐翻倍的三把斧：流水线、异步写/Apply 与 Parallel Commits",
+  "subtitle": "教科书串行跑法把 CPU、网卡和 NVMe 排成一字长蛇；工业魔改把能重叠的阶段全部拧进同一时间窗",
+  "width": 1080,
+  "panels": [
+    {
+      "label": "(a) 教科书串行 Raft：每批请求老老实实排队等 fsync → 网络 RTT → Apply",
+      "replicas": [
+        {
+          "label": "主线程",
+          "role": "单兵串行",
+          "icon": "clock",
+          "tone": "slate",
+          "entries": [
+            {"idx": 1, "term": 5, "cmd": "WAL同步", "state": "uncommitted"},
+            {"idx": 2, "term": 5, "cmd": "发网络", "state": "uncommitted"},
+            {"idx": 3, "term": 5, "cmd": "等多数派", "state": "ghost"},
+            {"idx": 4, "term": 5, "cmd": "Apply", "state": "committed"},
+            {"idx": 5, "term": 5, "cmd": "下批开始", "state": "empty"}
+          ]
+        }
+      ],
+      "callout": "网卡发包时磁盘闲着，磁盘刷盘时 CPU 干瞪眼，一轮延迟 = WAL + RTT + Apply 串行相加"
+    },
+    {
+      "label": "(b) TiKV / SOFAJRaft / braft：Pipeline 在途多批 + 并行写盘 + 异步 Apply 流水线",
+      "replicas": [
+        {
+          "label": "网络流",
+          "role": "Pipeline",
+          "icon": "crown",
+          "tone": "blue",
+          "entries": [
+            {"idx": 1, "term": 5, "cmd": "Batch#1", "state": "committed"},
+            {"idx": 2, "term": 5, "cmd": "Batch#2", "state": "committed"},
+            {"idx": 3, "term": 5, "cmd": "Batch#3", "state": "uncommitted"},
+            {"idx": 4, "term": 5, "cmd": "Batch#4", "state": "uncommitted"},
+            {"idx": 5, "term": 5, "cmd": "Batch#5", "state": "uncommitted"}
+          ]
+        },
+        {
+          "label": "StoreWriter",
+          "role": "异步落盘",
+          "tone": "amber",
+          "entries": [
+            {"idx": 1, "term": 5, "cmd": "fsync#1", "state": "committed"},
+            {"idx": 2, "term": 5, "cmd": "fsync#2", "state": "committed"},
+            {"idx": 3, "term": 5, "cmd": "合并刷盘", "state": "uncommitted"},
+            {"idx": 4, "term": 5, "cmd": "合并刷盘", "state": "uncommitted"},
+            {"idx": 5, "term": 5, "cmd": "排队写", "state": "empty"}
+          ]
+        },
+        {
+          "label": "Apply池",
+          "role": "后台应用",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "term": 5, "cmd": "空闲", "state": "empty"},
+            {"idx": 2, "term": 5, "cmd": "Apply#1", "state": "committed"},
+            {"idx": 3, "term": 5, "cmd": "Apply#2", "state": "committed"},
+            {"idx": 4, "term": 5, "cmd": "Apply#3", "state": "uncommitted"},
+            {"idx": 5, "term": 5, "cmd": "Apply#4", "state": "uncommitted"}
+          ]
+        }
+      ],
+      "callout": "Leader 发包和本地落盘并行，Disruptor/StoreWriter 把多条日志合成一次 fsync，Apply 退到独立线程池"
+    },
+    {
+      "label": "(c) CockroachDB Parallel Commits：跨 Range 事务把两轮共识拍扁成一轮",
+      "replicas": [
+        {
+          "label": "Range-Txn",
+          "role": "事务记录",
+          "icon": "crown",
+          "tone": "purple",
+          "entries": [
+            {"idx": 1, "term": 9, "cmd": "STAGING", "state": "committed"},
+            {"idx": 2, "term": 9, "cmd": "异步转正", "state": "ghost"}
+          ]
+        },
+        {
+          "label": "Range-A/B",
+          "role": "数据分片",
+          "tone": "teal",
+          "entries": [
+            {"idx": 1, "term": 9, "cmd": "写Intent", "state": "committed"},
+            {"idx": 2, "term": 9, "cmd": "立即可返", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "STAGING 记录与全部写 Intent 同轮并发提交，全部成功即刻向客户端返回 COMMIT，省掉一整轮跨地域 RTT"
+    }
+  ],
+  "note": "示意图。流水线在途批数需配合流控上限，防止慢 Follower 内存暴涨；Parallel Commits 依赖 STAGING 恢复判定保证原子性。"
+}

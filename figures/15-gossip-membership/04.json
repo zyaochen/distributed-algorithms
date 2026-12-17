@@ -1,0 +1,93 @@
+{
+  "type": "state_machine",
+  "title": "SWIM 与 Lifeguard 成员状态机：本地健康自省如何刹住误杀雪崩",
+  "subtitle": "世代号单调递增挡住旧谣言，Lifeguard 本地健康分 S 让过载节点主动放慢节奏而不是乱贴死亡标签",
+  "row_height": 170,
+  "states": [
+    {
+      "id": "alive",
+      "label": "Alive (inc = i)",
+      "sub": "正常活跃成员，按周期 T 参与探测与捎带传播",
+      "row": 0,
+      "col": 0,
+      "tone": "green",
+      "icon": "server"
+    },
+    {
+      "id": "suspect",
+      "label": "Suspect (inc = i)",
+      "sub": "直探与间接探测均失败；进入动态倒计时等待本尊反驳",
+      "row": 0,
+      "col": 1,
+      "tone": "amber",
+      "icon": "clock"
+    },
+    {
+      "id": "dead",
+      "label": "Confirm / Dead",
+      "sub": "怀疑倒计时归零未见反驳，全网广播死亡并移出路由",
+      "row": 1,
+      "col": 1,
+      "tone": "red",
+      "icon": "crash"
+    },
+    {
+      "id": "lha",
+      "label": "Lifeguard 本地自省",
+      "sub": "维护健康分 S ∈ [0, S_max]，超时按 (S+1) 倍弹性退避",
+      "row": 1,
+      "col": 0,
+      "tone": "purple",
+      "icon": "zzz"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "alive",
+      "to": "suspect",
+      "label": "直探+间接均超时",
+      "tone": "amber",
+      "curve": -26
+    },
+    {
+      "from": "suspect",
+      "to": "alive",
+      "label": "本尊广播 Alive(inc+1) 反驳",
+      "tone": "green",
+      "curve": -26
+    },
+    {
+      "from": "suspect",
+      "to": "dead",
+      "label": "怀疑计时归零",
+      "tone": "red",
+      "curve": 18
+    },
+    {
+      "from": "suspect",
+      "to": "suspect",
+      "label": "独立邻居 Confirm 加速倒计时",
+      "tone": "amber"
+    },
+    {
+      "from": "alive",
+      "to": "lha",
+      "label": "本机慢/丢包致探测失败 S+1",
+      "tone": "purple",
+      "curve": -24
+    },
+    {
+      "from": "lha",
+      "to": "alive",
+      "label": "探活成功恢复健康 S-1",
+      "tone": "teal",
+      "curve": -24
+    }
+  ],
+  "guards": [
+    "世代号偏序规则：同世代内 Confirm > Suspect > Alive，唯独节点本人能凭更大 inc+1 的 Alive 推翻 Suspect。",
+    "Buddy System 优先直通：邻居给处于 Suspect 的节点发消息时，优先夹带关于它的 Suspect 谣言，把反驳延迟压到单跳 RTT。",
+    "LHA 反向刹车：本机 CPU 打满或 Full GC 时健康分 S 飙升，自动拉长本机探测周期与超时窗口，先怀疑自己而不是错杀健康同伴。"
+  ],
+  "note": "综合 Das et al. DSN 2002（SWIM 怀疑子协议）与 HashiCorp Dadgar et al. 2017（Lifeguard: Local Health Awareness）状态转移规则。"
+}

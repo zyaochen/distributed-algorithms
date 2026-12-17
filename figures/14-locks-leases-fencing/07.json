@@ -1,0 +1,90 @@
+{
+  "type": "decision_tree",
+  "title": "分布式锁与租约选型决策树：先划清效率锁与正确性锁",
+  "subtitle": "沿着「双持锁后果 → 资源归属 → 存储能否校验令牌」三步收敛，避免拿便宜锁护航资金，也避免为防重复计算杀鸡用牛刀",
+  "width": 1120,
+  "nodes": [
+    {
+      "id": "q0",
+      "kind": "question",
+      "label": "偶尔双持锁会导致资金错乱或数据损坏吗？"
+    },
+    {
+      "id": "q_eff",
+      "kind": "question",
+      "label": "（效率锁）是否允许极低概率重复执行，追求微秒/毫秒级吞吐？"
+    },
+    {
+      "id": "q_corr",
+      "kind": "question",
+      "label": "（正确性锁）受保护的数据就在同一关系型数据库内吗？"
+    },
+    {
+      "id": "c_redis",
+      "kind": "choice",
+      "label": "单主 Redis (SET NX PX + Lua)",
+      "detail": "防缓存击穿、定时任务去重；简单便宜，不必盲目堆 5 节点 Redlock",
+      "tone": "blue"
+    },
+    {
+      "id": "c_db",
+      "kind": "choice",
+      "label": "DB 原生锁 / 唯一键 / 乐观锁 CAS",
+      "detail": "SELECT FOR UPDATE、Advisory Lock 或 WHERE version=v，锁与写同事务原子闭环",
+      "tone": "green"
+    },
+    {
+      "id": "c_consensus",
+      "kind": "choice",
+      "label": "etcd / ZooKeeper + Fencing Token",
+      "detail": "共识层签发单调 Revision / zxid，下游存储强制校验 token >= hw 拦截僵尸写",
+      "tone": "purple"
+    },
+    {
+      "id": "c_anti",
+      "kind": "anti_pattern",
+      "label": "工程反模式：无栅栏锁护航关键状态",
+      "detail": "不管前端换 Redlock 还是 etcd，存储侧不验单调令牌就挡不住 GC 停顿覆盖",
+      "tone": "red"
+    }
+  ],
+  "edges": [
+    {
+      "from": "q0",
+      "to": "q_eff",
+      "label": "否（仅防重复做功）",
+      "tone": "blue"
+    },
+    {
+      "from": "q0",
+      "to": "q_corr",
+      "label": "是（事关正确性）",
+      "tone": "purple"
+    },
+    {
+      "from": "q_eff",
+      "to": "c_redis",
+      "label": "是（高频轻锁）",
+      "tone": "blue"
+    },
+    {
+      "from": "q_corr",
+      "to": "c_db",
+      "label": "是（同库事务）",
+      "tone": "green"
+    },
+    {
+      "from": "q_corr",
+      "to": "c_consensus",
+      "label": "否（跨服务/选主/外部存储）",
+      "tone": "purple"
+    },
+    {
+      "from": "q_corr",
+      "to": "c_anti",
+      "label": "存储改不了且拒加幂等/栅栏",
+      "tone": "red"
+    }
+  ],
+  "note": "若下游存储是无法改造的第三方接口，须在业务层补齐幂等键（Idempotency Key）或状态机版本号，而不是幻想换一种更贵的锁服务就能免灾。"
+}

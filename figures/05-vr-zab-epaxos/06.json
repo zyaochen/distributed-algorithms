@@ -1,0 +1,83 @@
+{
+  "type": "matrix_diff",
+  "title": "从单主到无主：五大工业共识实现在核心机制与故障边界上的分化",
+  "subtitle": "同样为了解决多副本强一致，不同系统在单主 vs 无主、写延迟、磁盘容错与事务语义上走出了五条路",
+  "width": 1140,
+  "name_col_width": 182,
+  "name_col_title": "系统 / 协议家族",
+  "columns": [
+    "领导模型与写路径",
+    "跨洋非主写 RTT",
+    "核心定序机制",
+    "故障模型与恢复短板",
+    "典型生产定位"
+  ],
+  "rows": [
+    {
+      "name": "TigerBeetle VSR",
+      "subtitle": "VR Revisited + CTRL",
+      "badge": "磁盘容错标杆",
+      "tone": "green",
+      "cells": [
+        "强单主 + 链式复制 + 灵活法定人数 (3/6 写, 4/6 选主)",
+        "2 WAN RTT（定位单区域高吞吐金融总账）",
+        "单调 view + op-number 严格连续日志",
+        "显式容忍磁盘坏块与静默腐蚀 (Protocol-Aware Recovery)",
+        "高频双录金融记账引擎"
+      ]
+    },
+    {
+      "name": "Apache ZooKeeper",
+      "subtitle": "ZAB 1.0 协议",
+      "badge": "主序原子广播",
+      "tone": "teal",
+      "cells": [
+        "单 Leader 广播，Follower 转发写并本地直读",
+        "2 WAN RTT（读可本地但可能滞后）",
+        "64 位 zxid (epoch, counter) + TCP FIFO 主序",
+        "Discovery/Sync 同步期全集群不可写；依赖单主带宽",
+        "分布式协调、选主与元数据锁"
+      ]
+    },
+    {
+      "name": "Cassandra Accord",
+      "subtitle": "CEP-15 无主事务",
+      "badge": "EPaxos 工程化",
+      "tone": "purple",
+      "cells": [
+        "无主协调者，任意副本就近发起跨分区事务",
+        "无冲突 1 WAN RTT；冲突退化 2 WAN RTT",
+        "逻辑时间戳 + 依赖集合 + 确定性执行图",
+        "高冲突热点下尾延迟升高，协议状态与恢复路径极复杂",
+        "全球多活宽列库严格可串行化事务"
+      ]
+    },
+    {
+      "name": "CockroachDB",
+      "subtitle": "Multi-Raft + 多地域",
+      "badge": "数据局部性",
+      "tone": "blue",
+      "cells": [
+        "分片级 Multi-Raft + 独立 Leaseholder 贴近用户",
+        "本地域行 1 RTT；全局表写多地域加高开销换本地读",
+        "Range 级 Raft 日志 + HLC 混合逻辑时钟",
+        "跨地域热点行仍受单 Leaseholder 限制，需业务建表配合",
+        "全球分布式 SQL 与多活事务库"
+      ]
+    },
+    {
+      "name": "经典 Multi-Paxos",
+      "subtitle": "Chubby / Spanner 底座",
+      "badge": "稳健基准线",
+      "tone": "amber",
+      "cells": [
+        "稳定 Leader 省去 Phase 1，单主串行定序",
+        "非主地域写 2 WAN RTT；同城 1 LAN RTT",
+        "Ballot 提案号 + 槽位日志（可乱序空洞补齐）",
+        "论文留白多，成员变更与磁盘损坏需各家自行补齐",
+        "高可靠锁服务与云原生数据库复制层"
+      ]
+    }
+  ],
+  "note": "本表综合各项目一手论文与源码文档：TigerBeetle docs/internals/vsr.md、ZooKeeper Zab 1.0、Cassandra CEP-15 与 CockroachDB Multi-Region 文档。"
+}

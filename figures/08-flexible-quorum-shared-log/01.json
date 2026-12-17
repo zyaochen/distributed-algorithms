@@ -1,0 +1,75 @@
+{
+  "type": "evolution_chain",
+  "title": "共识的两次大松绑：从严格过半到松弛法定人数与存算分离",
+  "subtitle": "前 27 年大家把多数派和存算一体当成铁律，直到硬件与云上拓扑逼出两条彻底松绑的演化路线",
+  "width": 1120,
+  "cols": 2,
+  "steps": [
+    {
+      "era": "1989–2015 教条期",
+      "title": "经典多数派与存算一体（Paxos / Raft）",
+      "problem": "安全证明要求任意两个法定人数相交，工程上默认选主和复制都取 strict majority",
+      "breakthrough": "规则统一、状态机自洽，一套协议同时包揽定序、复制与本地持久化",
+      "new_pain": "偶数节点无收益、稳态写延迟受限于多数派慢节点，计算扩容还得全量搬数据",
+      "paper": "Lamport 1998/2001 · Ongaro & Ousterhout ATC 2014",
+      "tone": "blue"
+    },
+    {
+      "era": "2016 破壁期",
+      "title": "松弛法定人数（Flexible Paxos / Grid）",
+      "problem": "日常 99.99% 的流量是 Phase 2 写复制，却为极罕见的 Phase 1 选主付出高昂过半代价",
+      "breakthrough": "证明只需跨阶段相交 Q1 + Q2 > N；缩小 Q2 加速写、扩大 Q1 保安全，网格法激活偶数集群",
+      "new_pain": "仍耦合在单组副本内，缩小 Q2 会削弱选主容错，需要在稳态与切主可用性之间权衡",
+      "paper": "Howard, Malkhi & Spiegelman OPODIS 2016",
+      "tone": "amber"
+    },
+    {
+      "era": "2012–2017 拆解期",
+      "title": "共享日志解耦（CORFU / BookKeeper）",
+      "problem": "单 Leader 既要定序又要扛全量数据流，网卡与磁盘立刻成为系统吞吐天花板",
+      "breakthrough": "定序器只吐 64 位号段或轻量元数据，数据直写条带化闪存/Bookie，栅栏彻底防脑裂",
+      "new_pain": "需要独立维护定序与元数据层，随机点查需额外物化流视图（Tango / vCorfu）",
+      "paper": "CORFU NSDI 2012 · Tango SOSP 2013 · BookKeeper",
+      "tone": "green"
+    },
+    {
+      "era": "2017–2021 云原生期",
+      "title": "云原生存算分离与虚拟共识（Aurora / PolarDB / Delos）",
+      "problem": "云数据库既要跨三 AZ 抗灾、吃满 RDMA/NVMe，又要无停机升级底层共识引擎",
+      "breakthrough": "日志即数据库（4/6 写）、ParallelRaft 乱序提交、Socrates 四层拆分、Delos 虚拟日志热切",
+      "new_pain": "架构组件从单体变分布式多层栈，跨层尾延迟排查与恢复协议复杂度大幅上升",
+      "paper": "Aurora SIGMOD 17/18 · PolarFS VLDB 18 · Delos OSDI 20",
+      "tone": "purple"
+    }
+  ],
+  "branches": [
+    {
+      "title": "非对称法定人数派",
+      "detail": "利用 Q1 + Q2 > N 与 Grid Quorum，在偶数节点与多 AZ 拓扑上压低稳态写延迟",
+      "tone": "amber"
+    },
+    {
+      "title": "共享日志存算分离派",
+      "detail": "把日志变成独立容错底座，计算节点无状态秒级扩缩，存储层自愈与并发回放",
+      "tone": "green"
+    },
+    {
+      "title": "虚拟共识可插拔派",
+      "detail": "VirtualLog 接管成员变更与切链，底层 Loglet 像乐高一样在线热替换与条带堆叠",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "27 年思维定势",
+      "text": "Heidi Howard 在剑桥读博时发现：自 1989 年 Paxos 诞生起，全世界都以为两个写多数派必须相交，其实它们压根不用碰面。",
+      "tone": "amber"
+    },
+    {
+      "title": "地理双关梗",
+      "text": "CORFU 既是 Clusters of Raw Flash Units 的缩写，也是希腊爱奥尼亚海上离 Paxos 岛最近的大岛，明摆着向 Lamport 致敬。",
+      "tone": "teal"
+    }
+  ],
+  "note": "示意图，串联 1989–2021 年从严格多数派到松弛法定人数、共享日志及云原生虚拟共识的两轮范式松绑。"
+}

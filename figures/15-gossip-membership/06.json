@@ -1,0 +1,78 @@
+{
+  "type": "matrix_diff",
+  "width": 1180,
+  "title": "五大工业成员管理实现源码级对照：协议底座、故障检测与规模上限",
+  "subtitle": "同样是维护集群花名册，协议载荷大小、探活机制与一致性目标直接决定了系统的真实规模天花板",
+  "name_col_title": "系统 / 开源实现",
+  "name_col_width": 195,
+  "columns": [
+    "底层协议与拓扑",
+    "故障检测与收敛机制",
+    "单包载荷与带宽瓶颈",
+    "真实规模上限与致命短板"
+  ],
+  "col_weights": [1.0, 1.15, 1.15, 1.2],
+  "rows": [
+    {
+      "name": "HashiCorp Consul / Serf",
+      "subtitle": "Go · hashicorp/memberlist",
+      "badge": "SWIM+Lifeguard",
+      "tone": "purple",
+      "cells": [
+        "双层架构：LAN/WAN 走 Memberlist SWIM Gossip，控制面 3–5 台 Server 走 Raft 共识",
+        "每周期 O(1) 直探 + k 个间接 ping-req；Lifeguard LHA 本地健康乘数 + Buddy System 极速反驳",
+        "UDP 包压在 1400 B 内捎带增量事件；辅以定时 TCP Push-Pull 兜底防漂移",
+        "单数据中心实测可撑上万节点；但 Gossip 平面弱一致，选主与 KV 强一致必须回退到 3–5 台 Raft"
+      ]
+    },
+    {
+      "name": "Apache Cassandra",
+      "subtitle": "Java · Gossiper",
+      "badge": "Scuttlebutt+φ",
+      "tone": "blue",
+      "cells": [
+        "无主对等环拓扑，采用 Scuttlebutt 三步握手（SYN → ACK → ACK2）每秒与 1–3 个随机节点交换摘要",
+        "Phi Accrual 故障检测器（用指数分布近似心跳间隔），默认 phi_convict_threshold = 8（云上调至 10–12）",
+        "端点状态含全量 Token 与 Schema 版本，且 Gossiper 为单线程调度，大集群下心跳反序列化与锁竞争突出",
+        "单集群千节点以上 Gossip 延迟与收敛抖动陡增；无法靠 Gossip 保证强一致 Schema 变更（5.0/CEP-21 引入 TCM 共识替代）"
+      ]
+    },
+    {
+      "name": "Redis Cluster",
+      "subtitle": "C · cluster.c",
+      "badge": "Gossip+槽位位图",
+      "tone": "red",
+      "cells": [
+        "全去中心化数据面 Gossip（总线端口 +10000）+ 主从切换时靠半数以上 Master 投票防脑裂",
+        "固定超时判 PFAIL 主观下线，靠 Gossip 收集多数 Master 报告后升格为 FAIL 客观下线",
+        "每个 PING/PONG 头必带 16384 槽 2048 B 位图，另附 1/10 节点摘要，单包随 N 线性膨胀",
+        "官方建议上限约 1000 节点，规模再大时每秒心跳包可吞掉数十 Mbps 带宽"
+      ]
+    },
+    {
+      "name": "Akka / Pekko Cluster",
+      "subtitle": "Scala/JVM · ClusterCoreDaemon",
+      "badge": "Gossip+向量时钟",
+      "tone": "teal",
+      "cells": [
+        "去中心化成员环，用 Vector Clock 标识 Gossip 版本，收敛后由最老节点任 Leader",
+        "Phi Accrual 检测器（正态分布，默认阈值 8），Unreachable 节点需显式 Down 才移出",
+        "仅传递轻量成员状态、角色与 Vector Clock 向量，载荷较小；但分区期间成员无法自动收敛",
+        "未配脑裂仲裁器 SBR 时分区会卡死或双活脑裂，典型规模数百至两千节点"
+      ]
+    },
+    {
+      "name": "Kubernetes / etcd",
+      "subtitle": "Go · Raft Lease",
+      "badge": "强一致控制面",
+      "tone": "green",
+      "cells": [
+        "不是 Gossip：3–5 台 etcd 跑 Raft 强一致存储，kubelet 通过 APIServer 定期续约 Node Lease 对象",
+        "固定 Lease 续约（默认 10 s 续约、40 s 宽限），Node Controller 集中裁决节点 NotReady 与驱逐",
+        "中心化写入受限于 APIServer 与 etcd 写吞吐；1.14 将心跳拆为轻量 Lease 对象大幅减轻 Node 对象写放大",
+        "K8s 官方单集群上限 5,000 节点（依赖轻量 Lease 与 Watch 缓存），但控制面不可用期间无法感知新成员变更"
+      ]
+    }
+  ],
+  "note": "对比数据综合 hashicorp/memberlist、Apache Cassandra CEP-21、Redis Cluster 规范、Akka Cluster 文档与 Kubernetes 规模阈值文档。"
+}

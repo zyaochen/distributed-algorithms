@@ -1,0 +1,93 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "Multi-Raft 拓扑精髓：多组混部、租约解耦与节点级合并心跳",
+  "subtitle": "把 10 万个分片叠放在有限物理机上，用节点对合并心跳和 Witness 副本把冗余成本打下来",
+  "width": 1080,
+  "body_height": 470,
+  "nodes": [
+    {
+      "id": "s1",
+      "label": "Store 1",
+      "tag": "Reg-A 主+租约",
+      "icon": "crown",
+      "r_scale": 0.82,
+      "tone": "blue"
+    },
+    {
+      "id": "s2",
+      "label": "Store 2",
+      "tag": "Reg-B 租约持有人",
+      "icon": "clock",
+      "r_scale": 0.82,
+      "tone": "teal"
+    },
+    {
+      "id": "s3",
+      "label": "Store 3",
+      "tag": "Reg-B Raft主",
+      "icon": "crown",
+      "r_scale": 0.82,
+      "tone": "green"
+    },
+    {
+      "id": "s4",
+      "label": "Store 4",
+      "tag": "Reg-A/B 从副本",
+      "icon": "server",
+      "r_scale": 0.82,
+      "tone": "slate"
+    },
+    {
+      "id": "s5",
+      "label": "Store 5",
+      "tag": "Witness 仅投票",
+      "icon": "server",
+      "r_scale": 0.82,
+      "tone": "amber"
+    }
+  ],
+  "groups": [
+    {
+      "label": "Region A（含 Witness）",
+      "members": ["s1", "s4", "s5"],
+      "tone": "blue"
+    },
+    {
+      "label": "Region B（租约解耦）",
+      "members": ["s2", "s3", "s4"],
+      "tone": "green",
+      "dashed": true
+    }
+  ],
+  "edges": [
+    {
+      "from": "s1",
+      "to": "s4",
+      "label": "节点级合并心跳",
+      "tone": "purple",
+      "curve": 18
+    },
+    {
+      "from": "s2",
+      "to": "s3",
+      "label": "租约转发提案",
+      "tone": "teal",
+      "style": "dashed",
+      "curve": 18
+    }
+  ],
+  "side_notes": [
+    {
+      "title": "为什么合并心跳",
+      "text": "100 台物理机承接 10 万个三副本分片：按分片独立发心跳每秒要发 2,000,000 条（256.0 MB/s）；按物理节点对合并后骤降至 99,000 条/秒。",
+      "tone": "purple"
+    },
+    {
+      "title": "租约与 Witness",
+      "text": "CockroachDB 用 Leaseholder 独立承载读与事务调度（稳态尽量与 Raft Leader 重合省一跳）；TiKV 用 Witness 只存日志元数据凑多数派，省掉一份完整数据存储。",
+      "tone": "amber"
+    }
+  ],
+  "note": "数字与 tools/sim.py multi_raft 仿真口径一致：100,000 Regions、100ms 心跳间隔、100 节点。"
+}

@@ -1,0 +1,154 @@
+{
+  "type": "spacetime",
+  "title": "3PC 的致命反例：Pre-Commit 期间网络分区触发双侧脑裂",
+  "subtitle": "Skeen 用超时机制在同步网里消灭了阻塞，却在异步网络分区下把「阻塞」换成了不可挽回的「数据撕裂」",
+  "width": 1060,
+  "lane_height": 104,
+  "nodes": [
+    {
+      "id": "C",
+      "label": "协调者 (TM)",
+      "role": "发完一半即失联",
+      "icon": "crown",
+      "tone": "blue"
+    },
+    {
+      "id": "P1",
+      "label": "分区 A：P1",
+      "role": "收到 PreCommit",
+      "icon": "server",
+      "tone": "green"
+    },
+    {
+      "id": "P2",
+      "label": "分区 B：P2",
+      "role": "被墙切离的孤岛",
+      "icon": "server",
+      "tone": "red"
+    }
+  ],
+  "partitions": [
+    {
+      "after_row": 1,
+      "t1": 3.8,
+      "t2": 9.8,
+      "label": "网络分区：P2 被彻底切离"
+    }
+  ],
+  "messages": [
+    {
+      "from": "C",
+      "to": "P1",
+      "t1": 0.5,
+      "t2": 1.6,
+      "label": "CanCommit?",
+      "tone": "blue",
+      "mono": true,
+      "label_pos": 0.42
+    },
+    {
+      "from": "C",
+      "to": "P2",
+      "t1": 0.5,
+      "t2": 1.9,
+      "label": "CanCommit?",
+      "tone": "blue",
+      "mono": true,
+      "label_pos": 0.65
+    },
+    {
+      "from": "P1",
+      "to": "C",
+      "t1": 2.0,
+      "t2": 3.1,
+      "label": "Vote-YES",
+      "tone": "green",
+      "mono": true,
+      "label_pos": 0.42
+    },
+    {
+      "from": "P2",
+      "to": "C",
+      "t1": 2.1,
+      "t2": 3.4,
+      "label": "Vote-YES",
+      "tone": "amber",
+      "mono": true,
+      "label_pos": 0.62
+    },
+    {
+      "from": "C",
+      "to": "P1",
+      "t1": 4.1,
+      "t2": 5.3,
+      "label": "PreCommit",
+      "tone": "green",
+      "mono": true,
+      "label_pos": 0.48
+    },
+    {
+      "from": "C",
+      "to": "P2",
+      "t1": 4.1,
+      "t2": 5.8,
+      "label": "PreCommit 丢包",
+      "style": "drop",
+      "tone": "red"
+    }
+  ],
+  "events": [
+    {
+      "node": "P1",
+      "t": 5.6,
+      "kind": "event",
+      "label": "进入 Pre-Commit 态",
+      "pos": "above",
+      "tone": "green"
+    },
+    {
+      "node": "C",
+      "t": 6.1,
+      "kind": "crash",
+      "label": "协调者宕机/失联",
+      "pos": "above",
+      "tone": "red"
+    },
+    {
+      "node": "P1",
+      "t": 8.9,
+      "kind": "commit",
+      "label": "超时自动 COMMIT",
+      "pos": "above",
+      "tone": "green"
+    },
+    {
+      "node": "P2",
+      "t": 8.9,
+      "kind": "crash",
+      "label": "滞留 Ready -> 超时 ABORT",
+      "pos": "below",
+      "tone": "red"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "P1",
+      "t": 8.9,
+      "text": "P1 收到过 PreCommit，按 3PC 状态机推断全员均已投 YES，等待 DoCommit 超时后单边自动提交。",
+      "tone": "green"
+    },
+    {
+      "node": "P2",
+      "t": 8.9,
+      "text": "P2 从未见到 PreCommit，停在 Ready 态超时后单边回滚——它并不知道自己只是被网络分区切断了消息。",
+      "tone": "red"
+    },
+    {
+      "node": "C",
+      "t": 6.1,
+      "text": "最终结果：同一笔分布式事务在 P1 永久提交、在 P2 彻底回滚，原子性被击穿。这就是现代生产数据库几乎不用 3PC 的根本原因。",
+      "tone": "purple"
+    }
+  ],
+  "note": "对应 tools/sim.py tpc 的 three_pc_partition_during_precommit 场景：atomicity_violated = true。"
+}

@@ -1,0 +1,95 @@
+{
+  "type": "state_machine",
+  "title": "ZAB 协议三阶段状态机：Discovery、Synchronization 与 zxid 主序广播",
+  "subtitle": "把每条增量状态绑定 64 位 zxid = (32位 epoch, 32位 counter)，选主后先校准历史再对外广播",
+  "row_height": 168,
+  "states": [
+    {
+      "id": "fle",
+      "label": "Phase 0: 选主",
+      "sub": "FastLeaderElection 比 (epoch, zxid, sid)",
+      "icon": "bolt",
+      "row": 0,
+      "col": 0,
+      "tone": "amber"
+    },
+    {
+      "id": "disc",
+      "label": "Phase 1: Discovery",
+      "sub": "收多数派 CEPOCH，定新 epoch e' 与最新历史",
+      "icon": "clock",
+      "row": 0,
+      "col": 1,
+      "tone": "blue"
+    },
+    {
+      "id": "sync",
+      "label": "Phase 2: Sync",
+      "sub": "发 NEWLEADER (DIFF/TRUNC/SNAP) 对齐多数派",
+      "icon": "server",
+      "row": 1,
+      "col": 1,
+      "tone": "purple"
+    },
+    {
+      "id": "bcast",
+      "label": "Phase 3: Broadcast",
+      "sub": "TCP FIFO 两阶段提交，顺序发放 (e', c++)",
+      "icon": "crown",
+      "row": 1,
+      "col": 0,
+      "tone": "green"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "fle",
+      "to": "disc",
+      "label": "选出准主 l",
+      "curve": -18,
+      "tone": "amber"
+    },
+    {
+      "from": "disc",
+      "to": "sync",
+      "label": "多数派 ACK-E 锁死旧主",
+      "curve": 24,
+      "tone": "blue"
+    },
+    {
+      "from": "sync",
+      "to": "bcast",
+      "label": "多数派 ACK NEWLEADER",
+      "curve": 18,
+      "tone": "green"
+    },
+    {
+      "from": "bcast",
+      "to": "bcast",
+      "label": "PROPOSAL → ACK → COMMIT",
+      "tone": "green"
+    },
+    {
+      "from": "bcast",
+      "to": "fle",
+      "label": "主失联 / 多数派心跳超时",
+      "curve": -26,
+      "style": "dashed",
+      "tone": "red"
+    },
+    {
+      "from": "sync",
+      "to": "fle",
+      "label": "同步期断连重选",
+      "curve": 18,
+      "style": "dashed",
+      "tone": "red"
+    }
+  ],
+  "guards": [
+    "主序保证（Primary Order）：同一 epoch 内提案严格按 zxid 递增在 TCP FIFO 通道投递，绝不乱序应用",
+    "跨代因果延续：Phase 2 强制先把旧代已提交前缀同步到多数派后才开广播，杜绝旧主残余分叉",
+    "与 Multi-Paxos 的暗差：Paxos 允许并发填任意槽位，而 ZAB 必须保留增量状态转移之间的前置依赖顺序"
+  ],
+  "note": "依据 Junqueira, Reed & Serafini (IEEE DSN 2011) 理论三阶段与 ZooKeeper Zab 1.0 工程实现（DIFF/TRUNC/SNAP）。"
+}

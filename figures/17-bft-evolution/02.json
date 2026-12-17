@@ -1,0 +1,89 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "为什么 BFT 必须 3f+1：双法定人数交集如何揪出撒谎的叛徒",
+  "subtitle": "以 f=1 为例：N=4、Q=3 时任意两个法定人数至少共享 2 个节点（含至少 1 名诚实证人）；退到 N=3 则全军覆没",
+  "width": 1080,
+  "body_height": 430,
+  "nodes": [
+    {
+      "id": "h1",
+      "label": "诚实节点 H1",
+      "tag": "唯一诚实证人 (交集)",
+      "icon": "crown",
+      "tone": "green",
+      "angle": -90
+    },
+    {
+      "id": "h2",
+      "label": "诚实节点 H2",
+      "tag": "仅见提议 A",
+      "tone": "blue",
+      "angle": 180
+    },
+    {
+      "id": "h3",
+      "label": "诚实节点 H3",
+      "tag": "仅见提议 B",
+      "tone": "teal",
+      "angle": 0
+    },
+    {
+      "id": "byz",
+      "label": "叛徒 B",
+      "tag": "两头撒谎 (Equivocator)",
+      "icon": "bolt",
+      "tone": "red",
+      "angle": 90
+    }
+  ],
+  "groups": [
+    {
+      "label": "法定人数 Q1 (3/4)：投提议 A",
+      "members": ["h1", "h2", "byz"],
+      "tone": "blue"
+    },
+    {
+      "label": "法定人数 Q2 (3/4)：投提议 B",
+      "members": ["h1", "h3", "byz"],
+      "tone": "amber",
+      "dashed": true
+    }
+  ],
+  "edges": [
+    {
+      "from": "byz",
+      "to": "h2",
+      "label": "伪造投票 A",
+      "tone": "red",
+      "style": "dashed",
+      "curve": -22
+    },
+    {
+      "from": "byz",
+      "to": "h3",
+      "label": "同时伪造投票 B",
+      "tone": "red",
+      "style": "dashed",
+      "curve": 22
+    }
+  ],
+  "side_notes": [
+    {
+      "title": "3f+1 联立方程一步推完",
+      "text": "活性要求：f 个叛徒装死不回包时仍须推进，故法定人数 Q <= N - f。安全要求：任意两个 Q 的交集至少有 f+1 个节点（2Q - N >= f + 1），扣除至多 f 个撒谎叛徒后仍剩 >= 1 名诚实证人 H1。两式联立直接锁死 N >= 3f + 1。",
+      "tone": "green"
+    },
+    {
+      "title": "反例：N=3f=3 为何一击即溃",
+      "text": "若仅 3 节点容忍 f=1，Q 最多取 2。叛徒向 H2 投 A、向 H3 投 B，{H2, B} 与 {H3, B} 各自凑齐 2 票，交集里只剩叛徒 B 本人，诚实证人数 = 0，系统当场脑裂双花。",
+      "tone": "red"
+    },
+    {
+      "title": "为什么 CFT 只需要 2f+1",
+      "text": "崩溃模型（Raft / Paxos）里节点只会沉默不会撒谎，交集只要 >= 1 个节点就能充当证人（2Q - N >= 1），联立 Q <= N - f 便得 N >= 2f + 1。多出的那 f 个副本，全是为「防内鬼两头签字」交的保护费。",
+      "tone": "purple"
+    }
+  ],
+  "note": "对应 tools/sim.py bft 输出：f=1 时 N=4, Q=3, min_overlap=2, guaranteed_honest_witnesses=1；f=2 时 N=7, Q=5, min_overlap=3；f=3 时 N=10, Q=7, min_overlap=4。"
+}

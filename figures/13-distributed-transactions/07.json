@@ -1,0 +1,63 @@
+{
+  "type": "decision_tree",
+  "title": "分布式事务架构选型决策树：四问锁定哪条岔路适合你的业务",
+  "subtitle": "没有银弹：先判断业务能不能跨出单数据库边界，再依次权衡交互模式、地理跨度与硬件预算",
+  "width": 1240,
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "事务是否跨越外部异构系统，或持续数秒至数天？"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "业务能否提前声明全部读写集，且不需要客户端交互式多轮 SQL？"
+    },
+    {
+      "id": "q3",
+      "kind": "question",
+      "label": "写流量集中在单地域/同城，还是必须跨洲际多活强一致写？"
+    },
+    {
+      "id": "c_saga",
+      "kind": "choice",
+      "label": "岔路四：Saga / TCC（Temporal / Seata）",
+      "detail": "放弃隔离性换高可用；务必配幂等表、空回滚占位与语义锁"
+    },
+    {
+      "id": "c_calvin",
+      "kind": "choice",
+      "label": "岔路三：确定性数据库（Calvin 路线）",
+      "detail": "无 2PC 死锁，跨区高争用吞吐最优；动态查询走侦察阶段"
+    },
+    {
+      "id": "c_perc",
+      "kind": "choice",
+      "label": "岔路一/三：Percolator/TiDB 或 FoundationDB",
+      "detail": "同城 TSO/内存 OCC 极速；TiDB 兼顾 MySQL 生态，FDB 强在元数据底座"
+    },
+    {
+      "id": "c_span",
+      "kind": "choice",
+      "label": "岔路二：Spanner 或 CockroachDB",
+      "detail": "要跨洲外部一致选 Spanner；商用机房省 1 WAN RTT 选 CRDB Parallel Commits"
+    },
+    {
+      "id": "a_bad",
+      "kind": "anti_pattern",
+      "label": "反模式：跨洲硬跑同步 XA/2PC+2PL",
+      "detail": "协调者宕机即锁表，或用 Saga 假装强隔离导致超卖脏读"
+    }
+  ],
+  "edges": [
+    {"from": "q1", "to": "c_saga", "label": "是（跨服务/长流程）", "tone": "amber"},
+    {"from": "q1", "to": "q2", "label": "否（库内短事务）", "tone": "blue"},
+    {"from": "q2", "to": "c_calvin", "label": "是（预知读写集）", "tone": "purple"},
+    {"from": "q2", "to": "q3", "label": "否（交互式 SQL）", "tone": "green"},
+    {"from": "q3", "to": "c_perc", "label": "单地域 / 同城", "tone": "blue"},
+    {"from": "q3", "to": "c_span", "label": "跨洲多活", "tone": "green"},
+    {"from": "q3", "to": "a_bad", "label": "照搬经典 XA", "tone": "red"}
+  ],
+  "note": "能放进单机或单分片解决的事务绝不拆成分布式事务；必须分布式时，优先选用成熟数据库与工作流引擎，切忌自研裸 2PC。"
+}

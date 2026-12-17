@@ -1,0 +1,90 @@
+{
+  "type": "decision_tree",
+  "title": "广域网无主共识 vs 区域主备复制：生产架构选型决策树",
+  "subtitle": "别被论文里的 1 WAN RTT 冲昏头脑：先问清写地域分布、冲突率与团队维护半径，再选协议族",
+  "width": 1120,
+  "nodes": [
+    {
+      "id": "q0",
+      "kind": "question",
+      "label": "集群是否必须跨洲多活写（WAN RTT > 40ms）？"
+    },
+    {
+      "id": "q_local",
+      "kind": "question",
+      "label": "是否面临极端金融一致性与存储静默损坏要求？"
+    },
+    {
+      "id": "q_conflict",
+      "kind": "question",
+      "label": "跨洲并发写同一热键的冲突率是否低于 5%？"
+    },
+    {
+      "id": "c_vsr",
+      "kind": "choice",
+      "label": "VSR + 协议感知恢复（如 TigerBeetle）",
+      "detail": "同城低延迟强单主，叠加磁盘校验、灵活法定人数与确定性仿真",
+      "tone": "green"
+    },
+    {
+      "id": "c_raft_zab",
+      "kind": "choice",
+      "label": "Raft / Multi-Paxos / ZAB",
+      "detail": "工程生态最成熟，排障心智负担最低，90% 同城与协调场景首选",
+      "tone": "blue"
+    },
+    {
+      "id": "c_accord",
+      "kind": "choice",
+      "label": "EPaxos / Accord 无主协议族",
+      "detail": "低冲突跨洋写稳赚 1 WAN RTT 红利；须配备完善长尾监控与恢复验证",
+      "tone": "purple"
+    },
+    {
+      "id": "c_multiregion",
+      "kind": "choice",
+      "label": "Multi-Raft + 地域亲和分片（Regional by Row）",
+      "detail": "把写流量按用户归属地切到近端 Leader，避开无主高冲突 4x 尾延迟陷阱",
+      "tone": "amber"
+    }
+  ],
+  "edges": [
+    {
+      "from": "q0",
+      "to": "q_local",
+      "label": "否（同城/单区为主）",
+      "tone": "blue"
+    },
+    {
+      "from": "q0",
+      "to": "q_conflict",
+      "label": "是（全球多点直写）",
+      "tone": "purple"
+    },
+    {
+      "from": "q_local",
+      "to": "c_vsr",
+      "label": "是（零丢失容磁盘坏块）",
+      "tone": "green"
+    },
+    {
+      "from": "q_local",
+      "to": "c_raft_zab",
+      "label": "常规高可用与元数据",
+      "tone": "blue"
+    },
+    {
+      "from": "q_conflict",
+      "to": "c_accord",
+      "label": "是（冲突稀疏、跨洲读改写）",
+      "tone": "purple"
+    },
+    {
+      "from": "q_conflict",
+      "to": "c_multiregion",
+      "label": "否（热点集中或可按区归属）",
+      "tone": "amber"
+    }
+  ],
+  "note": "结合 NSDI 2021《EPaxos Revisited》实测与工业实践：能用数据局部性（Regional by Row）化解的跨洲写，优先保留单主分片，只在真正跨区无归属低冲突写下引入无主共识。"
+}

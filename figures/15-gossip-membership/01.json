@@ -1,0 +1,75 @@
+{
+  "type": "evolution_chain",
+  "title": "成员管理协议的六代演进：从全互联心跳风暴到混合控制面",
+  "subtitle": "每当集群规模迈过一个数量级，上一代成员协议的带宽、延迟或误判缺陷就会把机房逼进死胡同",
+  "cols": 3,
+  "steps": [
+    {
+      "era": "1970s–1980s",
+      "title": "All-to-All 全互联心跳",
+      "problem": "小集群最朴素的探活做法：每个节点周期性给所有同伴发心跳包",
+      "breakthrough": "几十台规模内实现最直观，单跳即可感知故障，无需中继状态",
+      "new_pain": "总消息量按 O(N²) 爆炸，千节点集群每秒飙出百万心跳包打满网卡",
+      "paper": "Classic Heartbeat Mesh",
+      "tone": "slate"
+    },
+    {
+      "era": "1987",
+      "title": "Demers 流行病 Gossip",
+      "problem": "Xerox Clearinghouse 广域目录靠确定性广播同步，丢包即永久失步",
+      "breakthrough": "借数学流行病学提出反熵与谣言传播，推拉结合在 O(log N) 轮全网收敛",
+      "new_pain": "只管数据最终扩散，未解决恒定带宽下的成员故障检测与驱逐问题",
+      "paper": "Demers et al., PODC 1987",
+      "tone": "blue"
+    },
+    {
+      "era": "2002",
+      "title": "Das 等人 SWIM 协议",
+      "problem": "传统全网心跳把探活与广播混为一谈，规模一大就陷入带宽或误判死循环",
+      "breakthrough": "每周期仅随机探测 1 节点实现 O(1) 负载，用间接 ping-req 与捎带传播解耦",
+      "new_pain": "本机 CPU 或 GC 卡顿时误以为全网失联，极易触发大规模假阳性误杀",
+      "paper": "Das et al., IEEE DSN 2002",
+      "tone": "teal"
+    },
+    {
+      "era": "2004",
+      "title": "Phi Accrual 故障检测器",
+      "problem": "二元超时「非活即死」面对云网抖动时，阈值紧了误杀、松了迟钝",
+      "breakthrough": "按历史心跳间隔分布输出连续怀疑度 φ(t) = -log10 P_later(t) 分级响应",
+      "new_pain": "仅优化单点对单点的存活打分，不自带去中心化集群视图收敛协议",
+      "paper": "Hayashibara et al., SRDS 2004",
+      "tone": "amber"
+    },
+    {
+      "era": "2017",
+      "title": "HashiCorp Lifeguard",
+      "problem": "SWIM 落入大规模生产机房后，局部过载与丢包频频酿成雪崩式误剔除",
+      "breakthrough": "新增本地健康乘数 LHA、伙伴直通车 Buddy System 与动态怀疑超时",
+      "new_pain": "弱一致成员视图依然无法防脑裂，不能直接承担选主与分布式锁",
+      "paper": "Dadgar et al., DSN-W 2018 / arXiv 2017",
+      "tone": "purple"
+    },
+    {
+      "era": "2014–2026",
+      "title": "双层混合控制面架构",
+      "problem": "把 5000 台工作节点塞进 Raft 压垮 Leader，纯 Gossip 又守不住强一致",
+      "breakthrough": "3–5 台 Raft 管强一致元数据与租约，Serf/SWIM 管万级成员发现与探活",
+      "new_pain": "集群同时维护弱一致与强一致两张视图，必须划清职责边界防止误用",
+      "paper": "Consul / Kubernetes + etcd",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "从传染病数学搬进机房的灵感",
+      "text": "1987 年 Xerox PARC 团队干脆翻开 Bailey 的《传染病数学理论》，把「易感者、感染者、免疫者」搬进数据库复制，结果长出今天云原生的半壁江山。",
+      "tone": "amber"
+    },
+    {
+      "title": "弱一致不是退而求其次",
+      "text": "在万级节点规模下，任何要求全网瞬间达成同一张花名册的强一致方案都会被心跳与 Quorum 拖死；Gossip 主动放弃强一致，换来 O(1) 负载与分区存活。",
+      "tone": "teal"
+    }
+  ],
+  "note": "演进脉络综合 PODC 1987、IEEE DSN 2002、SRDS 2004、arXiv:1707.00788 与 Consul/Cassandra/Redis 公开架构文档。"
+}

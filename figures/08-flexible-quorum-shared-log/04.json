@@ -1,0 +1,90 @@
+{
+  "type": "log_tape",
+  "title": "打破串行提交枷锁：标准 Raft 队头阻塞 vs PolarDB ParallelRaft 乱序提交",
+  "subtitle": "在微秒级 NVMe + RDMA 存储池里，互不重叠的磁盘块写入不必被前一条慢日志死死按在原地",
+  "width": 1080,
+  "panels": [
+    {
+      "label": "(a) 标准 Raft：严格按序提交，#102 丢包/慢盘把后续毫无冲突的 #103、#104 全部堵死",
+      "replicas": [
+        {
+          "label": "Leader",
+          "role": "串行推进 commitIndex",
+          "icon": "crown",
+          "tone": "blue",
+          "entries": [
+            {"idx": 101, "term": 5, "cmd": "LBA 1", "state": "committed"},
+            {"idx": 102, "term": 5, "cmd": "LBA 4", "state": "uncommitted"},
+            {"idx": 103, "term": 5, "cmd": "LBA 8", "state": "ghost"},
+            {"idx": 104, "term": 5, "cmd": "LBA 12", "state": "ghost"}
+          ]
+        },
+        {
+          "label": "Follower A",
+          "role": "正常收到全部日志",
+          "tone": "slate",
+          "entries": [
+            {"idx": 101, "term": 5, "cmd": "LBA 1", "state": "committed"},
+            {"idx": 102, "term": 5, "cmd": "LBA 4", "state": "uncommitted"},
+            {"idx": 103, "term": 5, "cmd": "LBA 8", "state": "ghost"},
+            {"idx": 104, "term": 5, "cmd": "LBA 12", "state": "ghost"}
+          ]
+        },
+        {
+          "label": "Follower B",
+          "role": "#102 慢盘卡顿",
+          "icon": "clock",
+          "tone": "red",
+          "entries": [
+            {"idx": 101, "term": 5, "cmd": "LBA 1", "state": "committed"},
+            {"idx": 102, "term": 5, "cmd": "等待中...", "state": "conflict"},
+            {"idx": 103, "term": 5, "cmd": "被阻塞", "state": "empty"},
+            {"idx": 104, "term": 5, "cmd": "被阻塞", "state": "empty"}
+          ]
+        }
+      ],
+      "callout": "即便 #103 (LBA 8) 和 #104 (LBA 12) 与 #102 (LBA 4) 井水不犯河水，标准 Raft 仍要求 #102 落盘后才能推进提交"
+    },
+    {
+      "label": "(b) PolarDB ParallelRaft：每条日志携带 Look-Behind 缓冲区，无 LBA 冲突的条目跳过空洞直接提交",
+      "replicas": [
+        {
+          "label": "Leader",
+          "role": "并行派发 + LBA 冲突检测",
+          "icon": "crown",
+          "tone": "green",
+          "entries": [
+            {"idx": 101, "term": 5, "cmd": "LBA 1", "state": "committed"},
+            {"idx": 102, "term": 5, "cmd": "LBA 4(在途)", "state": "uncommitted"},
+            {"idx": 103, "term": 5, "cmd": "LBA 8 ✓", "state": "committed"},
+            {"idx": 104, "term": 5, "cmd": "LBA 12 ✓", "state": "committed"}
+          ]
+        },
+        {
+          "label": "ChunkServer A",
+          "role": "含空洞乱序 Apply",
+          "tone": "green",
+          "entries": [
+            {"idx": 101, "term": 5, "cmd": "LBA 1", "state": "committed"},
+            {"idx": 102, "term": 5, "cmd": "空洞 Hole", "state": "empty"},
+            {"idx": 103, "term": 5, "cmd": "LBA8|LB:4", "state": "committed"},
+            {"idx": 104, "term": 5, "cmd": "LBA12|LB:4,8", "state": "committed"}
+          ]
+        },
+        {
+          "label": "ChunkServer B",
+          "role": "并发 RDMA 落盘",
+          "tone": "green",
+          "entries": [
+            {"idx": 101, "term": 5, "cmd": "LBA 1", "state": "committed"},
+            {"idx": 102, "term": 5, "cmd": "LBA 4(慢)", "state": "uncommitted"},
+            {"idx": 103, "term": 5, "cmd": "LBA8|LB:4", "state": "committed"},
+            {"idx": 104, "term": 5, "cmd": "LBA12|LB:4,8", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "Look-Behind (LB) 记录前 N 条日志触碰的 LBA 范围，帮 ChunkServer 跨过空洞判定是否冲突；换主时新增 Merge 阶段补齐空洞"
+    }
+  ],
+  "note": "依据 PolarFS (PVLDB 2018) ParallelRaft 机制绘制：数据库本身可容忍独立页面 I/O 乱序完成，从而释放 RDMA 与 NVMe 并发潜力。"
+}

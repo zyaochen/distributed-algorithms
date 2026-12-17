@@ -1,0 +1,92 @@
+{
+  "type": "log_tape",
+  "title": "50,000 键负载偏斜实测对比：1 Vnode 裸环 vs 150 Vnodes vs Jump Hash",
+  "subtitle": "在 10 节点集群中（理想每节点 5,000 键），仅靠单点落环会产生高达 3.13 倍的热点偏斜，虚拟节点与 Jump Hash 如何把它拉平",
+  "panels": [
+    {
+      "label": "A. 裸一致性哈希环（vnodes = 1）—— 标准差 79.74%，最忙节点吃下 3.13 倍均值（严重过载）",
+      "replicas": [
+        {
+          "label": "最闲节点",
+          "role": "远低于均值",
+          "tone": "slate",
+          "entries": [
+            {"idx": "1", "cmd": "0.18x", "state": "empty"}
+          ]
+        },
+        {
+          "label": "典型节点",
+          "role": "接近均值",
+          "tone": "blue",
+          "entries": [
+            {"idx": "1", "cmd": "0.5x", "state": "uncommitted"},
+            {"idx": "2", "cmd": "0.5x", "state": "uncommitted"}
+          ]
+        },
+        {
+          "label": "最忙节点",
+          "role": "热点爆仓 3.13x",
+          "tone": "red",
+          "icon": "bolt",
+          "entries": [
+            {"idx": "1", "cmd": "0.5x", "state": "conflict"},
+            {"idx": "2", "cmd": "0.5x", "state": "conflict"},
+            {"idx": "3", "cmd": "0.5x", "state": "conflict"},
+            {"idx": "4", "cmd": "0.5x", "state": "conflict"},
+            {"idx": "5", "cmd": "0.5x", "state": "conflict"},
+            {"idx": "6", "cmd": "0.63x", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "随机在圆周上撒 10 个点，最大弧长常常是平均弧长的 3 倍以上，导致 1 台机器打满而其他 9 台闲置。"
+    },
+    {
+      "label": "B. 虚拟节点打散（vnodes = 150）—— 标准差骤降至 7.02%，最大负载压到 1.15 倍均值",
+      "replicas": [
+        {
+          "label": "最闲节点",
+          "role": "150 虚拟槽",
+          "tone": "teal",
+          "entries": [
+            {"idx": "V1", "cmd": "0.25x", "state": "committed"},
+            {"idx": "V2", "cmd": "0.25x", "state": "committed"},
+            {"idx": "V3", "cmd": "0.25x", "state": "committed"},
+            {"idx": "V4", "cmd": "0.15x", "state": "committed"}
+          ]
+        },
+        {
+          "label": "最忙节点",
+          "role": "150 虚拟槽",
+          "tone": "amber",
+          "entries": [
+            {"idx": "V1", "cmd": "0.25x", "state": "committed"},
+            {"idx": "V2", "cmd": "0.25x", "state": "committed"},
+            {"idx": "V3", "cmd": "0.25x", "state": "committed"},
+            {"idx": "V4", "cmd": "0.25x", "state": "committed"},
+            {"idx": "V5", "cmd": "0.15x", "state": "ghost"}
+          ]
+        }
+      ],
+      "callout": "每节点切出 150 个虚拟节点后方差缩减 11 倍；代价是 1,000 台机器集群环表暴涨至 150,000 项，且故障修复牵连全网。"
+    },
+    {
+      "label": "C. Jump Consistent Hash（零内存直算）—— 标准差仅 1.34%，10→11 扩容迁移 8.98%",
+      "replicas": [
+        {
+          "label": "任意桶 b_i",
+          "role": "0 字节路由表",
+          "tone": "green",
+          "icon": "crown",
+          "entries": [
+            {"idx": "B0", "cmd": "~1.00x", "state": "committed"},
+            {"idx": "B1", "cmd": "~1.00x", "state": "committed"},
+            {"idx": "B2", "cmd": "~1.00x", "state": "committed"},
+            {"idx": "B3", "cmd": "~1.00x", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "数学均匀性几乎逼近完美，但要求桶编号永远是连续整数 0..N-1，无法直接摘除中间宕机节点。"
+    }
+  ],
+  "note": "全部统计指标（79.74%、3.13x、7.02%、1.15x、1.34%、8.98%）与 python3 tools/sim.py hash_ring 实测结果完全一致。"
+}

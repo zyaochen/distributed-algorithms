@@ -1,0 +1,77 @@
+{
+  "type": "matrix_diff",
+  "title": "故障模型的五层光谱：从优雅停机到拜占庭与灰故障",
+  "subtitle": "把算法假设的故障级别选太低会被现实打穿，选太高则会白白支付成倍的通信与副本成本",
+  "width": 1140,
+  "name_col_width": 188,
+  "name_col_title": "故障模型层级",
+  "columns": [
+    "节点与链路行为",
+    "容错下界 (容忍 f 个)",
+    "现实世界的常见诱因",
+    "代表协议与工程防线"
+  ],
+  "rows": [
+    {
+      "name": "Crash-Stop",
+      "subtitle": "停机即永久静默",
+      "badge": "最理想假设",
+      "tone": "blue",
+      "cells": [
+        "节点一旦崩溃就不再发任何消息，也不会恢复重连",
+        "2f + 1（部分同步共识）",
+        "纯理论论文建模、无状态临时容器销毁",
+        "FLP 原论文、基础 Paxos 理论推导"
+      ]
+    },
+    {
+      "name": "Crash-Recovery",
+      "subtitle": "宕机后带盘重启",
+      "badge": "工业共识基线",
+      "tone": "green",
+      "cells": [
+        "节点会突然失联并重启，易失内存丢失但持久化日志犹在",
+        "2f + 1（需先落盘再回 ACK）",
+        "内核 OOM、断电重启、宿主机热迁移",
+        "Raft / Multi-Paxos / ZAB（WAL + fsync 持久化）"
+      ]
+    },
+    {
+      "name": "Omission",
+      "subtitle": "选择性丢包遗漏",
+      "badge": "网络常态",
+      "tone": "amber",
+      "cells": [
+        "节点未宕机但间歇性丢弃发送或接收的部分报文",
+        "2f + 1（叠加超时重试与幂等去重）",
+        "网卡微突发拥塞、单向光模块衰减、缓冲区溢出",
+        "TCP 重传、Raft Pre-Vote、幂等序列号"
+      ]
+    },
+    {
+      "name": "Byzantine",
+      "subtitle": "任意撒谎与合谋",
+      "badge": "最严苛对抗",
+      "tone": "purple",
+      "cells": [
+        "节点可能伪造消息、对不同同伴说不同谎话甚至联合欺骗",
+        "3f + 1（异步安全 + 部分同步活性）",
+        "开放无许可区块链、跨信任域金融清算、静默比特翻转",
+        "PBFT / HotStuff / Tendermint + 密码学签名"
+      ]
+    },
+    {
+      "name": "Gray Failure",
+      "subtitle": "差异可观测灰故障",
+      "badge": "云时代隐形杀手",
+      "tone": "red",
+      "cells": [
+        "对健康探针一切正常，却对业务流量慢响应或局部报错",
+        "无法靠固定 2f+1 根治，需多维观测",
+        "慢盘 500ms I/O、网卡半双工降速、内存泄漏引发长尾",
+        "Phi Accrual 探测、业务端侧熔断、多视点交叉健康检查"
+      ]
+    }
+  ],
+  "note": "Gray Failure 概念由微软研究院 Huang 等人于 HotOS 2017 正式提出；绝大多数数据中心基础设施按 Crash-Recovery + 校验和（CRC）建模。"
+}

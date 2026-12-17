@@ -1,0 +1,81 @@
+{
+  "type": "evolution_chain",
+  "title": "1978–2026 分布式算法五十年演进全景谱系：六代撞墙与破局",
+  "subtitle": "每一代协议都不是象牙塔里的凭空炫技，而是前一代在真实网络、时钟与业务规模下撞墙后被迫长出的解法",
+  "width": 1200,
+  "cols": 3,
+  "steps": [
+    {
+      "era": "1978–1988 逻辑时间",
+      "title": "抛弃全局钟：偏序与因果骨架",
+      "problem": "物理时钟会漂移跳变，单靠墙钟排不出跨机因果先后",
+      "breakthrough": "Lamport 时钟、向量时钟与 Chandy-Lamport 全局快照建立因果基座",
+      "new_pain": "只知因果不知并发仲裁，节点一多向量时钟元数据线性膨胀",
+      "paper": "Lamport 1978 · Mattern/Fidge 1988 · Chandy-Lamport 1985",
+      "tone": "blue"
+    },
+    {
+      "era": "1985–2001 不可能与共识",
+      "title": "划清禁区，再用多数派破局",
+      "problem": "FLP 证明异步确定性共识无解，2PC 协调者崩溃会永久锁死",
+      "breakthrough": "部分同步模型 + VR / Basic & Multi-Paxos 用交集多数派护住安全",
+      "new_pain": "Basic Paxos 活锁难落地，Multi-Paxos 细节留白多到人人写岔",
+      "paper": "FLP 1985 · DLS 1988 · VR 1988 · Paxos 1998/2001",
+      "tone": "purple"
+    },
+    {
+      "era": "2006–2021 强单主与魔改",
+      "title": "工程可理解性与工业大分化",
+      "problem": "Paxos 门槛太高且单共识组吞吐封顶，难撑十万分片与异构存储",
+      "breakthrough": "Chubby/ZAB/Raft 把状态机讲透，演化出 Multi-Raft 与 Pull-Raft",
+      "new_pain": "单主跨洲写入吃满 RTT，十万组心跳与成员变更把工程复杂度拉满",
+      "paper": "Chubby 2006 · ZAB 2011 · Raft 2014 · MongoDB/KRaft 2021",
+      "tone": "green"
+    },
+    {
+      "era": "1997–2011 无主与弱一致",
+      "title": "牺牲强一致换永远可写与离线收敛",
+      "problem": "全球电商与协同编辑不能因为跨洋抖动就拒绝写入或卡死",
+      "breakthrough": "一致性哈希、Dynamo 无主法定人数、Gossip/SWIM 与 CRDT 半格收敛",
+      "new_pain": "冲突语义上移给业务，Sloppy Quorum 与 LWW 极易在分区后丢更新",
+      "paper": "Consistent Hashing 1997 · SWIM 2002 · Dynamo 2007 · CRDT 2011",
+      "tone": "amber"
+    },
+    {
+      "era": "2010–2025 事务与存算分离",
+      "title": "物理时钟逆袭与云原生存算解耦",
+      "problem": "强一致要跨分片原子提交，传统复制又把日志与计算绑死在本地盘",
+      "breakthrough": "TrueTime/HLC、Spanner/Percolator/Calvin、Flexible Paxos 与 Aurora 共享日志",
+      "new_pain": "硬件时钟依赖、跨区提交延迟与存算解耦后的元数据调度成本",
+      "paper": "Percolator 2010 · Spanner/Calvin 2012 · HLC 2014 · Aurora 2017",
+      "tone": "teal"
+    },
+    {
+      "era": "1999–2026 拜占庭与验钞",
+      "title": "跨组织零信任与确定性验证闭环",
+      "problem": "跨机构账本要防恶意叛变，复杂并发实现光靠单测测不出脑裂",
+      "breakthrough": "PBFT→Tendermint→HotStuff 压低视图切换至 O(n)；TLA+、DST 与 Jepsen 闭环验钞",
+      "new_pain": "3f+1 冗余与签名开销高，确定性仿真要求从零约束线程与 I/O 边界",
+      "paper": "PBFT 1999 · TLA+ 2002 · HotStuff 2019 · FoundationDB DST 2021",
+      "tone": "red"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "一条隐藏暗线",
+      "text": "物理时钟在 1978 年被 Lamport 判了死刑，却在 2012–2025 年靠 TrueTime、HLC 与 PTP 杀回主流数据库核心。",
+      "tone": "amber"
+    },
+    {
+      "title": "工业铁律",
+      "text": "同一篇论文进不同源码库必然分叉：吞吐、延迟、容错域与既有生态，决定了每个团队要改论文的哪一行。",
+      "tone": "blue"
+    },
+    {
+      "title": "验证底线",
+      "text": "没有经过模型检验、确定性仿真或黑盒故障注入的共识魔改，本质上是在拿生产流量替协议做压力测试。",
+      "tone": "teal"
+    }
+  ],
+  "note": "全景演进图串联本书 DIST-01 至 DIST-18 六大历史阶段，横跨时间模型、崩溃共识、弱一致收敛、分布式事务、存算分离与拜占庭验证。"
+}

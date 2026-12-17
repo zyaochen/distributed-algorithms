@@ -1,0 +1,75 @@
+{
+  "type": "evolution_chain",
+  "title": "经典 2PC+2PL 撞墙后的四条岔路：现代分布式事务的四大流派",
+  "subtitle": "跨地域 WAN RTT 与悲观锁争用把老牌 XA/2PC 压垮之后，工业界分头拆掉了不同的假设，走出四条截然不同的演化道路",
+  "width": 1140,
+  "cols": 2,
+  "steps": [
+    {
+      "era": "岔路一 · 2010–2021",
+      "title": "去中心化 2PC + TSO（Percolator / TiDB）",
+      "problem": "传统 2PC 协调者单点有状态，宕机即锁死参与者；离线全量重建又跟不上增量更新",
+      "breakthrough": "把协调状态折叠进 Primary Lock 一行记录，靠全局 TSO 授时实现 MVCC 快照隔离；TiDB 进一步演化出悲观锁、Async Commit 与 1PC",
+      "new_pain": "单点 TSO 跨洋授时受限于光速 RTT；标准乐观模式在高争用热键下会触发重试风暴",
+      "paper": "Peng & Dabek OSDI 2010 · TiDB VLDB 2020",
+      "tone": "blue"
+    },
+    {
+      "era": "岔路二 · 2012–2020",
+      "title": "物理/混合时钟 + 共识 2PC（Spanner / CockroachDB）",
+      "problem": "全局中心 TSO 扛不住跨洲写，传统 2PC 协调者又扛不住机房级故障与高延迟",
+      "breakthrough": "每个分片跑 Paxos/Raft 消除 2PC 单点阻塞；Spanner 靠原子钟 TrueTime Commit Wait 守外部一致，CockroachDB 靠 HLC + Parallel Commits 把 2 WAN RTT 压成 1 WAN RTT",
+      "new_pain": "TrueTime 依赖专用原子钟/GPS；HLC 偏斜会引发读重启（Read Restart），写冲突下仍需重跑",
+      "paper": "Spanner OSDI 2012 · CockroachDB SIGMOD 2020",
+      "tone": "green"
+    },
+    {
+      "era": "岔路三 · 2012–2021",
+      "title": "先定序后执行 / 解耦裁决（Calvin / FoundationDB）",
+      "problem": "只要还在执行完之后跑跨分片 2PC，长尾锁持有时间就躲不开网络抖动与死锁",
+      "breakthrough": "Calvin 先用 Sequencer 对事务输入定全局序，再无 2PC 确定性执行；FoundationDB 彻底拆解日志、存储与内存 OCC Resolver 实现极速严格可串行化",
+      "new_pain": "Calvin 要求提前知道读写集（否则需侦察阶段重跑）；FDB 受限于 5 秒事务窗口与内存 Resolver 带宽",
+      "paper": "Calvin SIGMOD 2012 · FoundationDB SIGMOD 2021",
+      "tone": "purple"
+    },
+    {
+      "era": "岔路四 · 1987–2024",
+      "title": "放弃隔离换长链路可用（Saga / TCC / Temporal / Seata）",
+      "problem": "微服务跨越支付、库存、物流等异构外部系统，链路长达数分钟甚至数天，数据库锁根本不敢跨界持有",
+      "breakthrough": "把大事务拆成一串本地短事务，失败时用逆向补偿（Saga）或资源预留两阶段（TCC）回滚，配合 Temporal 持久化执行引擎熬过任意宕机",
+      "new_pain": "彻底放弃 ACID 的 I（隔离性），脏读与丢失更新频发，业务必须自己补齐语义锁、幂等、空回滚与防悬挂",
+      "paper": "Garcia-Molina SIGMOD 1987 · Temporal · Apache Seata",
+      "tone": "amber"
+    }
+  ],
+  "branches": [
+    {
+      "title": "守住强 ACID 阵营",
+      "detail": "Percolator/TiDB、Spanner/CRDB、FDB 用共识层兜底 2PC 或解耦裁决，换来通用 SQL 事务语义",
+      "tone": "blue"
+    },
+    {
+      "title": "彻底消灭 2PC 阵营",
+      "detail": "Calvin 路线把协议倒过来写：先定序后执行，用声明读写集的限制换来无 2PC 跨区高吞吐",
+      "tone": "purple"
+    },
+    {
+      "title": "走出数据库阵营",
+      "detail": "Saga/TCC 承认跨异构系统无法共享锁，把一致性问题转交业务补偿与持久化工作流引擎",
+      "tone": "amber"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "历史反转",
+      "text": "最早的 Saga 论文写于 1987 年，本意是解决单机数据库里跑几小时的长事务锁表；三十年后它被微服务架构从故纸堆里翻出来，成了跨系统编排的事实标准。",
+      "tone": "amber"
+    },
+    {
+      "title": "延迟铁律",
+      "text": "无论包装多华丽，只要跨地域事务追求强原子提交，至少要付出 1 轮跨区共识 RTT（如 60 ms）；四大流派拼的其实就是把 2–3 轮 RTT 压到 1 轮，或干脆移出关键路径。",
+      "tone": "teal"
+    }
+  ],
+  "note": "示意图，总结 1987–2024 年分布式事务针对经典 2PC+2PL 阻塞、锁争用与跨区 WAN RTT 瓶颈分化出的四条技术路线。"
+}

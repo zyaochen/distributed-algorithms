@@ -1,0 +1,63 @@
+{
+  "type": "decision_tree",
+  "title": "耦合共识 vs 存算分离共享日志：四问选型决策树",
+  "subtitle": "架构升级不是越拆越高级，而是看你的瓶颈究竟卡在跨城延迟、存储扩容还是多租户弹性",
+  "width": 1220,
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "是否需要计算节点无状态秒级扩缩，或存储达百 TB 级弹性？"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "在耦合架构下，写延迟是否受限于偶数节点或跨 AZ 多数派？"
+    },
+    {
+      "id": "q3",
+      "kind": "question",
+      "label": "共享日志承载的是消息流/KV，还是云原生 OLTP 数据库？"
+    },
+    {
+      "id": "c_raft",
+      "kind": "choice",
+      "label": "标准耦合共识（Raft / Multi-Raft）",
+      "detail": "etcd / TiKV / CRDB：运维链路最短，中小规模与通用 KV 首选"
+    },
+    {
+      "id": "c_fpaxos",
+      "kind": "choice",
+      "label": "Flexible Paxos / Grid Quorum",
+      "detail": "缩小 Q2 提速稳态写、激活 N=4/6 偶数拓扑，严控换主 Q1 可用性"
+    },
+    {
+      "id": "c_bk",
+      "kind": "choice",
+      "label": "独立共享日志层（BookKeeper / Delos）",
+      "detail": "Pulsar 分段流存储或 VirtualLog 可热切控制面，读写天然隔离"
+    },
+    {
+      "id": "c_cloud_db",
+      "kind": "choice",
+      "label": "云原生日志即数据库（Aurora / PolarDB）",
+      "detail": "4/6 异构法定人数或 RDMA+ParallelRaft，计算层只传 Redo"
+    },
+    {
+      "id": "a_bad",
+      "kind": "anti_pattern",
+      "label": "反模式：小规模元数据强行拆四层",
+      "detail": "几 GB 控制面硬上独立定序+共享日志，网络跳数与排障成本翻倍"
+    }
+  ],
+  "edges": [
+    {"from": "q1", "to": "q2", "label": "否（耦合够用）", "tone": "blue"},
+    {"from": "q1", "to": "q3", "label": "是（存算分离）", "tone": "green"},
+    {"from": "q2", "to": "c_raft", "label": "标准三/五节点", "tone": "blue"},
+    {"from": "q2", "to": "c_fpaxos", "label": "跨 AZ 写敏感", "tone": "amber"},
+    {"from": "q3", "to": "c_bk", "label": "消息流 / 平台底座", "tone": "teal"},
+    {"from": "q3", "to": "c_cloud_db", "label": "云原生数据库", "tone": "purple"},
+    {"from": "q2", "to": "a_bad", "label": "过度设计", "tone": "red"}
+  ],
+  "note": "只有在具备高速数据中心网络（如 25GbE+/RDMA）与独立存储池运维能力时，存算分离共享日志的弹性红利才会压过跨层延迟成本。"
+}

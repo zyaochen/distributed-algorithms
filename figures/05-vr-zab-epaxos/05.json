@@ -1,0 +1,61 @@
+{
+  "type": "log_tape",
+  "title": "EPaxos 冲突依赖环与 Tarjan 强连通分量（SCC）的确定性破环执行",
+  "subtitle": "没有全局单主给日志编号时，各副本把并发冲突记成双向依赖图，再用确定性算法解成同一条执行线",
+  "panels": [
+    {
+      "label": "(a) 二维实例阵列：R1 与 R2 跨洋并发写键 x，各自 PreAccept 互相把对方收入 deps，形成双向环",
+      "replicas": [
+        {
+          "label": "R1 (东京)",
+          "role": "命令主 #1",
+          "icon": "server",
+          "tone": "blue",
+          "entries": [
+            {"idx": "1.1", "cmd": "W(x,1) s=2", "state": "conflict"},
+            {"idx": "1.2", "cmd": "W(y,9) s=1", "state": "committed"}
+          ]
+        },
+        {
+          "label": "R2 (美东)",
+          "role": "命令主 #2",
+          "icon": "server",
+          "tone": "purple",
+          "entries": [
+            {"idx": "2.1", "cmd": "W(x,2) s=2", "state": "conflict"},
+            {"idx": "2.2", "cmd": "W(z,7) s=1", "state": "committed"}
+          ]
+        },
+        {
+          "label": "R3 (欧洲)",
+          "role": "仲裁同伴",
+          "tone": "slate",
+          "entries": [
+            {"idx": "1.1", "cmd": "dep:{2.1}", "state": "ghost"},
+            {"idx": "2.1", "cmd": "dep:{1.1}", "state": "ghost"}
+          ]
+        }
+      ],
+      "callout": "无冲突写 y/z 互不依赖直接 1 RTT 提交；并发写 x 产生环 R1.1 <-> R2.1，必须走慢路径补一轮 Accept 冻结 deps"
+    },
+    {
+      "label": "(b) Tarjan SCC 缩点与确定性排序：全集群各自独立算出完全相同的线性执行序列",
+      "replicas": [
+        {
+          "label": "执行视图",
+          "role": "全副本一致",
+          "icon": "crown",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "cmd": "W(y,9)", "state": "committed"},
+            {"idx": 2, "cmd": "W(z,7)", "state": "committed"},
+            {"idx": 3, "cmd": "SCC:R1.1", "state": "committed"},
+            {"idx": 4, "cmd": "SCC:R2.1", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "破环规则：先按拓扑逆序消费 SCC；同一 SCC 内部按 (seq, replica_id, instance_id) 字典序拆环，最终所有副本 x=2"
+    }
+  ],
+  "note": "依据 Moraru et al. (SOSP 2013) Algorithm 2 执行算法。依赖环本身不破坏安全性，但跨地域热点键会让单个 SCC 膨胀，导致执行引擎阻塞等待未提交祖先。"
+}

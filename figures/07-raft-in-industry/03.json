@@ -1,0 +1,153 @@
+{
+  "type": "spacetime",
+  "title": "Push 派 vs Pull 派：谁握着水龙头，谁就掌控背压与流量",
+  "subtitle": "标准 Raft 由 Leader 主动灌水；MongoDB 与 Kafka KRaft 反客为主，让 Follower 按消化能力自己喝水",
+  "width": 1080,
+  "lane_height": 94,
+  "nodes": [
+    {
+      "id": "pl",
+      "label": "Push Leader",
+      "role": "etcd / TiKV",
+      "icon": "crown",
+      "tone": "blue"
+    },
+    {
+      "id": "pf",
+      "label": "Push Follower",
+      "role": "被动接包方",
+      "icon": "server",
+      "tone": "slate"
+    },
+    {
+      "id": "rl",
+      "label": "Pull Leader",
+      "role": "Mongo / KRaft",
+      "icon": "crown",
+      "tone": "purple"
+    },
+    {
+      "id": "rf",
+      "label": "Pull Follower",
+      "role": "主动拉流方",
+      "icon": "server",
+      "tone": "green"
+    }
+  ],
+  "messages": [
+    {
+      "from": "pl",
+      "to": "pf",
+      "t1": 0.9,
+      "t2": 2.2,
+      "label": "AppendEntries(idx=10..15)",
+      "mono": true,
+      "tone": "blue"
+    },
+    {
+      "from": "pf",
+      "to": "pl",
+      "t1": 2.5,
+      "t2": 3.7,
+      "label": "Ack(match=15)",
+      "mono": true,
+      "tone": "blue"
+    },
+    {
+      "from": "pl",
+      "to": "pf",
+      "t1": 4.4,
+      "t2": 5.8,
+      "label": "Heartbeat(空包保活)",
+      "tone": "amber"
+    },
+    {
+      "from": "pl",
+      "to": "pf",
+      "t1": 6.8,
+      "t2": 8.4,
+      "label": "继续猛推→队列拥塞",
+      "style": "drop",
+      "tone": "red"
+    },
+    {
+      "from": "rf",
+      "to": "rl",
+      "t1": 1.0,
+      "t2": 2.4,
+      "label": "Fetch(offset=10, epoch=4)",
+      "mono": true,
+      "tone": "green"
+    },
+    {
+      "from": "rl",
+      "to": "rf",
+      "t1": 2.9,
+      "t2": 4.4,
+      "label": "Batch(10..15) + HW=12",
+      "label_pos": 0.65,
+      "mono": true,
+      "tone": "purple"
+    },
+    {
+      "from": "rf",
+      "to": "rl",
+      "t1": 6.8,
+      "t2": 8.3,
+      "label": "Fetch(offset=16) 顺带确认",
+      "mono": true,
+      "tone": "green"
+    },
+    {
+      "from": "rl",
+      "to": "rf",
+      "t1": 8.5,
+      "t2": 9.4,
+      "label": "零拷贝段 + 新 HW=15",
+      "tone": "purple"
+    }
+  ],
+  "events": [
+    {
+      "node": "pf",
+      "t": 6.5,
+      "t2": 8.1,
+      "kind": "gc_pause",
+      "label": "慢盘/GC卡顿",
+      "pos": "below",
+      "tone": "red"
+    },
+    {
+      "node": "rf",
+      "t": 4.6,
+      "t2": 6.2,
+      "kind": "gc_pause",
+      "label": "本地消化慢→自然停拉",
+      "pos": "below",
+      "tone": "purple"
+    },
+    {
+      "node": "rl",
+      "t": 2.4,
+      "kind": "commit",
+      "label": "Fetch=心跳",
+      "pos": "above",
+      "tone": "green"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "pl",
+      "t": 5.0,
+      "text": "Push 派：Leader 必须为每个 Follower 维护 nextIndex、流控窗口和独立心跳定时器。",
+      "tone": "blue"
+    },
+    {
+      "node": "rf",
+      "t": 7.5,
+      "text": "Pull 派：慢节点自己歇会再发 Fetch，Leader 既省流控又省心跳，还能让 Follower 彼此链式拉流。",
+      "tone": "green"
+    }
+  ],
+  "note": "示意对比。Kafka KRaft 用 Fetch 兼任心跳与确认，MongoDB PV1 将数据拉取与位置上报拆分为 PullEntries 与 UpdatePosition。"
+}

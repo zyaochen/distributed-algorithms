@@ -1,0 +1,75 @@
+{
+  "type": "evolution_chain",
+  "title": "数据分片与路由算法的六代演进：从朴素取模到动态 Range 分裂",
+  "subtitle": "每一次架构升级都不是为了炫耀数学技巧，而是为了逃离前一代在扩容雪崩、负载偏斜、内存瓶颈或范围扫描上撞出的死墙",
+  "cols": 3,
+  "steps": [
+    {
+      "era": "1990s",
+      "title": "静态取模 hash(k) % N",
+      "problem": "单机内存与磁盘吞吐触顶，需要把海量键打散到多台机器",
+      "breakthrough": "一行取模运算实现 O(1) 无状态路由，完全免去中央路由表",
+      "new_pain": "10 台扩 11 台时 90.91% 的键改变归属，缓存瞬间雪崩打穿源站",
+      "paper": "Early Web Caches & Static Sharding",
+      "tone": "red"
+    },
+    {
+      "era": "1997",
+      "title": "Karger 一致性哈希环",
+      "problem": "Web 缓存集群节点频繁增删，取模导致全网缓存命中率归零",
+      "breakthrough": "键与节点同映到 2^32 圆环，增删单机理论上仅迁移 ~1/N 数据",
+      "new_pain": "每节点只落 1 点时标准差高达 79.74%，最忙节点承压 3.13 倍均值",
+      "paper": "Karger et al., STOC 1997 / Akamai",
+      "tone": "blue"
+    },
+    {
+      "era": "1998 & 2007",
+      "title": "HRW 与 Dynamo 虚拟节点",
+      "problem": "裸哈希环偏斜严重，且异构物理机无法按磁盘与算力分配权重",
+      "breakthrough": "Dynamo 用百级 Vnodes 摊平区间；HRW 对每节点打分直接取最高者",
+      "new_pain": "Vnodes 过多膨胀 Gossip 元数据，单机故障时修复爆炸半径波及全网",
+      "paper": "Thaler 1998 / DeCandia et al., SOSP 2007",
+      "tone": "teal"
+    },
+    {
+      "era": "2014",
+      "title": "Jump Consistent Hash",
+      "problem": "哈希环与 Vnodes 需要维护内存查找表并做二分，缓存局部性差",
+      "breakthrough": "5 行 C 代码、零内存占用、O(ln N) 算出桶号，标准差压低至 1.34%",
+      "new_pain": "桶编号必须连续 0..N-1，无法摘除任意中间宕机节点",
+      "paper": "Lamping & Veach, Google arXiv 2014",
+      "tone": "green"
+    },
+    {
+      "era": "2016",
+      "title": "Google Maglev 查找表",
+      "problem": "四层软件负载均衡面临百万级 PPS，要求 O(1) 查表且少断 TCP 长连接",
+      "breakthrough": "双哈希生成偏好排列轮流填满素数表 M，兼顾极速查表与平滑重映射",
+      "new_pain": "与所有纯哈希路线一样彻底打碎键序，无法执行范围查询与有序扫描",
+      "paper": "Eisenbud et al., USENIX NSDI 2016",
+      "tone": "purple"
+    },
+    {
+      "era": "2006–2026",
+      "title": "Hash Slots / 动态 Range 分裂",
+      "problem": "分布式数据库既要弹性扩容，又要支持区间扫描、二级索引与热点自愈",
+      "breakthrough": "Redis 16384 固定槽解耦物理拓扑；Bigtable/TiKV/Spanner 动态切分有序 Range",
+      "new_pain": "顺序写入制造单分片热点，需引入 Epoch 路由屏障与中央调度器",
+      "paper": "Bigtable / Spanner / Redis / TiKV",
+      "tone": "amber"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "一篇 STOC 论文孵出 CDN 巨头",
+      "text": "1997 年 MIT 的 Karger、Lehman 与 Leighton 为解决互联网热点网页拥塞写下一致性哈希论文；次年汤姆·莱顿与丹尼·莱温直接拿它创立 Akamai。",
+      "tone": "amber"
+    },
+    {
+      "title": "从「数学免维护」走向「显式元数据」",
+      "text": "工程界兜了一大圈发现：纯数学函数省掉了路由表，却丢掉了对热点与范围的控制权；现代分布式库普遍转回「少量显式元数据 + 智能调度」。",
+      "tone": "teal"
+    }
+  ],
+  "note": "数据指标（90.91%、79.74%、3.13x、1.34%）均来自本章 tools/sim.py hash_ring 实测输出（50,000 键，10 扩 11 节点）。"
+}

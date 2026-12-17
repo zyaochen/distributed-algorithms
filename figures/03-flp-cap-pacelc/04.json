@@ -1,0 +1,73 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "网络分区下的脑裂现场：CAP 为何只让你在「拒写」与「分叉」之间二选一",
+  "subtitle": "跨机房光纤被挖断的一刻，孤岛里的少数派节点必须立刻回答：继续接单还是关门谢客",
+  "width": 1060,
+  "body_height": 400,
+  "nodes": [
+    {
+      "id": "s1",
+      "label": "S1",
+      "tag": "AZ-A 主节点",
+      "icon": "crown",
+      "tone": "blue",
+      "angle": -140
+    },
+    {
+      "id": "s2",
+      "label": "S2",
+      "tag": "AZ-A 副本",
+      "tone": "blue",
+      "angle": -60
+    },
+    {
+      "id": "s3",
+      "label": "S3",
+      "tag": "AZ-B 副本",
+      "tone": "blue",
+      "angle": 15
+    },
+    {
+      "id": "s4",
+      "label": "S4",
+      "tag": "AZ-C 孤岛",
+      "icon": "bolt",
+      "tone": "red",
+      "angle": 115
+    },
+    {
+      "id": "s5",
+      "label": "S5",
+      "tag": "AZ-C 孤岛",
+      "tone": "red",
+      "angle": 175
+    }
+  ],
+  "groups": [
+    {
+      "label": "多数派分片 (3/5：S1, S2, S3) 写入 x=1",
+      "members": ["s1", "s2", "s3"],
+      "tone": "blue"
+    },
+    {
+      "label": "少数派孤岛 (2/5：S4, S5) 面临抉择",
+      "members": ["s4", "s5"],
+      "tone": "red",
+      "dashed": true
+    }
+  ],
+  "side_notes": [
+    {
+      "title": "选 C（放弃孤岛可用性）",
+      "text": "S4 与 S5 凑不够多数派（2 < 3），干脆对客户端返回错误或超时。线性一致守住了，但连向 AZ-C 的流量在分区期间不可写甚至不可强一致读。",
+      "tone": "blue"
+    },
+    {
+      "title": "选 A（放弃线性一致）",
+      "text": "S4 与 S5 照常接受写入 x=2 或返回旧值 x=0。两端在分区期间都「可用」，但全局已经分裂出两份平行历史，网通后必须靠业务合并或 LWW 擦屁股。",
+      "tone": "amber"
+    }
+  ],
+  "note": "依据 Gilbert & Lynch (SIGACT News 2002) 定理 1 构造：分区 P 不是架构师可勾掉的选项，而是物理网络必然发生的故障事件。"
+}

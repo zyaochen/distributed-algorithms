@@ -1,0 +1,121 @@
+{
+  "type": "state_machine",
+  "title": "并半格的数学魔法：为什么 CvRDT 靠合并、CmRDT 靠因果广播、Delta-CRDT 取中间路",
+  "subtitle": "把冲突消解塞进代数结构里：只要合并函数满足交换、结合与幂等，网络乱序、丢包与重复投递统统伤不了收敛性",
+  "row_height": 168,
+  "states": [
+    {
+      "id": "init",
+      "label": "初始底元素 ⊥",
+      "sub": "各副本本地独立启动，无需全局锁",
+      "icon": "server",
+      "row": 0,
+      "col": 0,
+      "tone": "slate"
+    },
+    {
+      "id": "cv",
+      "label": "CvRDT（状态型）",
+      "sub": "发全量状态，接收端执行 s1 ⊔ s2",
+      "icon": "clock",
+      "row": 0,
+      "col": 1,
+      "tone": "blue"
+    },
+    {
+      "id": "delta",
+      "label": "Delta-CRDT（增量型）",
+      "sub": "仅发增量 δ，同样走 s ⊔ δ 半格合并",
+      "icon": "crown",
+      "row": 0,
+      "col": 2,
+      "tone": "green"
+    },
+    {
+      "id": "cm",
+      "label": "CmRDT（操作型）",
+      "sub": "仅发轻量 op，要求并发操作可交换",
+      "icon": "bolt",
+      "row": 1,
+      "col": 0,
+      "tone": "purple"
+    },
+    {
+      "id": "cbcast",
+      "label": "可靠因果广播层",
+      "sub": "必须保证恰好一次、不丢包、保因果序",
+      "icon": "server",
+      "row": 1,
+      "col": 1,
+      "tone": "amber"
+    },
+    {
+      "id": "sec",
+      "label": "强最终一致（SEC）",
+      "sub": "收到相同更新集的副本必达同一状态",
+      "icon": "crown",
+      "row": 1,
+      "col": 2,
+      "tone": "teal"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "init",
+      "to": "cv",
+      "label": "本地更新 + Gossip 全量",
+      "curve": -18,
+      "tone": "blue"
+    },
+    {
+      "from": "cv",
+      "to": "delta",
+      "label": "拆出 δ-mutator 省带宽",
+      "curve": -18,
+      "tone": "green"
+    },
+    {
+      "from": "init",
+      "to": "cm",
+      "label": "prepare(op) 生成增量",
+      "curve": 20,
+      "tone": "purple"
+    },
+    {
+      "from": "cm",
+      "to": "cbcast",
+      "label": "依赖底层中间件",
+      "curve": 18,
+      "tone": "amber"
+    },
+    {
+      "from": "cbcast",
+      "to": "sec",
+      "label": "effect(op) 乱序可交换",
+      "curve": 18,
+      "tone": "teal"
+    },
+    {
+      "from": "delta",
+      "to": "sec",
+      "label": "容忍乱序/重发 -> LUB",
+      "curve": 22,
+      "tone": "green"
+    },
+    {
+      "from": "cv",
+      "to": "sec",
+      "label": "全量合并 s1 ⊔ s2",
+      "curve": -16,
+      "style": "dashed",
+      "tone": "blue"
+    }
+  ],
+  "guards": [
+    "交换律（Commutativity）：x ⊔ y = y ⊔ x — 消息先到后到不影响最终状态",
+    "结合律（Associativity）：(x ⊔ y) ⊔ z = x ⊔ (y ⊔ z) — 多副本按任意拓扑两两归并等价",
+    "幂等律（Idempotence）：x ⊔ x = x — 至少一次投递与重复 Gossip 同步天然安全",
+    "单调性（Monotonicity）：状态沿偏序格只升不降，永远不会出现合并后反而回退"
+  ],
+  "note": "依据 Shapiro et al. (SSS 2011) 强最终一致性（SEC）与 Almeida et al. (JPDC 2018) Delta-State CRDT 形式化模型绘制。"
+}

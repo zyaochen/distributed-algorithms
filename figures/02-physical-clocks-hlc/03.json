@@ -1,0 +1,141 @@
+{
+  "type": "spacetime",
+  "title": "TrueTime Commit Wait 与 HLC 读重启：时间误差的两种买单方式",
+  "subtitle": "同样面对带外电话触发的跨节点读取，Spanner 在写提交前憋住 2ε，CockroachDB 在读命中未决区间时原地重跑",
+  "width": 1160,
+  "lane_height": 98,
+  "nodes": [
+    {
+      "id": "sp_w",
+      "label": "Spanner 写 T1",
+      "role": "TrueTime ε=4ms",
+      "icon": "clock",
+      "tone": "blue"
+    },
+    {
+      "id": "sp_r",
+      "label": "Spanner 读 T2",
+      "role": "收到电话后查",
+      "icon": "server",
+      "tone": "green"
+    },
+    {
+      "id": "cr_w",
+      "label": "CRDB 写 T1",
+      "role": "HLC 写零等待",
+      "icon": "server",
+      "tone": "amber"
+    },
+    {
+      "id": "cr_r",
+      "label": "CRDB 读 T2",
+      "role": "落后 150ms 节点",
+      "icon": "bolt",
+      "tone": "purple"
+    }
+  ],
+  "messages": [
+    {
+      "from": "sp_w",
+      "to": "sp_r",
+      "t1": 5.2,
+      "t2": 6.0,
+      "label": "带外通知：已提交",
+      "tone": "blue",
+      "style": "dashed",
+      "label_pos": 0.45
+    },
+    {
+      "from": "cr_w",
+      "to": "cr_r",
+      "t1": 2.4,
+      "t2": 3.4,
+      "label": "带外通知：已提交",
+      "tone": "amber",
+      "style": "dashed",
+      "label_pos": 0.45
+    }
+  ],
+  "events": [
+    {
+      "node": "sp_w",
+      "t": 1.4,
+      "kind": "event",
+      "label": "s1 = latest (100.008)",
+      "pos": "above",
+      "tone": "blue"
+    },
+    {
+      "node": "sp_w",
+      "t": 2.6,
+      "t2": 4.8,
+      "kind": "gc_pause",
+      "label": "Commit Wait 等 2ε=8ms",
+      "pos": "above",
+      "tone": "blue"
+    },
+    {
+      "node": "sp_w",
+      "t": 5.0,
+      "kind": "commit",
+      "label": "earliest > s1 返回成功",
+      "pos": "below",
+      "tone": "green"
+    },
+    {
+      "node": "sp_r",
+      "t": 6.8,
+      "kind": "commit",
+      "label": "s2 = latest > s1 一次读到",
+      "pos": "below",
+      "tone": "green"
+    },
+    {
+      "node": "cr_w",
+      "t": 1.6,
+      "kind": "commit",
+      "label": "ts=100.20 立即返回",
+      "pos": "above",
+      "tone": "amber"
+    },
+    {
+      "node": "cr_r",
+      "t": 4.0,
+      "kind": "event",
+      "label": "读 ts=100.05 窗口至 100.30",
+      "pos": "above",
+      "tone": "purple"
+    },
+    {
+      "node": "cr_r",
+      "t": 6.5,
+      "kind": "crash",
+      "label": "撞见 100.20 触发读重启",
+      "pos": "below",
+      "tone": "red"
+    },
+    {
+      "node": "cr_r",
+      "t": 8.8,
+      "kind": "commit",
+      "label": "抬高 ts 至 100.20+ 成功",
+      "pos": "above",
+      "tone": "green"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "sp_w",
+      "t": 3.7,
+      "text": "Spanner 路线：每笔写多等约 2ε（典型 4–14 ms），换来所有不相关键的全局严格外部一致性与零重启快照读。",
+      "tone": "blue"
+    },
+    {
+      "node": "cr_r",
+      "t": 6.5,
+      "text": "CockroachDB 路线：写路径零等待；只有当读事务恰好撞上 (ts, ts+MaxOffset] 内的新写入时，才抬高读时间戳并重试。",
+      "tone": "purple"
+    }
+  ],
+  "note": "示意数值中 Spanner 取 ε = 4 ms、CockroachDB 取默认 MaxOffset = 250 ms；CockroachDB 每次重启固定窗口上限，保证有界收敛。"
+}

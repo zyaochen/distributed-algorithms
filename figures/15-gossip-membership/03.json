@@ -1,0 +1,40 @@
+{
+  "type": "spacetime",
+  "title": "SWIM 间接探测时序：一条 Ping-Req 如何拆穿不对称网络闪断",
+  "subtitle": "节点 A 到 D 的直连链路发生单向丢包，A 不立刻判死刑，而是委托 k 个随机邻居代为交叉验证",
+  "lane_height": 88,
+  "nodes": [
+    { "id": "A", "label": "Node A", "role": "探测发起者", "tone": "blue", "icon": "server" },
+    { "id": "D", "label": "Node D", "role": "被测目标（健康）", "tone": "amber", "icon": "server" },
+    { "id": "B", "label": "Node B", "role": "随机帮手 k=1", "tone": "teal", "icon": "server" },
+    { "id": "C", "label": "Node C", "role": "随机帮手 k=2", "tone": "green", "icon": "server" }
+  ],
+  "messages": [
+    { "from": "A", "to": "D", "t1": 0.8, "t2": 2.4, "label": "1. ping #42（直连丢包）", "style": "drop", "tone": "red" },
+    { "from": "A", "to": "B", "t1": 3.4, "t2": 4.4, "label": "2. ping-req(D)", "tone": "teal", "label_pos": 0.55 },
+    { "from": "A", "to": "C", "t1": 3.8, "t2": 5.0, "label": "2. ping-req(D)", "tone": "green", "label_pos": 0.72 },
+    { "from": "B", "to": "D", "t1": 4.8, "t2": 5.8, "label": "3. 代探 ping", "tone": "teal", "label_pos": 0.45 },
+    { "from": "C", "to": "D", "t1": 5.3, "t2": 6.4, "label": "3. 代探 ping", "tone": "green", "label_pos": 0.65 },
+    { "from": "D", "to": "B", "t1": 6.2, "t2": 7.2, "label": "4. ack", "tone": "teal", "label_pos": 0.5 },
+    { "from": "B", "to": "A", "t1": 7.5, "t2": 8.8, "label": "5. 转交 ack(D存活)", "tone": "blue", "label_pos": 0.45 }
+  ],
+  "events": [
+    { "node": "A", "t": 3.0, "label": "直探超时", "tone": "red", "pos": "above" },
+    { "node": "A", "t": 9.3, "kind": "commit", "label": "D 保持 Alive", "tone": "green", "pos": "above" }
+  ],
+  "callouts": [
+    {
+      "t": 3.0,
+      "node": "A",
+      "text": "A→D 单向丢包或交换机瞬时拥塞时，直接心跳会把健康的 D 误判宕机；SWIM 找 k=3 个帮手绕行探测，避开单条坏链路。",
+      "tone": "amber"
+    },
+    {
+      "t": 8.8,
+      "node": "A",
+      "text": "若本周期结束仍收不到任何直连或中继 ack，A 也不会直接宣判 D 死亡，而是捎带广播 Suspect(D, inc) 给 D 留出反驳窗口。",
+      "tone": "teal"
+    }
+  ],
+  "note": "对应 Abhinandan Das 等人 IEEE DSN 2002《SWIM》协议的单个探测周期 T，所有成员变更均通过 ping/ack 捎带传播（Piggybacking）。"
+}

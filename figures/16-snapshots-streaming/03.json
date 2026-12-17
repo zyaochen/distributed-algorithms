@@ -1,0 +1,133 @@
+{
+  "type": "spacetime",
+  "title": "Flink 对齐屏障反压卡死 vs 非对齐屏障在途缓冲落盘",
+  "subtitle": "快通道屏障先到、慢通道因反压严重积压时，两种快照模式在对齐耗时与存储体积上的正面交换",
+  "lane_height": 100,
+  "nodes": [
+    {
+      "id": "FAST",
+      "label": "快上游 Ch1",
+      "role": "通路顺畅无反压",
+      "icon": "server",
+      "tone": "green"
+    },
+    {
+      "id": "OP_A",
+      "label": "算子（对齐模式）",
+      "role": "ABS 停读 Ch1 等 Ch2",
+      "icon": "clock",
+      "tone": "amber"
+    },
+    {
+      "id": "SLOW",
+      "label": "慢上游 Ch2",
+      "role": "下游反压导致积压",
+      "icon": "zzz",
+      "tone": "red"
+    },
+    {
+      "id": "OP_U",
+      "label": "算子（非对齐模式）",
+      "role": "Flink 1.11 插队+录在途",
+      "icon": "crown",
+      "tone": "purple"
+    }
+  ],
+  "messages": [
+    {
+      "from": "FAST",
+      "to": "OP_A",
+      "t1": 1.0,
+      "t2": 2.4,
+      "label": "Barrier #7 (Ch1 先到)",
+      "tone": "green",
+      "style": "dashed",
+      "label_pos": 0.45
+    },
+    {
+      "from": "SLOW",
+      "to": "OP_A",
+      "t1": 1.2,
+      "t2": 7.8,
+      "label": "Barrier #7 堵在慢队列末尾",
+      "tone": "red",
+      "style": "slow",
+      "label_pos": 0.50
+    },
+    {
+      "from": "FAST",
+      "to": "OP_U",
+      "t1": 1.5,
+      "t2": 2.8,
+      "label": "Barrier #7 抵达即插队",
+      "tone": "purple",
+      "style": "dashed",
+      "label_pos": 0.55
+    },
+    {
+      "from": "SLOW",
+      "to": "OP_U",
+      "t1": 2.2,
+      "t2": 6.6,
+      "label": "Ch2 越界在途记录异步落盘",
+      "tone": "teal",
+      "label_pos": 0.52
+    }
+  ],
+  "events": [
+    {
+      "node": "OP_A",
+      "t": 2.5,
+      "t2": 7.8,
+      "kind": "gc_pause",
+      "label": "对齐等待：暂停消费 Ch1（反压继续放大）",
+      "tone": "amber",
+      "pos": "above"
+    },
+    {
+      "node": "OP_A",
+      "t": 8.0,
+      "kind": "commit",
+      "label": "对齐完成→仅拍算子状态",
+      "tone": "green",
+      "pos": "below"
+    },
+    {
+      "node": "OP_U",
+      "t": 2.9,
+      "kind": "commit",
+      "label": "立即拍状态+输出缓冲，放行屏障",
+      "tone": "purple",
+      "pos": "below"
+    },
+    {
+      "node": "OP_U",
+      "t": 6.8,
+      "kind": "commit",
+      "label": "Ch2 屏障到→封存通道日志",
+      "tone": "teal",
+      "pos": "below"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "OP_A",
+      "t": 5.0,
+      "text": "对齐模式（ABS）：不存通道状态、快照体积极小，但反压下屏障只能排在数据后面爬行，极易对齐超时。",
+      "tone": "amber"
+    },
+    {
+      "node": "OP_U",
+      "t": 3.0,
+      "text": "非对齐模式（Flink 1.11）：屏障直接超越本机网络缓冲，把被越过的在途数据一并写入快照，时间立刻压回亚秒级。",
+      "tone": "purple"
+    },
+    {
+      "node": "OP_U",
+      "t": 7.2,
+      "text": "代价也很实在：反压越重，缓冲里的在途数据越大，非对齐快照体积与远端存储 I/O 会成倍上升；可配 Buffer Debloating 控缓冲。",
+      "tone": "teal"
+    }
+  ],
+  "note": "机制依据 Arvid Heise & Stephan Ewen (Apache Flink Blog 2020) 与 Apache Flink 官方文档 Checkpointing under Backpressure。"
+}

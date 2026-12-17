@@ -1,0 +1,75 @@
+{
+  "type": "evolution_chain",
+  "title": "Paxos 从希腊议会抽屉手稿到六代工业演进脉络",
+  "subtitle": "一篇被审稿人嫌弃太爱讲故事的论文雪藏八年，却在之后二十年分化出全球最核心的分布式存储底座",
+  "cols": 3,
+  "steps": [
+    {
+      "era": "1989–1998",
+      "title": "Part-Time Parliament",
+      "problem": "FLP 定理浇灭异步确定性共识幻想，急需安全无条件的工程解法",
+      "breakthrough": "以希腊小岛兼职议会隐喻提出单值与多值共识协议及数学证明",
+      "new_pain": "审稿人缺乏幽默感要求删故事，手稿雪藏至 1998 年才登 TOCS",
+      "paper": "Lamport 1989 / ACM TOCS 1998",
+      "tone": "blue"
+    },
+    {
+      "era": "2001",
+      "title": "Paxos Made Simple",
+      "problem": "希腊考古梗劝退大批工程师，学术界误以为 Paxos 晦涩难懂",
+      "breakthrough": "彻底去掉隐喻，11 页纯英文推导 Basic Paxos 与 Quorum 交集",
+      "new_pain": "Multi-Paxos 仅寥寥数段，选主、日志截断与成员变更全部留白",
+      "paper": "Lamport, SIGACT News 2001",
+      "tone": "teal"
+    },
+    {
+      "era": "2006–2007",
+      "title": "Google Chubby",
+      "problem": "把纸面 Multi-Paxos 搬进生产机房，磁盘坏道与热变更接连爆雷",
+      "breakthrough": "补齐主租约、快照压缩、Epoch 成员变更与故障注入框架",
+      "new_pain": "团队直言：论文描述与生产可运行系统之间隔着巨大鸿沟",
+      "paper": "Burrows OSDI 2006 / Chandra PODC 2007",
+      "tone": "green"
+    },
+    {
+      "era": "2009–2012",
+      "title": "Vertical Paxos & Spanner",
+      "problem": "单 Paxos 组吞吐见顶，跨洲多机房需要万级分片与零 RTT 强一致读",
+      "breakthrough": "Spanner 用长生命周期 Leader 租约 + TrueTime 撑起全球分布式库",
+      "new_pain": "依赖原子钟与 GPS 硬件集群，跨洲写仍受限于 1 个跨洋 RTT",
+      "paper": "Lamport PODC 2009 / Corbett OSDI 2012",
+      "tone": "purple"
+    },
+    {
+      "era": "2013–2016",
+      "title": "Cassandra LWT & PhxPaxos",
+      "problem": "无主存储要单键 CAS，通用服务要可嵌入、免选主中心的高吞吐 C++ 库",
+      "breakthrough": "Cassandra 每行跑 4 轮 Basic Paxos；PhxPaxos 以多组与无强主落地微信",
+      "new_pain": "LWT 高冲突退化严重；Multi-Paxos 乱序槽位加大状态机工程复杂度",
+      "paper": "Apache Cassandra / WeChat PhxPaxos 2016",
+      "tone": "amber"
+    },
+    {
+      "era": "2015–2026",
+      "title": "OceanBase PALF",
+      "problem": "金融级关系数据库要求高吞吐、低 RPO 与三地五中心无损容灾",
+      "breakthrough": "把 Multi-Paxos 下沉为 PALF 日志引擎，补齐动态降级与无日志节点",
+      "new_pain": "工程细节高度定制，新系统在可理解性上普遍转向 Raft 阵营",
+      "paper": "Yang et al., PVLDB 2022",
+      "tone": "red"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "被退稿八年的冷幽默",
+      "text": "1990 年 TOCS 审稿人建议把希腊小岛和考古学家全删掉再录用；Lamport 嫌他们毫无幽默感，直接把稿子锁进抽屉，直到 Lampson 与 Lynch 1996 年力荐才重见天日。",
+      "tone": "amber"
+    },
+    {
+      "title": "一纸论文，六条岔路",
+      "text": "Lamport 故意只把单值安全证明写死，把 Multi-Paxos 的工程细节留作习题，结果催生出 Chubby、Spanner、OceanBase、PhxPaxos 与 Cassandra LWT 六套迥异实现。",
+      "tone": "teal"
+    }
+  ],
+  "note": "演进时间线综合 Lamport 个人论文手记、ACM TOCS 1998、PODC 2007、OSDI 2012 与 PVLDB 2022 一手文献。"
+}

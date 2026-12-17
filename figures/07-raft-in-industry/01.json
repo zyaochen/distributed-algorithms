@@ -1,0 +1,75 @@
+{
+  "type": "evolution_chain",
+  "title": "一篇 Raft 论文的八路分叉：四种工程痛点逼出四大家族",
+  "subtitle": "2014 年同一张蓝图进厂后，因为吞吐、规模、生态与部署约束不同，分化成截然不同的工业物种",
+  "width": 1120,
+  "cols": 2,
+  "steps": [
+    {
+      "era": "2014 起点",
+      "title": "纯状态机微内核（etcd / raft）",
+      "problem": "论文没规定网络、磁盘与线程模型，耦合太紧就难测试、难复用",
+      "breakthrough": "剥离全部 I/O，只吐 Ready 结构体；补齐 PreVote、CheckQuorum 与 ReadIndex",
+      "new_pain": "单组吞吐受限于单 Leader 网卡与磁盘，装不下 TB 级业务数据",
+      "paper": "Ongaro & Ousterhout ATC 2014 · etcd-io/raft",
+      "tone": "blue"
+    },
+    {
+      "era": "2015–2020 裂变",
+      "title": "十万组 Multi-Raft（TiKV / CockroachDB）",
+      "problem": "单 Raft 组容量封顶，拆成 10 万个分片又立刻被心跳风暴淹死",
+      "breakthrough": "按 Range 拆分 + 异步写/异步 Apply + 休眠静默 + 节点级合并心跳 + 租约解耦",
+      "new_pain": "跨分片事务需要额外 2PC / Parallel Commits 协调，调度复杂度暴涨",
+      "paper": "Scaling Raft 2015 · TiKV Raftstore · SIGMOD",
+      "tone": "green"
+    },
+    {
+      "era": "2016–2021 反转",
+      "title": "反向拉取派（MongoDB PV1 / Kafka KRaft）",
+      "problem": "既有复制链已是 Follower 主动拉流，硬推 AppendEntries 会把慢节点冲垮",
+      "breakthrough": "推改拉：Oplog / Fetch 自带背压、零拷贝与心跳，MongoDB 还支持链式二级拉取",
+      "new_pain": "提交位点推算与截断回滚逻辑比标准 Push 模型更绕，验证门槛高",
+      "paper": "MongoDB NSDI 2021 · Apache Kafka KIP-595",
+      "tone": "purple"
+    },
+    {
+      "era": "2015–2026 专精",
+      "title": "高吞吐引擎与轻量协调（braft / JRaft / HashiCorp / NuRaft）",
+      "problem": "企业 RPC 链路追求极致批处理，或急需甩掉 ZooKeeper 的 JVM GC 抖动",
+      "breakthrough": "Disruptor 流水线批写、Autopilot 自动运维、C++ NuRaft 内存快照零 GC 替换 ZK",
+      "new_pain": "各库绑定自家生态（brpc / BoltDB / C++），跨语言迁移成本高",
+      "paper": "baidu/braft · sofa-jraft · hashicorp/raft · NuRaft",
+      "tone": "amber"
+    }
+  ],
+  "branches": [
+    {
+      "title": "主推极简内核派",
+      "detail": "etcd/raft 与 HashiCorp Raft 专注单组元数据和控制面，守住简单与可测性",
+      "tone": "blue"
+    },
+    {
+      "title": "海量分片数据库派",
+      "detail": "TiKV 与 CockroachDB 把十万 Raft 组压进单集群，靠休眠与合并心跳续命",
+      "tone": "green"
+    },
+    {
+      "title": "反转推拉消息流派",
+      "detail": "MongoDB 与 Kafka KRaft 把 AppendEntries 倒着写，顺手吃下既有生态红利",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "八卦考据",
+      "text": "Ongaro 写 Raft 时本想让全世界写出长得一样的共识代码；十年后大家确实都读了他的论文，然后各自魔改成了八副面孔。",
+      "tone": "amber"
+    },
+    {
+      "title": "血缘冷知识",
+      "text": "CockroachDB 和 TiKV/raft-rs 的基因都源自 etcd/raft；SOFAJRaft 是从百度 C++ braft 逐行翻译并进化出的 Java 双胞胎。",
+      "tone": "teal"
+    }
+  ],
+  "note": "示意图，归纳 2014–2026 年八种主流工业 Raft 实现从同一篇论文分叉出的四条演化主干。"
+}

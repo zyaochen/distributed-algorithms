@@ -1,0 +1,97 @@
+{
+  "type": "matrix_diff",
+  "title": "六大工业级分片与路由架构源码级差异对照",
+  "subtitle": "从固定槽位、虚拟节点、云端自适应切分到 L4 素数表与 Multi-Raft 有序分片，每套方案都在为自己的核心负载买单",
+  "width": 1180,
+  "name_col_width": 182,
+  "name_col_title": "系统 / 架构",
+  "columns": [
+    "路由映射机制",
+    "元数据与客户端缓存",
+    "扩容与热点应对",
+    "范围扫描支持",
+    "典型工程软肋"
+  ],
+  "col_weights": [1.05, 1.0, 1.15, 0.85, 1.1],
+  "rows": [
+    {
+      "name": "Redis Cluster",
+      "subtitle": "CRC16(key) mod 16384",
+      "badge": "固定 Hash Slots",
+      "tone": "red",
+      "cells": [
+        "16,384 个逻辑槽位解耦键与节点；支持 {hash_tag} 强制多键同槽",
+        "每个心跳包带 2 KB 槽位位图（16384 bit），Gossip 全网传播",
+        "按槽位在线迁移（MIGRATING 与 IMPORTING 状态），按单键逐个搬运",
+        "不支持；跨槽多键操作与范围查询直接报错 CROSSSLOT",
+        "大 Key 迁移阻塞主线程；超过千节点后 Gossip 心跳带宽显著上升"
+      ]
+    },
+    {
+      "name": "Apache Cassandra",
+      "subtitle": "Murmur3Partitioner",
+      "badge": "Vnodes 哈希环",
+      "tone": "blue",
+      "cells": [
+        "64 位有序令牌环 + 虚拟节点（旧默认 256，4.x 起降至 16）",
+        "无中心协调者，节点间靠 Gossip 同步 Token Ring 与状态",
+        "新节点领走分散令牌段并行流式拉取，支持随机/分区均衡",
+        "仅单 Partition Key 内按 Clustering Key 有序；跨分区无序",
+        "高 num_tokens（256）导致流式修复扇出过大、并发宕机丢数概率上升"
+      ]
+    },
+    {
+      "name": "Amazon DynamoDB",
+      "subtitle": "Partition Key + Sort Key",
+      "badge": "混合哈希+范围",
+      "tone": "amber",
+      "cells": [
+        "Partition Key 哈希定物理分区，分区内按 Sort Key 有序 B-Tree 存储",
+        "Request Router 缓存分区路由表，命中率高且异步订阅元数据服务",
+        "自适应容量 + 按吞吐/10GB 阈值自动热分裂（Split for Heat），对用户透明",
+        "支持单 Partition Key 内高效 Range Query；跨分区需并行 Scan",
+        "热 Partition Key 仍受单分区 1000 WCU / 3000 RCU 物理上限约束"
+      ]
+    },
+    {
+      "name": "Google Maglev",
+      "subtitle": "NSDI 2016 L4 LB",
+      "badge": "素数查找表",
+      "tone": "purple",
+      "cells": [
+        "双哈希生成后端偏好排列，轮流填满素数大小（如 65537）查找表",
+        "每台 Maglev 转发机本地重算查找表，查表仅一次数组索引 O(1)",
+        "后端增删时仅极小比例槽位变更，配合本地连接跟踪表保住 TCP 长连接",
+        "不适用（面向 5 元组流表转发，无持久化键值语义）",
+        "后端列表变动需 O(M log M) 重建查找表，不适合超大规模有状态存储"
+      ]
+    },
+    {
+      "name": "TiKV / TiDB",
+      "subtitle": "Key-Range + Multi-Raft",
+      "badge": "动态 Range 分裂",
+      "tone": "green",
+      "cells": [
+        "全局字节序连续切片（默认 96MB/Region），靠 PD 维护 B-Tree 路由",
+        "客户端懒加载缓存 Region 元数据，写错时由 EpochNotMatch 驱动刷新",
+        "基于大小/热点自动 Split 与 Merge；单调写热点靠 SHARD_ROW_ID_BITS 打散",
+        "原生高效支持任意跨行 Range Scan、前缀扫描与分布式 SQL 索引",
+        "顺序自增主键天然制造尾部分片写热点，须靠调度器与表设计协同规避"
+      ]
+    },
+    {
+      "name": "CockroachDB / Spanner",
+      "subtitle": "有序 Range + Leaseholder",
+      "badge": "全球有序分片",
+      "tone": "teal",
+      "cells": [
+        "全库按有序主键拆成连续 Range（CRDB 512MB），用两级 Meta Range 索引",
+        "路由表本身即存储在系统 Range（meta1/meta2）里，自举无独立 PD 组件",
+        "基于大小与 QPS 自动 Load-Based Splitting，Leaseholder 迁向就近地域",
+        "原生支持全局有序扫描与跨 Range 分布式事务（配合 HLC/TrueTime）",
+        "热点分片在自动分裂完成前仍有短时延迟毛刺；跨分片事务成本高于单片"
+      ]
+    }
+  ],
+  "note": "依据 Redis Cluster 规范、Cassandra 4.x/5.0 文档、DynamoDB USENIX ATC 2022 论文、Google Maglev NSDI 2016、TiKV 与 CockroachDB 官方架构文档整理。"
+}

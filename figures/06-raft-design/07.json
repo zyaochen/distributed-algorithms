@@ -1,0 +1,90 @@
+{
+  "type": "decision_tree",
+  "title": "Raft 线性读与成员变更工程选型决策树",
+  "subtitle": "围绕时钟漂移容忍度与扩缩容拓扑复杂度，三步收敛到不踩坑的生产配置",
+  "width": 1120,
+  "nodes": [
+    {
+      "id": "q0",
+      "kind": "question",
+      "label": "当前要解决哪类 Raft 工程难题？"
+    },
+    {
+      "id": "q_read",
+      "kind": "question",
+      "label": "能否保证时钟漂移有界且无长 GC？"
+    },
+    {
+      "id": "q_mem",
+      "kind": "question",
+      "label": "是否需要单步替换多名投票成员？"
+    },
+    {
+      "id": "c_lease",
+      "kind": "choice",
+      "label": "LeaseRead / Range Lease",
+      "detail": "租约内零 RTT 本地读（TiKV / CockroachDB），避开盲读无租约旧主",
+      "tone": "green"
+    },
+    {
+      "id": "c_readidx",
+      "kind": "choice",
+      "label": "ReadIndex + Follower Read",
+      "detail": "零时钟假设，1 RTT 批量心跳确认（etcd 默认），热点可卸给 Follower",
+      "tone": "blue"
+    },
+    {
+      "id": "c_joint",
+      "kind": "choice",
+      "label": "Joint Consensus (ConfChangeV2)",
+      "detail": "两阶段 C_old,new 双重多数派，任意多节点变更原子无脑裂",
+      "tone": "purple"
+    },
+    {
+      "id": "c_single",
+      "kind": "choice",
+      "label": "Learner + 单节点逐个变更",
+      "detail": "先非投票追日志再提权，必须先提交本任期日志（2015 勘误）",
+      "tone": "teal"
+    }
+  ],
+  "edges": [
+    {
+      "from": "q0",
+      "to": "q_read",
+      "label": "线性读优化",
+      "tone": "blue"
+    },
+    {
+      "from": "q0",
+      "to": "q_mem",
+      "label": "成员扩缩容",
+      "tone": "purple"
+    },
+    {
+      "from": "q_read",
+      "to": "c_lease",
+      "label": "可以（低延迟优先）",
+      "tone": "green"
+    },
+    {
+      "from": "q_read",
+      "to": "c_readidx",
+      "label": "否（严格无时钟假设）",
+      "tone": "blue"
+    },
+    {
+      "from": "q_mem",
+      "to": "c_joint",
+      "label": "需要（如跨机房整批迁移）",
+      "tone": "purple"
+    },
+    {
+      "from": "q_mem",
+      "to": "c_single",
+      "label": "单节点增删替补",
+      "tone": "teal"
+    }
+  ],
+  "note": "切忌不加任何租约或心跳确认直接读 Leader 本地内存状态机（早期 etcd 0.4 曾因此触发脑裂脏读）。"
+}

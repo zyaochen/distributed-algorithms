@@ -1,0 +1,131 @@
+{
+  "type": "decision_tree",
+  "title": "流式容错与精确一次架构选型决策树",
+  "subtitle": "别被「Exactly-Once」标签绑架：先量化重复代价与延迟预算，再决定是否承担 2PC 与全局屏障的运维税",
+  "width": 1100,
+  "nodes": [
+    {
+      "id": "Q1",
+      "kind": "question",
+      "label": "业务能否靠幂等或去重容忍少量重复？",
+      "tone": "amber"
+    },
+    {
+      "id": "ALO",
+      "kind": "choice",
+      "label": "At-Least-Once + 业务幂等写入",
+      "detail": "如 UPSERT 主键去重、日志指标统计；延迟最低、零 2PC 超时风险，80% 业务的首选",
+      "tone": "green"
+    },
+    {
+      "id": "Q2",
+      "kind": "question",
+      "label": "输入与输出是否全在 Kafka 闭环内？",
+      "tone": "amber"
+    },
+    {
+      "id": "KSTREAMS",
+      "kind": "choice",
+      "label": "Kafka Streams EOS",
+      "detail": "嵌入微服务进程无需独立集群，用事务把 Offset + Changelog + 输出原子打包",
+      "tone": "green"
+    },
+    {
+      "id": "Q3",
+      "kind": "question",
+      "label": "端到端延迟要求是否低于 1 秒？",
+      "tone": "amber"
+    },
+    {
+      "id": "SPARK",
+      "kind": "choice",
+      "label": "Spark Structured Streaming",
+      "detail": "秒级微批 + WAL 确定性重算 + Delta/Iceberg 幂等表，流批一体运维最省心",
+      "tone": "blue"
+    },
+    {
+      "id": "Q4",
+      "kind": "question",
+      "label": "核心负载是复杂自定义算子，还是 SQL 物化视图？",
+      "tone": "amber"
+    },
+    {
+      "id": "FLINK",
+      "kind": "choice",
+      "label": "Apache Flink（ABS + 2PC / 幂等）",
+      "detail": "超大状态、复杂 CEP 与亚秒低延迟；遇反压开启 Buffer Debloating 或非对齐快照",
+      "tone": "blue"
+    },
+    {
+      "id": "RW_DF",
+      "kind": "choice",
+      "label": "RisingWave / Cloud Dataflow",
+      "detail": "实时 SQL 宽表选 RisingWave（1s S3 屏障）；全托管免运维跨云选 Google Dataflow",
+      "tone": "teal"
+    },
+    {
+      "id": "ANTI",
+      "kind": "anti_pattern",
+      "label": "反模式：无事务 Sink 硬宣称端到端精确一次",
+      "detail": "只开 Flink 内部 Exactly-Once 却直接 POST 外部 HTTP/普通 MySQL，故障恢复必重放脏写",
+      "tone": "red"
+    }
+  ],
+  "edges": [
+    {
+      "from": "Q1",
+      "to": "ALO",
+      "label": "能（幂等成本低）",
+      "tone": "green"
+    },
+    {
+      "from": "Q1",
+      "to": "Q2",
+      "label": "不能（需强账务/精准累加）",
+      "tone": "amber"
+    },
+    {
+      "from": "Q2",
+      "to": "KSTREAMS",
+      "label": "是（纯 Kafka 流转）",
+      "tone": "green"
+    },
+    {
+      "from": "Q2",
+      "to": "Q3",
+      "label": "否（多源异构落库/湖）",
+      "tone": "amber"
+    },
+    {
+      "from": "Q3",
+      "to": "SPARK",
+      "label": "否（秒级至分钟级）",
+      "tone": "blue"
+    },
+    {
+      "from": "Q3",
+      "to": "Q4",
+      "label": "是（亚秒至百毫秒）",
+      "tone": "purple"
+    },
+    {
+      "from": "Q4",
+      "to": "FLINK",
+      "label": "复杂状态流/自定义算子",
+      "tone": "blue"
+    },
+    {
+      "from": "Q4",
+      "to": "RW_DF",
+      "label": "SQL 增量物化 / 全托管云流",
+      "tone": "teal"
+    },
+    {
+      "from": "FLINK",
+      "to": "ANTI",
+      "label": "常见踩坑警示",
+      "tone": "red"
+    }
+  ],
+  "note": "切记：在不可靠网络上不存在物理层 Exactly-Once 投递，任何精确一次落地都必须核验 Source 可重放、引擎快照一致、Sink 具备事务或幂等三重契约。"
+}

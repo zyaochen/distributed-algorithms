@@ -1,0 +1,92 @@
+{
+  "type": "decision_tree",
+  "title": "无主 Quorum vs 单主共识选型决策树：什么时候该学 2007 Dynamo，什么时候该学 2022 DynamoDB",
+  "subtitle": "别被高可用口号迷惑——先问业务能否容忍并发冲突与丢更新，再看跨地域写延迟和删除模式",
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "是否需要单键强一致、唯一约束或跨键 ACID 事务？",
+      "tone": "amber"
+    },
+    {
+      "id": "c_paxos",
+      "kind": "choice",
+      "label": "选单主共识 (Raft / Multi-Paxos)",
+      "detail": "DynamoDB / TiKV / Spanner / CockroachDB；无兄弟冲突，语义清晰",
+      "tone": "blue"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "分区或跨洋高延迟时，是否必须就近永不拒绝写入？",
+      "tone": "amber"
+    },
+    {
+      "id": "c_single_async",
+      "kind": "choice",
+      "label": "单主 + 就近只读从库",
+      "detail": "读多写少无需引入无主反熵与墓碑运维债务",
+      "tone": "teal"
+    },
+    {
+      "id": "q3",
+      "kind": "question",
+      "label": "并发写冲突能否用幂等追加、LWW 或 CRDT 安全收敛？",
+      "tone": "amber"
+    },
+    {
+      "id": "c_dynamo",
+      "kind": "choice",
+      "label": "选无主 Quorum 引擎",
+      "detail": "Cassandra / ScyllaDB / Riak；配 LOCAL_QUORUM + 定期 Repair",
+      "tone": "green"
+    },
+    {
+      "id": "c_anti",
+      "kind": "anti_pattern",
+      "label": "高危反模式：切勿强上无主 LWW",
+      "detail": "余额扣减/库存扣减/频繁删除排队型表遇上 LWW 与墓碑必踩大坑",
+      "tone": "red"
+    }
+  ],
+  "edges": [
+    {
+      "from": "q1",
+      "to": "c_paxos",
+      "label": "是（强一致刚需）",
+      "tone": "blue"
+    },
+    {
+      "from": "q1",
+      "to": "q2",
+      "label": "否（允许最终一致）",
+      "tone": "amber"
+    },
+    {
+      "from": "q2",
+      "to": "c_single_async",
+      "label": "否（写可容忍短暂切主）",
+      "tone": "teal"
+    },
+    {
+      "from": "q2",
+      "to": "q3",
+      "label": "是（极端写可用/多活写）",
+      "tone": "green"
+    },
+    {
+      "from": "q3",
+      "to": "c_dynamo",
+      "label": "是（如时序/指标/消息流/CRDT）",
+      "tone": "green"
+    },
+    {
+      "from": "q3",
+      "to": "c_anti",
+      "label": "否（含减法/状态机/高频删队列）",
+      "tone": "red"
+    }
+  ],
+  "note": "实践里绝大多数业务落入左分支：正如 Amazon 自己在 DynamoDB 上的转向所示，只有真能接受冲突语义与反熵治理成本的场景才值得选无主复制。"
+}

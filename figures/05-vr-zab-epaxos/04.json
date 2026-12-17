@@ -1,0 +1,72 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "Fast Paxos 3N/4 快速法定人数与经典多数派的交集几何（5 节点视角）",
+  "subtitle": "省掉协调者转发的数学代价：任意两个快速法定人数与一个恢复多数派必须存在共同证人",
+  "width": 1060,
+  "body_height": 400,
+  "nodes": [
+    {
+      "id": "a1",
+      "label": "A1",
+      "tag": "重叠证人",
+      "icon": "crown",
+      "tone": "green",
+      "angle": -90
+    },
+    {
+      "id": "a2",
+      "label": "A2",
+      "tag": "Acceptor",
+      "tone": "blue",
+      "angle": -18
+    },
+    {
+      "id": "a3",
+      "label": "A3",
+      "tag": "Acceptor",
+      "tone": "blue",
+      "angle": 54
+    },
+    {
+      "id": "a4",
+      "label": "A4",
+      "tag": "Acceptor",
+      "tone": "amber",
+      "angle": 126
+    },
+    {
+      "id": "a5",
+      "label": "A5",
+      "tag": "Acceptor",
+      "tone": "amber",
+      "angle": 198
+    }
+  ],
+  "groups": [
+    {
+      "label": "快速法定人数 Qf = 4/5 {A1,A2,A3,A4}",
+      "members": ["a1", "a2", "a3", "a4"],
+      "tone": "blue"
+    },
+    {
+      "label": "经典恢复多数派 Qc = 3/5 {A1,A4,A5}",
+      "members": ["a1", "a4", "a5"],
+      "tone": "amber",
+      "dashed": true
+    }
+  ],
+  "side_notes": [
+    {
+      "title": "为什么 3/5 不够当快速派？",
+      "text": "若 Fast Round 允许 3/5 就提交，两客户端并发直写 v1 与 v2 可能在 {A1,A2,A3} 与 {A3,A4,A5} 上各自凑齐半票；协调者恢复时采样 {A2,A3,A4} 只看到 1 个 v1、1 个 v2，彻底分不清谁曾被选定。",
+      "tone": "red"
+    },
+    {
+      "title": "三重交集铁律：2Qf + Qc > 2N",
+      "text": "把 Qf 抬到 ceil(3N/4) = 4/5 后，任意已提交的 v1 至少占 4 席，与任意 Qc = 3/5 至少重叠 2 席，在碰撞恢复时永远能靠多数票从杂讯里捞出唯一合法值。",
+      "tone": "green"
+    }
+  ],
+  "note": "依据 Lamport (Distributed Computing 2006) Fast Paxos 定理：N=5 时 Qc=3、Qf=4；EPaxos 优化版通过只让冲突命令争序，将 N=5 快速派压回 3 席，但换来极复杂的恢复状态机。"
+}

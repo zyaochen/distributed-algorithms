@@ -1,0 +1,66 @@
+{
+  "type": "evolution_chain",
+  "title": "从停机冷备到非对齐屏障：分布式快照与流式容错四十年演进",
+  "subtitle": "1985 年为死锁检测发明的 Chandy-Lamport 标记协议，三十年后在大规模流计算引擎里完成了惊人的螺旋回归",
+  "cols": 3,
+  "steps": [
+    {
+      "era": "1970s–1984",
+      "title": "Stop-the-World 全局冻结",
+      "problem": "并发转账与异步消息不断流动，直接逐台抓内存会拍出总额不守恒的撕裂快照",
+      "breakthrough": "强行暂停全网业务写入并排空网络队列，换取物理瞬时一致的全局镜像",
+      "new_pain": "大规模在线集群停机代价比故障本身更高，且无全局时钟难以同步停摆",
+      "paper": "传统批处理冷备 / 经典数据库冻结思路",
+      "tone": "slate"
+    },
+    {
+      "era": "1985",
+      "title": "Chandy-Lamport 标记快照",
+      "problem": "如何在不暂停业务、没有物理时钟的前提下，拍出一张因果一致的全局照片",
+      "breakthrough": "借 FIFO 通道沿出边发 Marker，各节点自拍并录制入通道在途消息，保证一致切面",
+      "new_pain": "强依赖点对点 FIFO 信道；网络一旦乱序，Marker 超车就会切出「有果无因」的非法状态",
+      "paper": "Chandy & Lamport, ACM TOCS 1985",
+      "tone": "blue"
+    },
+    {
+      "era": "1987–1993",
+      "title": "Lai-Yang 着色与 Mattern 计数",
+      "problem": "广域网与无序消息中间件无法承诺 FIFO，Marker 会比普通业务包先到",
+      "breakthrough": "给进程与消息涂白/红色，白进程收到红消息先自拍再处理，Mattern 用向量计数省去全量历史",
+      "new_pain": "无序通道上的在途白消息终止判定复杂，通用图拓扑下控制开销居高不下",
+      "paper": "Lai & Yang, IPL 1987 / Mattern, JPDC 1993",
+      "tone": "purple"
+    },
+    {
+      "era": "2013–2015",
+      "title": "MillWheel 与 Dataflow 水位线",
+      "problem": "移动网络乱序与迟到事件频发，无界流窗口永远不知道什么时候才算数据收齐",
+      "breakthrough": "彻底拆开事件时间与处理时间，用单调 Watermark + Trigger + Allowed Lateness 定价正确性与延迟",
+      "new_pain": "每条记录走强一致存储写盘与去重，存储 I/O 与吞吐成本沉重",
+      "paper": "Akidau et al., PVLDB 2013 & PVLDB 2015",
+      "tone": "teal"
+    },
+    {
+      "era": "2015–2020",
+      "title": "Apache Flink ABS 对齐与非对齐快照",
+      "problem": "逐条落盘太慢，而早期 ABS 对齐屏障遇到下游反压时会卡死对齐、触发快照超时",
+      "breakthrough": "先用 DAG 对齐 Barrier 省去录通道；Flink 1.11 又推出非对齐快照，允许屏障插队并录下在途缓冲",
+      "new_pain": "非对齐快照显著增大状态体积与 I/O，工程上实质绕回了 1985 年原版 Chandy-Lamport",
+      "paper": "Carbone et al. 2015 / PVLDB 2017 / Flink 1.11",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "Lamport 的天空飞鸟比喻",
+      "text": "想给满天飞鸟拍一张全景照，但相机画幅太小只能分块拍：只要你记录下跨镜头飞行的鸟儿，拼出的照片虽然从未在某一物理毫秒同时存在，却等价于一个合法可达的全局瞬间。",
+      "tone": "amber"
+    },
+    {
+      "title": "三十五年的螺旋闭环",
+      "text": "2015 年 Flink ABS 为了省掉通道状态记录，故意靠对齐暂停上游读来简化 Chandy-Lamport；2020 年为了抗反压，又把通道在途缓冲请回快照里——经典论文从来不会真正过时。",
+      "tone": "teal"
+    }
+  ],
+  "note": "演进脉络综合自 Chandy & Lamport (TOCS 1985)、Lai & Yang (IPL 1987)、Mattern (JPDC 1993)、Akidau et al. (VLDB 2013/2015) 与 Carbone et al. (arXiv 2015 / VLDB 2017)。"
+}

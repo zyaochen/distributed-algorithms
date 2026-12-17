@@ -1,0 +1,105 @@
+{
+  "type": "state_machine",
+  "title": "FLP 不可能定理的几何直觉：双价态与单价态的无限拔河",
+  "subtitle": "只要对手能把关键决定消息 e 扣在网线里，系统就会从双价态跳向下一个双价态，永远摸不到终点",
+  "row_height": 176,
+  "states": [
+    {
+      "id": "c0",
+      "label": "初始双价态 C0",
+      "sub": "0 和 1 均仍可能成为最终输出",
+      "icon": "bolt",
+      "row": 0,
+      "col": 0,
+      "tone": "amber"
+    },
+    {
+      "id": "c1",
+      "label": "双价态 C1",
+      "sub": "对手暂扣关键消息 e，先投递无关事件",
+      "icon": "clock",
+      "row": 0,
+      "col": 1,
+      "tone": "amber"
+    },
+    {
+      "id": "c2",
+      "label": "双价态 C2 ... Ck",
+      "sub": "每一步都能再找到新双价后继",
+      "icon": "bolt",
+      "row": 0,
+      "col": 2,
+      "tone": "red"
+    },
+    {
+      "id": "u0",
+      "label": "0-单价态 D0",
+      "sub": "无论后续如何调度，只能决定 0",
+      "icon": "check",
+      "row": 1,
+      "col": 0,
+      "tone": "blue"
+    },
+    {
+      "id": "u1",
+      "label": "1-单价态 D1",
+      "sub": "无论后续如何调度，只能决定 1",
+      "icon": "check",
+      "row": 1,
+      "col": 2,
+      "tone": "green"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "c0",
+      "to": "c1",
+      "label": "扣留关键事件 e",
+      "curve": -20,
+      "tone": "amber"
+    },
+    {
+      "from": "c1",
+      "to": "c2",
+      "label": "重复延迟下一决定步",
+      "curve": -20,
+      "tone": "red"
+    },
+    {
+      "from": "c2",
+      "to": "c2",
+      "label": "无限循环：永不终止",
+      "tone": "red"
+    },
+    {
+      "from": "c0",
+      "to": "u0",
+      "label": "立即投递 e (走 0 分支)",
+      "curve": -16,
+      "style": "dashed",
+      "tone": "blue"
+    },
+    {
+      "from": "c1",
+      "to": "u0",
+      "label": "若允许 e 立即落地",
+      "curve": 18,
+      "style": "dashed",
+      "tone": "blue"
+    },
+    {
+      "from": "c1",
+      "to": "u1",
+      "label": "若另一关键步先落地",
+      "curve": -18,
+      "style": "dashed",
+      "tone": "green"
+    }
+  ],
+  "guards": [
+    "引理一（初始必存在双价态）：从全 0 输入逐个翻成全 1，相邻仅差 1 节点的两个初始态之间必有一处从 0 变 1，构成双价起点 C0",
+    "引理二（双价必可延续）：若关键事件 e 与其他消息作用在不同节点则可交换；若在同一节点则让该节点「装死」暂缓，仍存在双价后继",
+    "三扇逃生门：打破「纯异步」（DLS 部分同步）、打破「盲猜」（Chandra-Toueg ◇S）或打破「确定性」（Ben-Or 随机抛硬币）"
+  ],
+  "note": "依据 Fischer, Lynch & Paterson (JACM 1985) 第 3 节反证法构造绘制；虚线表示正常无对手干扰时本可快速收敛的决策路径。"
+}

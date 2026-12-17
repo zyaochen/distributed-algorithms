@@ -1,0 +1,90 @@
+{
+  "type": "decision_tree",
+  "title": "共识协议工程选型决策树：Multi-Paxos、Raft 与单键 LWT 如何抉择",
+  "subtitle": "剥掉学术滤镜，沿着吞吐结构、团队维护成本与是否需要无主局部 CAS 三条轴线落地拍板",
+  "width": 1120,
+  "nodes": [
+    {
+      "id": "q0",
+      "kind": "question",
+      "label": "你的系统需要全局复制日志，还是仅对个别 Key 做单行 CAS？"
+    },
+    {
+      "id": "q_cas",
+      "kind": "question",
+      "label": "单键并发写冲突率是否很低（< 5%）且底座已是 AP 无主库？"
+    },
+    {
+      "id": "q_log",
+      "kind": "question",
+      "label": "团队是否有深度定制共识内核（乱序批处理 / 非对称多数派）的能力与刚需？"
+    },
+    {
+      "id": "c_lwt",
+      "kind": "choice",
+      "label": "Basic Paxos 单键 CAS (如 Cassandra LWT)",
+      "detail": "无需引入全局 Leader，但须承受 2–4 RTT 代价与热键活锁风险",
+      "tone": "amber"
+    },
+    {
+      "id": "c_raft_kv",
+      "kind": "choice",
+      "label": "改用分区强一致引擎 (Multi-Raft / Spanner 模式)",
+      "detail": "高冲突键用单主序列化避免 Dueling Proposers 抖动",
+      "tone": "blue"
+    },
+    {
+      "id": "c_mpaxos",
+      "kind": "choice",
+      "label": "工业 Multi-Paxos (OceanBase / PhxPaxos / 自研)",
+      "detail": "允许乱序填槽、解耦日志与状态机、便于结合 Flexible Quorum 深度调优",
+      "tone": "purple"
+    },
+    {
+      "id": "c_raft",
+      "kind": "choice",
+      "label": "成熟开源 Raft 生态 (etcd/raft, raft-rs, braft)",
+      "detail": "强单主连续日志，状态空间极简、排障心智负担最低，90% 新项目首选",
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {
+      "from": "q0",
+      "to": "q_cas",
+      "label": "仅局部单行 CAS",
+      "tone": "amber"
+    },
+    {
+      "from": "q0",
+      "to": "q_log",
+      "label": "需要完整复制状态机日志",
+      "tone": "blue"
+    },
+    {
+      "from": "q_cas",
+      "to": "c_lwt",
+      "label": "是（低冲突注册/唯一约束）",
+      "tone": "amber"
+    },
+    {
+      "from": "q_cas",
+      "to": "c_raft_kv",
+      "label": "否（高并发热点扣减）",
+      "tone": "blue"
+    },
+    {
+      "from": "q_log",
+      "to": "c_mpaxos",
+      "label": "有专职内核团队且需极致灵活度",
+      "tone": "purple"
+    },
+    {
+      "from": "q_log",
+      "to": "c_raft",
+      "label": "追求可维护性与成熟开源底座",
+      "tone": "green"
+    }
+  ],
+  "note": "Multi-Paxos 与 Raft 在稳态吞吐和容错下界上等价；真正的分水岭在于工程维护成本、乱序槽位收益以及是否需复用成熟开源生态。"
+}

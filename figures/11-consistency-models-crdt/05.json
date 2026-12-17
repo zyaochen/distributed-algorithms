@@ -1,0 +1,153 @@
+{
+  "type": "spacetime",
+  "title": "协同编辑双雄对决：Google Docs 的 OT 中心变换 vs Yjs/Fugue 的去中心化序列 CRDT",
+  "subtitle": "初始文本均为 ABC：用户 A 在位置 1 插 X，用户 B 同时删位置 0 的 A，两条路线用截然不同的代价达成一致 XBC",
+  "lane_height": 96,
+  "nodes": [
+    {
+      "id": "U1",
+      "label": "用户 A（本地）",
+      "role": "把 ABC 改成 AXBC",
+      "icon": "server",
+      "tone": "blue"
+    },
+    {
+      "id": "SRV",
+      "label": "中心服务器 / 中继",
+      "role": "OT 必需定序；CRDT 仅转发",
+      "icon": "crown",
+      "tone": "amber"
+    },
+    {
+      "id": "U2",
+      "label": "用户 B（本地）",
+      "role": "把 ABC 改成 BC",
+      "icon": "server",
+      "tone": "green"
+    }
+  ],
+  "events": [
+    {
+      "node": "U1",
+      "t": 1.0,
+      "kind": "event",
+      "label": "OT: ins(X, pos=1)",
+      "tone": "blue",
+      "pos": "above"
+    },
+    {
+      "node": "U2",
+      "t": 1.2,
+      "kind": "event",
+      "label": "OT: del(A, pos=0)",
+      "tone": "green",
+      "pos": "below"
+    },
+    {
+      "node": "SRV",
+      "t": 3.0,
+      "kind": "commit",
+      "label": "OT 定序: del 先, ins 偏移-1",
+      "tone": "amber",
+      "pos": "above"
+    },
+    {
+      "node": "U1",
+      "t": 5.8,
+      "kind": "event",
+      "label": "CRDT: ins(X, after=idA)",
+      "tone": "purple",
+      "pos": "above"
+    },
+    {
+      "node": "U2",
+      "t": 6.0,
+      "kind": "event",
+      "label": "CRDT: tomb(idA)",
+      "tone": "teal",
+      "pos": "below"
+    },
+    {
+      "node": "U1",
+      "t": 9.2,
+      "kind": "commit",
+      "label": "双方直达 XBC",
+      "tone": "green",
+      "pos": "above"
+    },
+    {
+      "node": "U2",
+      "t": 9.2,
+      "kind": "commit",
+      "label": "双方直达 XBC",
+      "tone": "green",
+      "pos": "below"
+    }
+  ],
+  "messages": [
+    {
+      "from": "U2",
+      "to": "SRV",
+      "t1": 1.4,
+      "t2": 2.6,
+      "label": "del(0) 先到",
+      "tone": "green",
+      "label_pos": 0.48
+    },
+    {
+      "from": "U1",
+      "to": "SRV",
+      "t1": 1.4,
+      "t2": 3.2,
+      "label": "ins(X,1) 后到",
+      "tone": "blue",
+      "label_pos": 0.42
+    },
+    {
+      "from": "SRV",
+      "to": "U2",
+      "t1": 3.4,
+      "t2": 4.7,
+      "label": "变换后 ins(X,0)",
+      "tone": "amber",
+      "label_pos": 0.52
+    },
+    {
+      "from": "U1",
+      "to": "U2",
+      "t1": 6.2,
+      "t2": 8.6,
+      "label": "直传带唯一ID的X",
+      "tone": "purple",
+      "style": "dashed",
+      "label_pos": 0.35
+    },
+    {
+      "from": "U2",
+      "to": "U1",
+      "t1": 6.4,
+      "t2": 8.6,
+      "label": "直传 tomb(idA)",
+      "tone": "teal",
+      "style": "dashed",
+      "label_pos": 0.68
+    }
+  ],
+  "callouts": [
+    {
+      "node": "SRV",
+      "t": 3.0,
+      "text": "OT 路线：靠中心服务器避开著名的 TP2 难题，文档零墓碑、内存极省，但断网久了重放变换极痛。",
+      "tone": "amber",
+      "side": "bottom"
+    },
+    {
+      "node": "U1",
+      "t": 7.5,
+      "text": "CRDT 路线（YATA/Fugue）：字符绑死不可变坐标，P2P 与离线编辑天然收敛，代价是墓碑与元数据治理。",
+      "tone": "purple",
+      "side": "bottom"
+    }
+  ],
+  "note": "Google Docs 沿用 Jupiter 风格的中心化 OT（仅需满足 TP1）；Yjs (YATA) 与 Fugue 为去中心化序列 CRDT，后者进一步根除并发长句穿插（Interleaving）。"
+}

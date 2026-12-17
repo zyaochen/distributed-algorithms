@@ -1,0 +1,87 @@
+{
+  "type": "state_machine",
+  "title": "2PC 参与者状态机与 WAL 强制刷盘（Force-Write）铁律",
+  "subtitle": "Prepared 落盘是单向交权的分水岭：之前随时可反悔，之后只能死等协调者发号施令",
+  "width": 1060,
+  "row_height": 172,
+  "states": [
+    {
+      "id": "init",
+      "label": "Init / Active",
+      "sub": "执行本地读写，随时可单边回滚",
+      "icon": "server",
+      "row": 0,
+      "col": 0,
+      "tone": "slate"
+    },
+    {
+      "id": "uncertain",
+      "label": "Uncertain (Prepared)",
+      "sub": "已刷 Prepared WAL，交出决定权并死守行锁",
+      "icon": "clock",
+      "row": 0,
+      "col": 1,
+      "tone": "amber"
+    },
+    {
+      "id": "commit",
+      "label": "Committed",
+      "sub": "强刷 Commit WAL 后释锁并回 ACK",
+      "icon": "crown",
+      "row": 0,
+      "col": 2,
+      "tone": "green"
+    },
+    {
+      "id": "abort",
+      "label": "Aborted",
+      "sub": "回滚本地修改并释锁，事务终止",
+      "icon": "crash",
+      "row": 1,
+      "col": 1,
+      "tone": "red"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "init",
+      "to": "uncertain",
+      "label": "收 Prepare -> 强刷 WAL -> 回 YES",
+      "curve": -22,
+      "tone": "amber"
+    },
+    {
+      "from": "init",
+      "to": "abort",
+      "label": "校验失败或超时 -> 回 NO",
+      "curve": 28,
+      "tone": "red"
+    },
+    {
+      "from": "uncertain",
+      "to": "commit",
+      "label": "收 Commit -> 强刷 WAL -> 释锁",
+      "curve": -22,
+      "tone": "green"
+    },
+    {
+      "from": "uncertain",
+      "to": "abort",
+      "label": "收 Abort -> 回滚释锁并 ACK",
+      "curve": 20,
+      "tone": "red"
+    },
+    {
+      "from": "uncertain",
+      "to": "uncertain",
+      "label": "协调者失联：轮询重试，绝不擅自决断",
+      "tone": "purple"
+    }
+  ],
+  "guards": [
+    "WAL 先行铁律：投出 Vote-YES 前必须将 Prepared 记录 fsync 落盘，防止参与者重启后失忆违约",
+    "单向交权边界：进入 Uncertain 后本地彻底丧失单边 Abort 资格，行锁与撤销段必须一直保留",
+    "协调者裁决锚点：唯有在协调者收齐全部 YES 并将 Commit 决策 fsync 后，事务才跨过不可逆点"
+  ],
+  "note": "依据 Jim Gray (1978) 与 Mohan, Lindsay & Obermarck (ACM TODS 1986) 状态转换规则整理。"
+}

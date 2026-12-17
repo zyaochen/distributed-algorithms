@@ -1,0 +1,63 @@
+{
+  "type": "decision_tree",
+  "title": "分布式物理时钟选型决策树：四问敲定你的时间戳架构",
+  "subtitle": "别被原子钟的光环带偏，先问业务要不要防住那通跨机房的电话，再看你手里有什么硬件",
+  "width": 1220,
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "是否必须保证跨不相关键的全局外部一致性（防带外因果反转）？"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "运行环境是否提供低微秒/低毫秒级可信硬件误差界（TrueTime / PHC / PTP）？"
+    },
+    {
+      "id": "q3",
+      "kind": "question",
+      "label": "是否需要分布式 ACID 快照读与按物理时间点回溯查询？"
+    },
+    {
+      "id": "c_hw",
+      "kind": "choice",
+      "label": "硬件误差界 + Commit Wait",
+      "detail": "Spanner / Aurora DSQL 模式：写等 2ε，多 Region 无需中心授时瓶颈"
+    },
+    {
+      "id": "c_tso",
+      "kind": "choice",
+      "label": "中心化单调授时器（TSO）",
+      "detail": "TiDB PD / OceanBase GTS 模式：单 Region 延迟极低，免原子钟硬件"
+    },
+    {
+      "id": "c_hlc",
+      "kind": "choice",
+      "label": "HLC + 不确定区间读重启",
+      "detail": "CockroachDB / YugabyteDB 模式：通用机器跑 ACID，云上可无缝接 ClockBound"
+    },
+    {
+      "id": "c_cluster",
+      "kind": "choice",
+      "label": "轻量 HLC / ClusterTime",
+      "detail": "MongoDB 因果会话模式：低开销追踪因果序，不强求紧时钟同步"
+    },
+    {
+      "id": "a_bad",
+      "kind": "anti_pattern",
+      "label": "反模式：裸用 NTP 墙钟做 LWW 裁决",
+      "detail": "不对称路由或闰秒回拨会静默丢弃更新写入，且几乎无法事后审计"
+    }
+  ],
+  "edges": [
+    {"from": "q1", "to": "q2", "label": "是（强外部一致）", "tone": "blue"},
+    {"from": "q1", "to": "q3", "label": "否（可串行化/因果即可）", "tone": "green"},
+    {"from": "q2", "to": "c_hw", "label": "有硬件钟（跨洲）", "tone": "blue"},
+    {"from": "q2", "to": "c_tso", "label": "无硬件钟（同城/单区）", "tone": "teal"},
+    {"from": "q3", "to": "c_hlc", "label": "需要分布式 SQL/KV", "tone": "amber"},
+    {"from": "q3", "to": "c_cluster", "label": "会话因果/文档副本", "tone": "purple"},
+    {"from": "q3", "to": "a_bad", "label": "图省事裸用墙钟", "tone": "red"}
+  ],
+  "note": "同城单 Region 集群采用 TSO 往往比自建 PTP 更划算；跨洲多活写且拒绝跨洋取号时，微秒级硬件时钟 + HLC 才真正拉开代差。"
+}

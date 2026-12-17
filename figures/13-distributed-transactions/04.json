@@ -1,0 +1,145 @@
+{
+  "type": "spacetime",
+  "title": "Calvin 确定性执行流水线：先用 Sequencer 定死输入序，彻底消灭 2PC",
+  "subtitle": "反着写事务协议：先把全部请求打进全局共识日志定死顺序，再由各分片按相同顺序加锁执行，全程零 2PC 往返",
+  "width": 1120,
+  "lane_height": 90,
+  "nodes": [
+    {
+      "id": "cli",
+      "label": "Client",
+      "role": "声明读写集",
+      "icon": "server",
+      "tone": "blue"
+    },
+    {
+      "id": "seq",
+      "label": "Sequencer 层",
+      "role": "10ms Epoch 攒批",
+      "icon": "clock",
+      "tone": "amber"
+    },
+    {
+      "id": "log",
+      "label": "全局共识日志",
+      "role": "Paxos / Raft 定序",
+      "icon": "crown",
+      "tone": "purple"
+    },
+    {
+      "id": "sa",
+      "label": "Shard A 调度器",
+      "role": "确定性锁表+执行",
+      "icon": "server",
+      "tone": "green"
+    },
+    {
+      "id": "sb",
+      "label": "Shard B 调度器",
+      "role": "同序加锁+执行",
+      "icon": "server",
+      "tone": "teal"
+    }
+  ],
+  "messages": [
+    {
+      "from": "cli",
+      "to": "seq",
+      "t1": 0.4,
+      "t2": 1.4,
+      "label": "Submit(Tx1: R={A}, W={A,B})",
+      "mono": true,
+      "tone": "blue"
+    },
+    {
+      "from": "seq",
+      "to": "log",
+      "t1": 1.9,
+      "t2": 4.5,
+      "label": "Epoch Batch 共识复制 (1 WAN RTT)",
+      "tone": "purple"
+    },
+    {
+      "from": "log",
+      "to": "sa",
+      "t1": 4.8,
+      "t2": 5.8,
+      "label": "分发全局序 [Tx1, Tx2...]",
+      "tone": "green"
+    },
+    {
+      "from": "log",
+      "to": "sb",
+      "t1": 4.8,
+      "t2": 6.0,
+      "label": "分发相同全局序 [Tx1, Tx2...]",
+      "label_pos": 0.65,
+      "tone": "teal"
+    },
+    {
+      "from": "sa",
+      "to": "sb",
+      "t1": 6.7,
+      "t2": 7.9,
+      "label": "单向转发本地读结果 val(A)",
+      "tone": "green"
+    },
+    {
+      "from": "sb",
+      "to": "cli",
+      "t1": 8.8,
+      "t2": 9.6,
+      "label": "直接返回提交(无 2PC)",
+      "tone": "blue"
+    }
+  ],
+  "events": [
+    {
+      "node": "seq",
+      "t": 1.5,
+      "kind": "event",
+      "label": "Epoch 攒批(5ms)",
+      "pos": "above",
+      "tone": "amber"
+    },
+    {
+      "node": "log",
+      "t": 4.6,
+      "kind": "commit",
+      "label": "全局顺序落定",
+      "pos": "above",
+      "tone": "purple"
+    },
+    {
+      "node": "sa",
+      "t": 6.4,
+      "kind": "event",
+      "label": "按序加锁读 A",
+      "pos": "above",
+      "tone": "green"
+    },
+    {
+      "node": "sb",
+      "t": 8.5,
+      "kind": "commit",
+      "label": "确定性提交(65.0ms)",
+      "pos": "below",
+      "tone": "teal"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "log",
+      "t": 4.6,
+      "text": "核心奥秘：一旦日志定序完成，只要无非确定性错误，所有分片按完全相同的顺序拿锁、读值、写入，绝对不会出现死锁，也无需 2PC 投票。",
+      "tone": "purple"
+    },
+    {
+      "node": "cli",
+      "t": 1.4,
+      "text": "阿喀琉斯之踵：事务提交前必须声明全部读写集；遇到依赖二级索引的动态查询，只能先跑一趟只读侦察（Reconnaissance）再重排。",
+      "tone": "amber"
+    }
+  ],
+  "note": "依据 Thomson et al. (SIGMOD 2012) 架构绘制；在 60 ms WAN RTT 与 5 ms 本地定序批处理下，总延迟为 65.0 ms（与 tools/sim.py txn 吻合）。"
+}

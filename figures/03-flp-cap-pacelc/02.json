@@ -1,0 +1,106 @@
+{
+  "type": "spacetime",
+  "title": "异步网络的永恒盲区：为什么节点永远分不清「对方已死」还是「只是很慢」",
+  "subtitle": "在消息延迟没有已知上界的网络里，监控者看到的两条时间线在超时点之前逐比特完全一致",
+  "width": 1080,
+  "lane_height": 102,
+  "nodes": [
+    {
+      "id": "obs",
+      "label": "协调者 P1",
+      "role": "等待心跳回执",
+      "icon": "clock",
+      "tone": "blue"
+    },
+    {
+      "id": "slow",
+      "label": "慢节点 P2",
+      "role": "JVM 长 GC + 交换机排队",
+      "icon": "server",
+      "tone": "amber"
+    },
+    {
+      "id": "dead",
+      "label": "宕机节点 P3",
+      "role": "电源拔掉，彻底静默",
+      "icon": "crash",
+      "tone": "red"
+    }
+  ],
+  "messages": [
+    {
+      "from": "obs",
+      "to": "slow",
+      "t1": 0.8,
+      "t2": 2.0,
+      "label": "Ping(seq=1)",
+      "mono": true,
+      "tone": "blue"
+    },
+    {
+      "from": "obs",
+      "to": "dead",
+      "t1": 1.0,
+      "t2": 2.4,
+      "label": "Ping(seq=1) 杳无音讯",
+      "style": "drop",
+      "tone": "red"
+    },
+    {
+      "from": "slow",
+      "to": "obs",
+      "t1": 6.4,
+      "t2": 8.6,
+      "label": "迟到的 ACK(seq=1)",
+      "mono": true,
+      "tone": "amber"
+    }
+  ],
+  "events": [
+    {
+      "node": "dead",
+      "t": 1.6,
+      "kind": "crash",
+      "label": "断电崩溃",
+      "tone": "red"
+    },
+    {
+      "node": "slow",
+      "t": 2.3,
+      "kind": "gc_pause",
+      "t2": 6.2,
+      "label": "STW GC 停顿 4s"
+    },
+    {
+      "node": "obs",
+      "t": 5.2,
+      "kind": "timeout",
+      "label": "超时 T 触发：误判 P2 死亡",
+      "tone": "red",
+      "pos": "above"
+    },
+    {
+      "node": "obs",
+      "t": 8.8,
+      "kind": "commit",
+      "label": "收到迟到回执：P2 竟还活着",
+      "tone": "amber",
+      "pos": "above"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "obs",
+      "t": 3.4,
+      "text": "t < 5.2 期间，P1 的网卡对 P2 和 P3 收到的是完全一样的「零字节静默」，无法用任何确定性逻辑把两者区分开。",
+      "tone": "blue"
+    },
+    {
+      "node": "slow",
+      "t": 7.5,
+      "text": "如果 P1 选择「不等到底绝不踢人」，遇到 P3 就会永久卡死；如果设定超时 T 踢人，遇到 P2 就会发生误杀与双主风险。",
+      "tone": "amber"
+    }
+  ],
+  "note": "示意图。这正是 FLP 定理（1985）与 Chandra-Toueg 故障检测器理论（1996）共同的物理根源：超时只是工程猜想，不是真相。"
+}

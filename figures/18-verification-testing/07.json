@@ -1,0 +1,63 @@
+{
+  "type": "decision_tree",
+  "title": "分布式算法验证选型决策树：设计态、开发态与上线前的三道防线",
+  "subtitle": "按研发阶段、代码可控度与预算精准匹配工具，而不是等凌晨三点被生产数据损坏叫醒",
+  "width": 1220,
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "当前处于协议设计期，还是已在开发/验收真实代码？"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "是否正在从零编写核心引擎，且能约束全部 I/O 与时钟？"
+    },
+    {
+      "id": "q3",
+      "kind": "question",
+      "label": "存量多语言系统：追求指令级确定回放，还是低成本黑盒验收？"
+    },
+    {
+      "id": "c_tla",
+      "kind": "choice",
+      "label": "TLA+ / PlusCal / FizzBee",
+      "detail": "写码前先用 TLC 穷举小规模交错，拦截协议级脑裂与活锁"
+    },
+    {
+      "id": "c_dst",
+      "kind": "choice",
+      "label": "应用层 DST（Flow / VOPR / MadSim）",
+      "detail": "把网络、磁盘与时钟全放进接口，每日 CI 跑数千种子"
+    },
+    {
+      "id": "c_anti",
+      "kind": "choice",
+      "label": "Antithesis 确定性超管 + 断言",
+      "detail": "原封不动跑真实 Linux 容器，零侵入获得时空回溯与重放"
+    },
+    {
+      "id": "c_jep",
+      "kind": "choice",
+      "label": "Jepsen / Porcupine / Elle",
+      "detail": "上线前黑盒分区+时钟偏移轰炸，查真实内核与默认配置坑"
+    },
+    {
+      "id": "a_bad",
+      "kind": "anti_pattern",
+      "label": "反模式：只做单测 + 稳态压测就发版",
+      "detail": "遇到分区+GC+重试组合必在线上静默丢数或破坏事务隔离"
+    }
+  ],
+  "edges": [
+    {"from": "q1", "to": "c_tla", "label": "设计/改协议", "tone": "blue"},
+    {"from": "q1", "to": "q2", "label": "编码/测试期", "tone": "green"},
+    {"from": "q2", "to": "c_dst", "label": "可隔离 I/O", "tone": "green"},
+    {"from": "q2", "to": "q3", "label": "存量/多语言", "tone": "purple"},
+    {"from": "q3", "to": "c_anti", "label": "要确定性回放", "tone": "purple"},
+    {"from": "q3", "to": "c_jep", "label": "黑盒发版验钞", "tone": "teal"},
+    {"from": "q3", "to": "a_bad", "label": "嫌麻烦跳过", "tone": "red"}
+  ],
+  "note": "学习与面试练手推荐用 Jepsen Maelstrom 配合 Porcupine 写玩具 Raft/KV；生产级数据库建议设计态 TLA+、开发态 DST、发版态 Jepsen 三道防线叠加。"
+}

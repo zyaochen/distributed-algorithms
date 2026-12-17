@@ -1,0 +1,97 @@
+{
+  "type": "matrix_diff",
+  "title": "六大工业系统的时间与定序路线对照：从 Riak DVV 到 TiDB TSO 与 Git DAG",
+  "subtitle": "同样是回答「谁先发生、有没有冲突」，六套主流系统在因果精度、元数据体积与可用性之间踩出了六条路",
+  "width": 1240,
+  "name_col_width": 182,
+  "name_col_title": "系统 / 机制",
+  "columns": [
+    "定序元数据结构",
+    "并发冲突检测能力",
+    "元数据 / 通信开销",
+    "物理时钟漂移敏感度",
+    "典型工程代价与暗礁"
+  ],
+  "col_weights": [1.1, 1.05, 0.95, 0.95, 1.25],
+  "rows": [
+    {
+      "name": "Amazon Dynamo",
+      "subtitle": "2007 · 向量时钟",
+      "badge": "早期先驱",
+      "tone": "red",
+      "cells": [
+        "[(node/client_id, counter)] 列表，带时间戳用于淘汰",
+        "截断前可精确检测并发；截断后会出现伪冲突",
+        "随写入者增长，默认超 10 项触发 Pruning",
+        "不依赖墙钟定序，但截断按墙钟选最老项",
+        "客户端 ID 膨胀导致向量失控，截断引发旧值复活"
+      ]
+    },
+    {
+      "name": "Riak KV (DVV)",
+      "subtitle": "Erlang · 点状版本向量",
+      "badge": "精准因果",
+      "tone": "green",
+      "cells": [
+        "共享因果上下文向量 + 每值单点 Dot(server_id, n)",
+        "精确区分因果覆盖与真并发，支持无误覆并发写",
+        "O(副本数)，典型仅 3~5 项，不随客户端增长",
+        "完全独立于物理墙钟，免疫 NTP 跳变与漂移",
+        "必须处理 Sibling 合并（应用逻辑或 CRDT），防兄弟爆炸"
+      ]
+    },
+    {
+      "name": "Apache Cassandra",
+      "subtitle": "Java · 物理时间 LWW",
+      "badge": "零兄弟极简",
+      "tone": "amber",
+      "cells": [
+        "每列附带 64 位微秒级物理时间戳（客户端或协调者生成）",
+        "无冲突检测，按时间戳取大值直接覆盖，同时间戳按字节序决胜",
+        "O(1) 常数空间（每列 8 字节），零读写上下文往返",
+        "极度敏感：时钟偏慢节点的后发写入会被静默丢弃",
+        "并发写与时钟回拨造成静默数据丢失，墓碑删除亦受钟偏困扰"
+      ]
+    },
+    {
+      "name": "CockroachDB",
+      "subtitle": "Go · 混合逻辑时钟",
+      "badge": "去中心 HLC",
+      "tone": "teal",
+      "cells": [
+        "HLC(物理毫秒, 逻辑序号) + 集群最大容忍钟偏 max_offset",
+        "配合 MVCC 与写意图表检测读写/写写冲突，提供全序时间戳",
+        "O(1) 定长时间戳，跨节点通信捎带 HLC 推进本地时钟",
+        "中等：需用 NTP/PTP 压低偏移，超 max_offset 节点主动自杀",
+        "不确定窗口内读事务触发 Read Restart 重试，放大尾延迟"
+      ]
+    },
+    {
+      "name": "TiDB (PD TSO)",
+      "subtitle": "Go · 中心化授时",
+      "badge": "64位全序",
+      "tone": "blue",
+      "cells": [
+        "64 位整数：高 46 位物理毫秒 + 低 18 位单调逻辑序号",
+        "配合 Percolator 2PC 与 MVCC，所有事务天然全序无模糊并发",
+        "O(1) 8 字节时间戳；写前批量向 PD Leader 申请 TSO（1 次局域网 RPC）",
+        "极低：仅 PD Leader 单点推进，切主时靠 etcd 持久化窗口保单调",
+        "跨地域部署时远端读/写访问中心 PD 存在跨城 RTT（需 Local TSO 缓解）"
+      ]
+    },
+    {
+      "name": "Git (Merkle DAG)",
+      "subtitle": "C · 内容寻址有向图",
+      "badge": "无时钟偏序",
+      "tone": "purple",
+      "cells": [
+        "Commit 对象内嵌一至多个父提交 SHA-1/SHA-256 哈希指针",
+        "天然完整表达任意历史分叉与合并，100% 精确识别并发提交",
+        "历史随提交线性增长，靠包文件与浅克隆压缩传输体积",
+        "完全免疫：Commit 日期仅作展示，绝不参与祖先关系判定",
+        "依赖离线或人工/三方合并策略，不适合毫秒级高频自动覆盖 KV"
+      ]
+    }
+  ],
+  "note": "对比基于各系统公开论文与稳定版架构文档：Dynamo (SOSP 2007)、Riak DVV (DAIS 2014)、Cassandra、CockroachDB、TiDB PD 与 Git。"
+}

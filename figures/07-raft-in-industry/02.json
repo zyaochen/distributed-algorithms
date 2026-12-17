@@ -1,0 +1,123 @@
+{
+  "type": "matrix_diff",
+  "title": "八种工业 Raft 实现五维硬核对照：同一张协议蓝图如何长出八种骨架",
+  "subtitle": "从复制方向、I/O 线程模型、线性读机制、心跳降噪到标志性魔改，一眼看清工程取舍",
+  "width": 1260,
+  "name_col_width": 176,
+  "name_col_title": "实现 / 语言",
+  "columns": [
+    "复制方向与传输",
+    "状态机与 I/O 模型",
+    "线性读与租约",
+    "Multi-Raft / 心跳优化",
+    "标志性工程魔改"
+  ],
+  "col_weights": [1.0, 1.15, 1.0, 1.05, 1.3],
+  "rows": [
+    {
+      "name": "etcd / raft",
+      "subtitle": "Go · 纯内核库",
+      "badge": "零 I/O 教父",
+      "tone": "blue",
+      "cells": [
+        "Leader Push，调用方自供网络层",
+        "核心无 I/O，吐 Ready 结构由外层落盘与发包",
+        "ReadIndex 批量心跳确认，支持 LeaseRead",
+        "原生聚焦单组；外层可封装多组",
+        "PreVote、CheckQuorum、Learner、确定性单测"
+      ]
+    },
+    {
+      "name": "TiKV / raft-rs",
+      "subtitle": "Rust · 分布式 KV",
+      "badge": "十万 Region",
+      "tone": "green",
+      "cells": [
+        "Leader Push + gRPC 连接复用批发送",
+        "Raftstore 多线程批处理，Async Write + Async Apply",
+        "LeaseRead + ReadIndex + Follower Read",
+        "Hibernated Regions 休眠冷分片，降 95% 心跳",
+        "Region Split/Merge Epoch、Witness 仅投票副本"
+      ]
+    },
+    {
+      "name": "CockroachDB",
+      "subtitle": "Go · 分布式 SQL",
+      "badge": "租约解耦",
+      "tone": "teal",
+      "cells": [
+        "Leader Push，按物理节点对批量复用连接",
+        "基于 etcd/raft 魔改，Per-Range 多组调度",
+        "Leaseholder 与 Raft Leader 可解耦；Closed TS",
+        "Quiescence 静默 + 节点对合并心跳（Coalesced）",
+        "Parallel Commits 一轮共识提交事务、Leader 租约"
+      ]
+    },
+    {
+      "name": "HashiCorp Raft",
+      "subtitle": "Go · Consul/Nomad",
+      "badge": "开箱即用",
+      "tone": "amber",
+      "cells": [
+        "Leader Push + Pipeline 并发流式复制",
+        "内置 Transport + BoltDB/WAL 存储接口",
+        "Barrier / VerifyLeader，支持 Stale 读",
+        "专注单组高可用控制面，不走海量分片",
+        "Autopilot 巡检、Non-Voter 预热、冗余区、移主"
+      ]
+    },
+    {
+      "name": "MongoDB PV1",
+      "subtitle": "C++ · 副本集",
+      "badge": "反向 Pull",
+      "tone": "purple",
+      "cells": [
+        "Secondary 反向 Pull Oplog，支持多跳链式拉取",
+        "分离 PullEntries、UpdatePosition 与 Heartbeat",
+        "WriteConcern/ReadConcern majority 与线性读",
+        "单副本集聚焦文档写入吞吐与跨地域拉流",
+        "优先级加权选主、公共点回滚、无日志动态变配"
+      ]
+    },
+    {
+      "name": "Kafka KRaft",
+      "subtitle": "Java · KIP-595",
+      "badge": "Fetch 即心跳",
+      "tone": "red",
+      "cells": [
+        "Voter/Observer 反向 Fetch 拉取元数据日志",
+        "复用 Kafka 零拷贝日志段与单分区元数据主题",
+        "High Watermark + Leader Epoch 截断对齐",
+        "Broker 作为 Observer 拉流，不拖慢投票 Quorum",
+        "Fetch 兼任心跳、KIP-853 动态控制器变更"
+      ]
+    },
+    {
+      "name": "SOFAJRaft / braft",
+      "subtitle": "Java / C++ · RPC 库",
+      "badge": "Disruptor 流水线",
+      "tone": "blue",
+      "cells": [
+        "Leader Push + ReplicatorGroup Pipeline 并发",
+        "LMAX Disruptor / bthread 无锁环形队列批处理",
+        "ReadIndex + Follower Read，跳过日志落盘",
+        "原生 Multi-Raft-Group，快照传输按速率限流",
+        "批量 fsync 合并、半确定性优先级选主、RheaKV"
+      ]
+    },
+    {
+      "name": "CH Keeper / NuRaft",
+      "subtitle": "C++ · 轻量协调",
+      "badge": "零 GC 替 ZK",
+      "tone": "slate",
+      "cells": [
+        "Leader Push，NuRaft v3 支持 Streaming 多在途",
+        "全内存状态机 + 压缩快照，摆脱 JVM GC 停顿",
+        "默认对齐 ZK 语义，支持按需开启线性读",
+        "单组超高 IOPS 元数据，轻量无外部重依赖",
+        "完整兼容 ZK 协议与四字命令、异步快照生成"
+      ]
+    }
+  ],
+  "note": "表格归纳各项目公开源码与官方文档的主干默认架构，具体行为随版本与配置参数调整。"
+}

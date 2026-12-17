@@ -1,0 +1,71 @@
+{
+  "type": "decision_tree",
+  "title": "集群成员管理选型决策树：什么时候用 Gossip，什么时候必须上共识",
+  "subtitle": "别拿弱一致 Gossip 去当防脑裂的分布式锁，也别把五千台无状态工作节点硬塞进一个 Raft 组",
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "成员视图是否直接决定唯一主节点、锁归属或强一致分片表？",
+      "tone": "amber"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "受管节点是否超过百台，或高频动态扩缩容？",
+      "tone": "amber"
+    },
+    {
+      "id": "q3",
+      "kind": "question",
+      "label": "云上网络抖动剧烈，且需要连续分级降权而非一刀切驱逐？",
+      "tone": "amber"
+    },
+    {
+      "id": "c_raft",
+      "kind": "choice",
+      "label": "直接用 Raft / etcd / ZooKeeper",
+      "detail": "3–5 节点强一致租约 + Watch，天然防脑裂，适合核心控制面与小规模元数据集群",
+      "tone": "green"
+    },
+    {
+      "id": "c_hybrid",
+      "kind": "choice",
+      "label": "双层混合架构（Consul / K8s 模式）",
+      "detail": "3–5 台共识节点管强一致状态与选主，SWIM Gossip 或轻量 Lease 管千至万级工作节点探活",
+      "tone": "purple"
+    },
+    {
+      "id": "c_phi",
+      "kind": "choice",
+      "label": "Gossip + Phi Accrual 检测器",
+      "detail": "Cassandra / Akka 路线：按历史心跳分布算 φ 分级响应（降权→隔离→迁移），严控单包体量",
+      "tone": "blue"
+    },
+    {
+      "id": "c_swim",
+      "kind": "choice",
+      "label": "SWIM + Lifeguard（Memberlist）",
+      "detail": "恒定 O(1) 探测带宽 + 间接 ping-req + 本地健康自省退避，稳扛万级规模服务发现",
+      "tone": "teal"
+    },
+    {
+      "id": "anti",
+      "kind": "anti_pattern",
+      "label": "架构反模式警示",
+      "detail": "切忌把数 KB 全量路由/槽位塞进高频 Gossip 心跳包（如超千节点 Redis），更勿用弱一致成员表替代共识防脑裂",
+      "tone": "red"
+    }
+  ],
+  "edges": [
+    { "from": "q1", "to": "q2", "label": "是（强一致安全关键）", "tone": "purple" },
+    { "from": "q1", "to": "q3", "label": "否（服务发现 / 拓扑感知）", "tone": "blue" },
+    { "from": "q2", "to": "c_raft", "label": "否（≤100 台）", "tone": "green" },
+    { "from": "q2", "to": "c_hybrid", "label": "是（百至万级）", "tone": "purple" },
+    { "from": "q3", "to": "c_phi", "label": "是（需分级熔断）", "tone": "blue" },
+    { "from": "q3", "to": "c_swim", "label": "否（追求万级低带宽）", "tone": "teal" },
+    { "from": "c_swim", "to": "anti", "label": "避坑红线", "tone": "red" },
+    { "from": "c_phi", "to": "anti", "label": "避坑红线", "tone": "red" }
+  ],
+  "note": "强一致（线性安全）与大规模高可用（去中心化弱一致）并非二选一，现代基础架构的终局往往是双层解耦。"
+}

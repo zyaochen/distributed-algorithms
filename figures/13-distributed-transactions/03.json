@@ -1,0 +1,148 @@
+{
+  "type": "spacetime",
+  "title": "跨区延迟对决：Spanner 2PC+TrueTime（127 ms）vs CockroachDB Parallel Commits（61 ms）",
+  "subtitle": "在 60 ms 跨区 WAN RTT 下，Spanner 串行跑完两轮 Paxos 再等时钟误差界；CockroachDB 靠 STAGING 状态把提交压成 1 轮跨区 RTT",
+  "width": 1120,
+  "lane_height": 90,
+  "nodes": [
+    {
+      "id": "sp_c",
+      "label": "Spanner 协调者",
+      "role": "Paxos 主分片",
+      "icon": "crown",
+      "tone": "blue"
+    },
+    {
+      "id": "sp_p",
+      "label": "Spanner 参与者",
+      "role": "远端 Paxos 组",
+      "icon": "server",
+      "tone": "slate"
+    },
+    {
+      "id": "cr_gw",
+      "label": "CRDB 网关节点",
+      "role": "TxnCoordSender",
+      "icon": "server",
+      "tone": "green"
+    },
+    {
+      "id": "cr_rec",
+      "label": "CRDB 事务记录",
+      "role": "STAGING 状态机",
+      "icon": "crown",
+      "tone": "purple"
+    },
+    {
+      "id": "cr_int",
+      "label": "CRDB 数据分片",
+      "role": "Write Intents",
+      "icon": "server",
+      "tone": "teal"
+    }
+  ],
+  "messages": [
+    {
+      "from": "sp_c",
+      "to": "sp_p",
+      "t1": 0.5,
+      "t2": 2.6,
+      "label": "1) 2PC Prepare + Paxos (60ms)",
+      "tone": "blue"
+    },
+    {
+      "from": "sp_p",
+      "to": "sp_c",
+      "t1": 2.9,
+      "t2": 4.9,
+      "label": "Prepared(t_prepare)",
+      "mono": true,
+      "tone": "slate"
+    },
+    {
+      "from": "sp_c",
+      "to": "sp_p",
+      "t1": 5.3,
+      "t2": 7.6,
+      "label": "2) 协调者 Paxos Commit (60ms)",
+      "tone": "blue"
+    },
+    {
+      "from": "cr_gw",
+      "to": "cr_int",
+      "t1": 0.6,
+      "t2": 3.8,
+      "label": "并发写入全部 Write Intents",
+      "label_pos": 0.68,
+      "tone": "teal"
+    },
+    {
+      "from": "cr_gw",
+      "to": "cr_rec",
+      "t1": 0.6,
+      "t2": 3.6,
+      "label": "同轮写入 STAGING(含键清单)",
+      "label_pos": 0.35,
+      "tone": "purple"
+    },
+    {
+      "from": "cr_int",
+      "to": "cr_gw",
+      "t1": 4.0,
+      "t2": 4.8,
+      "label": "Intents OK",
+      "tone": "teal"
+    },
+    {
+      "from": "cr_gw",
+      "to": "cr_rec",
+      "t1": 5.4,
+      "t2": 8.4,
+      "label": "异步翻转为 COMMITTED 并清理 Intents",
+      "style": "dashed",
+      "tone": "green"
+    }
+  ],
+  "events": [
+    {
+      "node": "sp_c",
+      "t": 7.7,
+      "t2": 8.9,
+      "kind": "gc_pause",
+      "label": "Commit Wait 2ε(7ms)",
+      "pos": "above",
+      "tone": "amber"
+    },
+    {
+      "node": "sp_c",
+      "t": 9.2,
+      "kind": "commit",
+      "label": "返回客户端(127.0ms)",
+      "pos": "below",
+      "tone": "blue"
+    },
+    {
+      "node": "cr_gw",
+      "t": 5.0,
+      "kind": "commit",
+      "label": "1 WAN RTT 即返回(61.0ms)",
+      "pos": "above",
+      "tone": "green"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "sp_c",
+      "t": 8.3,
+      "text": "Spanner 宁可多等 2 轮跨区 Paxos + 7 ms TrueTime 误差界，也要换取无协调外部一致性与无锁快照读。",
+      "tone": "blue"
+    },
+    {
+      "node": "cr_gw",
+      "t": 5.0,
+      "text": "CockroachDB 的巧思：只要 STAGING 记录与清单里所有 Intent 都落盘，事务在逻辑上就已提交，不必再等第二轮跨区写。",
+      "tone": "green"
+    }
+  ],
+  "note": "延迟数字与 tools/sim.py txn 严格一致（WAN RTT = 60 ms，Local RTT = 1 ms，TrueTime 2ε = 7 ms）。"
+}

@@ -1,0 +1,81 @@
+{
+  "type": "quorum_ring",
+  "mode": "ring",
+  "title": "一致性哈希环与节点加入：为何扩容只切走逆时针相邻的一小段弧",
+  "subtitle": "所有键顺时针寻找第一个遇到的物理节点；当新节点 N4 插入 N1 与 N2 之间，仅有弧段 (N1, N4] 的键从 N2 迁往 N4",
+  "body_height": 430,
+  "center_label": "哈希空间 0 ~ 2^32 - 1",
+  "center_sub": "顺时针定位：key → 首个 ≥ h(key) 的节点",
+  "nodes": [
+    {
+      "id": "N1",
+      "label": "Node 1",
+      "tag": "pos: 0°",
+      "angle": -90,
+      "tone": "blue"
+    },
+    {
+      "id": "N4",
+      "label": "新节点 N4",
+      "tag": "新插入 55°",
+      "angle": -35,
+      "tone": "green",
+      "icon": "crown"
+    },
+    {
+      "id": "N2",
+      "label": "Node 2",
+      "tag": "pos: 115°",
+      "angle": 25,
+      "tone": "blue"
+    },
+    {
+      "id": "N3",
+      "label": "Node 3",
+      "tag": "pos: 235°",
+      "angle": 145,
+      "tone": "blue"
+    }
+  ],
+  "keys": [
+    {
+      "label": "k1 (迁至 N4)",
+      "angle": -62
+    },
+    {
+      "label": "k2 (仍属 N2)",
+      "angle": 5
+    },
+    {
+      "label": "k3 (仍属 N3)",
+      "angle": 85
+    },
+    {
+      "label": "k4 (仍属 N1)",
+      "angle": 210
+    }
+  ],
+  "edges": [
+    {
+      "from": "N2",
+      "to": "N4",
+      "label": "仅迁 (N1, N4] 弧段",
+      "tone": "green",
+      "style": "dashed",
+      "curve": -36
+    }
+  ],
+  "side_notes": [
+    {
+      "title": "最小重映射不变量",
+      "text": "加入第 N+1 台节点时，全局只有落在 (N1, N4] 这段弧上的键（如 k1）改变归属，其余节点 N1、N3 及其管辖的 k3、k4 纹丝不动，理论迁移率仅 1/(N+1)。",
+      "tone": "green"
+    },
+    {
+      "title": "隐藏隐患：孤点接管雪崩",
+      "text": "如果每个物理节点只在环上放 1 个点，新节点 N4 只分摊了 N2 一家的压力，N1 与 N3 丝毫未减负；反过来一旦 N2 宕机，其全部流量将瞬间砸向唯一的顺时针邻居 N3。",
+      "tone": "amber"
+    }
+  ],
+  "note": "示意图以 3 节点扩至 4 节点为例，直观展示 Karger (STOC 1997) 一致性哈希的单调性（Monotonicity）与局部迁移特征。"
+}

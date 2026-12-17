@@ -1,0 +1,77 @@
+{
+  "type": "state_machine",
+  "title": "三种终局性范式对照：确定性 BFT、概率性最长链与混合 Gasper",
+  "subtitle": "面对异步网络分区，经典 BFT 宁停不分叉（安全优先），最长链宁分叉不停机（活性优先），Gasper 试图把两套逻辑拼成双层发动机",
+  "width": 1080,
+  "row_height": 168,
+  "states": [
+    {
+      "id": "det_ok",
+      "row": 0,
+      "col": 0,
+      "label": "确定性 BFT 正常态",
+      "sub": "PBFT / Tendermint / HotStuff：凑齐 2f+1 QC 即刻不可逆",
+      "icon": "crown",
+      "tone": "green"
+    },
+    {
+      "id": "det_halt",
+      "row": 1,
+      "col": 0,
+      "label": "分区即停机 (CP 优先)",
+      "sub": "在线诚实节点 < 2f+1 时拒绝提交，绝不产生双花分叉",
+      "icon": "crash",
+      "tone": "red"
+    },
+    {
+      "id": "pow_ok",
+      "row": 0,
+      "col": 1,
+      "label": "概率性最长链 (PoW)",
+      "sub": "Nakamoto 共识：算力竞争出块，等 k 个深度后回滚概率指数衰减",
+      "icon": "clock",
+      "tone": "amber"
+    },
+    {
+      "id": "pow_reorg",
+      "row": 1,
+      "col": 1,
+      "label": "分区双链并进 (AP 优先)",
+      "sub": "网络裂开时两侧照常出块，连通后短链整段孤立重排（Reorg）",
+      "icon": "bolt",
+      "tone": "red"
+    },
+    {
+      "id": "gas_ghost",
+      "row": 0,
+      "col": 2,
+      "label": "动态可用层 LMD-GHOST",
+      "sub": "Ethereum Slot 逐块推进（12 s），分区时依然保持局部出块活性",
+      "icon": "server",
+      "tone": "blue"
+    },
+    {
+      "id": "gas_ffg",
+      "row": 1,
+      "col": 2,
+      "label": "BFT 终局层 Casper FFG",
+      "sub": "每 Epoch 两轮 >=2/3 质押投票给检查点加锁，违者没收保证金（Slashing）",
+      "icon": "crown",
+      "tone": "purple"
+    }
+  ],
+  "transitions": [
+    {"from": "det_ok", "to": "det_halt", "label": "离线/分区 > 1/3", "tone": "red", "curve": -26},
+    {"from": "det_halt", "to": "det_ok", "label": "网络恢复凑齐 2f+1", "tone": "green", "curve": -26},
+    {"from": "pow_ok", "to": "pow_reorg", "label": "网络分区/竞争出块", "tone": "amber", "curve": -26},
+    {"from": "pow_reorg", "to": "pow_ok", "label": "重连后最长链胜出", "tone": "blue", "curve": -26},
+    {"from": "gas_ghost", "to": "gas_ffg", "label": "每 32 Slot 校验检查点", "tone": "purple", "curve": -26},
+    {"from": "gas_ffg", "to": "gas_ghost", "label": "终局锚定分叉选择起点", "tone": "blue", "curve": -26}
+  ],
+  "guards": [
+    "确定性 BFT（部分同步假设）：只要作恶节点 <= f 且 N >= 3f+1，Safety 无条件成立（绝不回滚）；分区超 1/3 时主动牺牲 Liveness。",
+    "概率性最长链（同步窗口假设）：开放无许可且容忍接近 50% 算力敌手，但只承诺「随确认深度 k 增长，回滚概率指数趋近 0」。",
+    "混合 Gasper（潮汐 Ebb-and-Flow 模型）：正常期约 12.8 分钟（2 Epoch）获得 BFT 经济终局；大规模分区时退回 LMD-GHOST 继续出块，靠闲置惩罚（Inactivity Leak）强行恢复终局。"
+  ],
+  "note": "对比综合 Nakamoto (2008)、Buterin & Griffith Casper FFG (2017)、Buterin et al. Gasper (2020) 与 Neu et al. Ebb-and-Flow (IEEE S&P 2021)。"
+}

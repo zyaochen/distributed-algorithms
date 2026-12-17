@@ -1,0 +1,148 @@
+{
+  "type": "spacetime",
+  "title": "僵尸客户端反例：一次 15 秒 GC 停顿如何击穿 10 秒租约并覆盖数据",
+  "subtitle": "即便锁服务本身 100% 强一致，只要存储层不核验凭证，从停顿中醒来的旧持锁者就能静默破坏新数据",
+  "width": 1080,
+  "lane_height": 96,
+  "nodes": [
+    {
+      "id": "c1",
+      "label": "Client 1",
+      "role": "首个持锁者",
+      "icon": "clock",
+      "tone": "red"
+    },
+    {
+      "id": "ls",
+      "label": "锁服务 (Lease)",
+      "role": "TTL = 10 s",
+      "icon": "crown",
+      "tone": "blue"
+    },
+    {
+      "id": "c2",
+      "label": "Client 2",
+      "role": "继任持锁者",
+      "icon": "server",
+      "tone": "green"
+    },
+    {
+      "id": "st",
+      "label": "存储服务",
+      "role": "无栅栏校验",
+      "icon": "bolt",
+      "tone": "amber"
+    }
+  ],
+  "messages": [
+    {
+      "from": "c1",
+      "to": "ls",
+      "t1": 0.4,
+      "t2": 1.1,
+      "label": "Acquire(TTL=10s)",
+      "mono": true,
+      "tone": "blue"
+    },
+    {
+      "from": "ls",
+      "to": "c1",
+      "t1": 1.2,
+      "t2": 1.9,
+      "label": "OK (租约至 t=10s)",
+      "tone": "blue"
+    },
+    {
+      "from": "c2",
+      "to": "ls",
+      "t1": 5.3,
+      "t2": 6.0,
+      "label": "Acquire(TTL=10s)",
+      "mono": true,
+      "tone": "green"
+    },
+    {
+      "from": "ls",
+      "to": "c2",
+      "t1": 6.1,
+      "t2": 6.8,
+      "label": "OK (授予新租约)",
+      "tone": "green"
+    },
+    {
+      "from": "c2",
+      "to": "st",
+      "t1": 6.7,
+      "t2": 7.5,
+      "label": "Write(data=v2)",
+      "mono": true,
+      "tone": "green"
+    },
+    {
+      "from": "c1",
+      "to": "st",
+      "t1": 8.0,
+      "t2": 9.1,
+      "label": "迟到的 Write(data=v1)",
+      "mono": true,
+      "style": "dashed",
+      "tone": "red"
+    }
+  ],
+  "events": [
+    {
+      "node": "c1",
+      "t": 2.2,
+      "kind": "gc_pause",
+      "t2": 7.7,
+      "label": "STW GC 停顿 15 s (t=2s..17s)",
+      "tone": "purple",
+      "pos": "above"
+    },
+    {
+      "node": "ls",
+      "t": 4.8,
+      "kind": "event",
+      "label": "t=10s 租约到期回收",
+      "tone": "amber",
+      "pos": "above"
+    },
+    {
+      "node": "st",
+      "t": 7.6,
+      "kind": "commit",
+      "label": "安全落盘 v2",
+      "tone": "green",
+      "pos": "below"
+    },
+    {
+      "node": "st",
+      "t": 9.2,
+      "kind": "crash",
+      "label": "覆盖 v2：数据损坏",
+      "tone": "red",
+      "pos": "below"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "c1",
+      "t": 5.0,
+      "text": "Client 1：醒来时只记得 15 秒前刚拿到锁，完全不知道世界已经过去一个租期。",
+      "tone": "red"
+    },
+    {
+      "node": "ls",
+      "t": 4.8,
+      "text": "锁服务：我很无辜，任意时刻确实只把锁发给了一个客户端，从未双授。",
+      "tone": "blue"
+    },
+    {
+      "node": "st",
+      "t": 9.0,
+      "text": "存储服务：我看不到谁持锁，谁发来 Write 我就照单全收，直接把 v2 盖成旧值 v1。",
+      "tone": "amber"
+    }
+  ],
+  "note": "示意图，参数对应 tools/sim.py lease（lease_ttl_ms=10000，gc_pause_ms=15000）。触发停顿的未必是 JVM GC，宿主机虚拟化抢占、内核页换入或交换机缓冲积压同样等价。"
+}

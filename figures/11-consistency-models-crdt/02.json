@@ -1,0 +1,159 @@
+{
+  "type": "spacetime",
+  "title": "同一条朋友圈，四种一致性宇宙：线性一致、顺序一致、因果一致与最终一致",
+  "subtitle": "Alice 发帖后 Bob 回复，两位 Carol 分别从强/因果副本与乱序最终一致副本读取，立现“未见其帖先见恭喜”的因果反转",
+  "lane_height": 90,
+  "nodes": [
+    {
+      "id": "A",
+      "label": "Alice（发帖）",
+      "role": "副本 R1 / 发起因果链",
+      "icon": "server",
+      "tone": "blue"
+    },
+    {
+      "id": "B",
+      "label": "Bob（评论）",
+      "role": "读到原帖后回复",
+      "icon": "server",
+      "tone": "green"
+    },
+    {
+      "id": "C1",
+      "label": "Carol-强/因果",
+      "role": "线性 / 顺序 / 因果模型",
+      "icon": "clock",
+      "tone": "purple"
+    },
+    {
+      "id": "C2",
+      "label": "Carol-最终一致",
+      "role": "无因果栅栏的异步副本",
+      "icon": "bolt",
+      "tone": "red"
+    }
+  ],
+  "events": [
+    {
+      "node": "A",
+      "t": 1.2,
+      "kind": "commit",
+      "label": "write(p1: 找到新工作)",
+      "tone": "blue",
+      "pos": "above"
+    },
+    {
+      "node": "B",
+      "t": 3.5,
+      "kind": "event",
+      "label": "read -> p1",
+      "tone": "green",
+      "pos": "above"
+    },
+    {
+      "node": "B",
+      "t": 5.0,
+      "kind": "commit",
+      "label": "write(r1: 恭喜)",
+      "tone": "green",
+      "pos": "above"
+    },
+    {
+      "node": "C1",
+      "t": 7.6,
+      "kind": "commit",
+      "label": "read -> [p1, r1]",
+      "tone": "purple",
+      "pos": "above"
+    },
+    {
+      "node": "C2",
+      "t": 7.2,
+      "kind": "crash",
+      "label": "read -> 仅见 r1",
+      "tone": "red",
+      "pos": "below"
+    },
+    {
+      "node": "C2",
+      "t": 9.3,
+      "kind": "event",
+      "label": "稍后补齐 p1",
+      "tone": "amber",
+      "pos": "above"
+    }
+  ],
+  "messages": [
+    {
+      "from": "A",
+      "to": "B",
+      "t1": 1.4,
+      "t2": 3.3,
+      "label": "复制 p1",
+      "tone": "blue",
+      "label_pos": 0.45
+    },
+    {
+      "from": "A",
+      "to": "C1",
+      "t1": 1.5,
+      "t2": 6.2,
+      "label": "依赖 p1 先就位",
+      "tone": "purple",
+      "label_pos": 0.55
+    },
+    {
+      "from": "B",
+      "to": "C1",
+      "t1": 5.2,
+      "t2": 7.3,
+      "label": "r1 携 dep={p1}",
+      "tone": "green",
+      "label_pos": 0.5
+    },
+    {
+      "from": "B",
+      "to": "C2",
+      "t1": 5.3,
+      "t2": 6.8,
+      "label": "r1 抢先到达",
+      "tone": "red",
+      "style": "dashed",
+      "label_pos": 0.55
+    },
+    {
+      "from": "A",
+      "to": "C2",
+      "t1": 1.6,
+      "t2": 9.1,
+      "label": "p1 跨洋慢包",
+      "tone": "amber",
+      "style": "slow",
+      "label_pos": 0.72
+    }
+  ],
+  "callouts": [
+    {
+      "node": "C1",
+      "t": 7.6,
+      "text": "线性一致：r1 写完后任何新读必见 [p1, r1]；顺序一致允许略滞后，但绝不颠倒 p1→r1。",
+      "tone": "purple",
+      "side": "bottom"
+    },
+    {
+      "node": "C1",
+      "t": 5.0,
+      "text": "因果一致：只要 p1 → r1 存在因果依赖，副本必须等 p1 落齐才把 r1 暴露给读者。",
+      "tone": "teal",
+      "side": "bottom"
+    },
+    {
+      "node": "C2",
+      "t": 7.2,
+      "text": "纯最终一致：网络抖动让 r1 先到，Carol 满头问号“你恭喜啥呢”，几秒后才刷出原帖。",
+      "tone": "red",
+      "side": "bottom"
+    }
+  ],
+  "note": "场景改编自 Lloyd et al. COPS (SOSP 2011) 经典的社交评论因果反转例，体现实时序、程序序、因果偏序与无序最终收敛四层差异。"
+}

@@ -1,0 +1,112 @@
+{
+  "type": "state_machine",
+  "title": "长事务防御状态机：Saga 补偿链路与 TCC 空回滚、防悬挂闸门",
+  "subtitle": "一旦放弃数据库级隔离性，网络乱序与超时重试会立刻制造空回滚和资源悬挂，必须用持久化状态表焊死三道闸门",
+  "width": 1080,
+  "row_height": 176,
+  "states": [
+    {
+      "id": "init",
+      "label": "Init 初始态",
+      "sub": "尚无该 XID 分支记录",
+      "icon": "server",
+      "row": 0,
+      "col": 0,
+      "tone": "slate"
+    },
+    {
+      "id": "try",
+      "label": "Try / 正向执行",
+      "sub": "冻结资源或提交本地子事务 T1..Tk",
+      "icon": "clock",
+      "row": 0,
+      "col": 1,
+      "tone": "blue"
+    },
+    {
+      "id": "confirm",
+      "label": "Confirm / 已完成",
+      "sub": "扣除冻结额或全部正向步骤结束",
+      "icon": "crown",
+      "row": 0,
+      "col": 2,
+      "tone": "green"
+    },
+    {
+      "id": "empty",
+      "label": "EmptyRollback 占位",
+      "sub": "Try 未到先收 Cancel，写入空回滚标记",
+      "icon": "bolt",
+      "row": 1,
+      "col": 0,
+      "tone": "purple"
+    },
+    {
+      "id": "cancel",
+      "label": "Cancel / 逆向补偿",
+      "sub": "释放冻结额或倒序执行 Ck..C1",
+      "icon": "server",
+      "row": 1,
+      "col": 1,
+      "tone": "amber"
+    },
+    {
+      "id": "pending",
+      "label": "Pending 人工/死信",
+      "sub": "补偿受外部故障阻断，指数退避+告警",
+      "icon": "crash",
+      "row": 1,
+      "col": 2,
+      "tone": "red"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "init",
+      "to": "try",
+      "label": "正常 Try / 启动 T1",
+      "curve": -16,
+      "tone": "blue"
+    },
+    {
+      "from": "try",
+      "to": "confirm",
+      "label": "全部分支成功 -> Confirm",
+      "curve": -16,
+      "tone": "green"
+    },
+    {
+      "from": "try",
+      "to": "cancel",
+      "label": "任一分支失败/超时",
+      "curve": 18,
+      "tone": "amber"
+    },
+    {
+      "from": "init",
+      "to": "empty",
+      "label": "Try 丢包超时，Cancel 先到",
+      "curve": 20,
+      "tone": "purple"
+    },
+    {
+      "from": "empty",
+      "to": "empty",
+      "label": "迟到 Try 撞占位表->直接拒绝(防悬挂)",
+      "tone": "red"
+    },
+    {
+      "from": "cancel",
+      "to": "pending",
+      "label": "补偿持续失败超阈值",
+      "curve": 16,
+      "tone": "red"
+    }
+  ],
+  "guards": [
+    "防空回滚 + 防悬挂（Seata tcc_fence_log）：Cancel 发现无 Try 记录时必须插入 STATUS_SUSPENDED 占位行并返回成功；后续迟到的 Try 撞见唯一索引冲突直接拒绝，避免资源永久冻结",
+    "全局幂等性（Idempotency）：网络重试会让 Try / Confirm / Cancel 与 Saga 补偿动作重复投递，所有分支必须以 (XID, BranchID) 做去重",
+    "Saga 隔离性补丁：跨业务可见中间态需配合语义锁（如「支付中」状态位）、可交换更新与对账巡检，绝不能指望底层数据库帮你挡住脏读"
+  ],
+  "note": "结合 Garcia-Molina & Salem (SIGMOD 1987) Saga 模型与 Apache Seata TCC 防悬挂控制表（tcc_fence_log）状态流转绘制。"
+}

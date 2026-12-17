@@ -1,0 +1,78 @@
+{
+  "type": "matrix_diff",
+  "title": "五大云原生共识与共享日志工业实现横向解剖",
+  "subtitle": "同样是抛弃“存算一体 + 僵化多数派”，五套生产系统各自在法定人数、存储层级和恢复路径上切出了不同刀口",
+  "width": 1160,
+  "name_col_width": 182,
+  "name_col_title": "系统 / 论文出处",
+  "col_weights": [1.15, 1.1, 1.15, 1.05],
+  "columns": [
+    "法定人数 / 共识机制",
+    "存算解耦形态",
+    "稳态延迟与吞吐绝招",
+    "恢复机制与工程代价"
+  ],
+  "rows": [
+    {
+      "name": "AWS Aurora",
+      "subtitle": "SIGMOD 2017 / 2018",
+      "badge": "4/6 异构法定人数",
+      "tone": "blue",
+      "cells": [
+        "3 AZ × 2 副本 (N=6)，Vw=4 写、Vr=3 读；引入 3 Full + 3 Tail 异构保护组降存储成本",
+        "日志即数据库：计算节点只发 Redo Log，10 GB 分段由独立存储层异步物化为数据页",
+        "单写主分配全局单调 LSN，稳态避开两阶段共识；单节点就近读最新页，免去常规法定人数读",
+        "依赖计算节点瞬态状态追踪持久化位点，主库崩溃时由存储段交集重算 VCL/CPL 截断未提交日志"
+      ]
+    },
+    {
+      "name": "Alibaba PolarDB",
+      "subtitle": "PolarFS · VLDB 2018",
+      "badge": "ParallelRaft 乱序",
+      "tone": "amber",
+      "cells": [
+        "ChunkServer 3 副本跑 ParallelRaft，保留多数派安全前提下允许乱序确认、提交与应用",
+        "共享分布式文件系统 PolarFS（libpfs 用户态直连），一写多读计算节点共享同一份物理数据",
+        "全用户态 RDMA + NVMe + SPDK 零拷贝；Look-Behind 缓冲区跳过无 LBA 冲突的日志空洞",
+        "换主时必须增加 Merge 阶段向多数派捞齐空洞日志；元数据互斥仍靠 Disk Paxos 保底"
+      ]
+    },
+    {
+      "name": "Apache BookKeeper",
+      "subtitle": "Apache Pulsar 底座",
+      "badge": "E / Qw / Qa 三元条带",
+      "tone": "green",
+      "cells": [
+        "每条 Ledger 独立配置 Ensemble (E)、写副本 Qw 与确认数 Qa（如 E=5, Qw=3, Qa=2）",
+        "无状态 Broker 负责路由与尾读缓存，Bookie 存储池独立扩容，元数据交由 ZK / Oxia",
+        "轮询条带化写入突破单机 IOPS；Bookie 内部 Journal 顺序写盘与 EntryLog/Index 读写物理隔离",
+        "单写者切主依赖显式 Ledger Fencing 封口旧段；多组件运维复杂度高于单体 Kafka 分区"
+      ]
+    },
+    {
+      "name": "Microsoft Socrates",
+      "subtitle": "Azure SQL Hyperscale · 2019",
+      "badge": "四层极致拆解",
+      "tone": "purple",
+      "cells": [
+        "日志服务 XLOG 负责强持久性，Page Server 负责可用性，XStore 负责廉价冷备与快照",
+        "将传统“计算+存储”进一步拆成计算、日志服务、Page Server、云对象存储四层",
+        "主节点写入落本地 SSD 缓存并同步 XLOG 即可提交，多只读副本与百 TB 库秒级快照备份",
+        "数据路径横跨四层网络服务，极度依赖云厂商底层高速网络与精细的内存/SSD 缓存命中率"
+      ]
+    },
+    {
+      "name": "Meta Delos",
+      "subtitle": "OSDI 2020 / SOSP 2021",
+      "badge": "VirtualLog 热切换",
+      "tone": "teal",
+      "cells": [
+        "控制面 VirtualLog 串联多段 Loglet；数据面可热插拔 ZKLoglet、NativeLoglet 或条带化组合",
+        "既支持计算与 Loglet 融合部署，也可在线零停机切换为存算分离型 Loglet 扩容",
+        "从 ZKLoglet 热切 NativeLoglet 延迟降约 10 倍；StripedLoglet 并发写将吞吐放大且容错翻倍",
+        "需要高可靠 MetaStore 维护段链拓扑；长历史回放依赖状态机及时打快照并 Trim 旧段"
+      ]
+    }
+  ],
+  "note": "五套系统均已在大规模生产环境长期运行，代表 2012–2026 年共享日志与松弛共识的主要工业分叉。"
+}

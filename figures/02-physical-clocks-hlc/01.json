@@ -1,0 +1,58 @@
+{
+  "type": "evolution_chain",
+  "title": "物理时钟的四次逆袭：从 NTP 不可信到原子钟、PTP 与混合逻辑时钟",
+  "subtitle": "分布式系统并不是不想用墙钟，而是在花四十年回答同一个问题：如何为时钟误差划出一条可信的硬边界",
+  "width": 1140,
+  "cols": 2,
+  "steps": [
+    {
+      "era": "1985–2010",
+      "title": "NTP 尽力而为同步（RFC 5905）",
+      "problem": "石英晶振存在 10–200 ppm 漂移，机器跑一天就能各走各的",
+      "breakthrough": "四时间戳估算 RTT 与频偏，在广域网上把时间拉到毫秒级",
+      "new_pain": "不对称路由注入隐形偏差，闰秒回拨屡屡击穿线上服务",
+      "paper": "David Mills, NTPv1–v4 (RFC 5905)",
+      "tone": "blue"
+    },
+    {
+      "era": "2012",
+      "title": "Google Spanner TrueTime",
+      "problem": "纯逻辑时钟看不见带外因果，普通 NTP 给不出可信误差上界",
+      "breakthrough": "机房部署 GPS 天线与铷原子钟，返回硬边界区间 [earliest, latest]",
+      "new_pain": "专用硬件造价高昂，每笔写事务都要背上 2ε 的 Commit Wait",
+      "paper": "Corbett et al., OSDI 2012",
+      "tone": "green"
+    },
+    {
+      "era": "2014",
+      "title": "混合逻辑时钟（HLC）",
+      "problem": "通用商用服务器买不起原子钟，又想要贴近物理时间的快照点查",
+      "breakthrough": "高位 l 贴合 NTP，低位 c 兜底因果偏序，固定长度永不膨胀",
+      "new_pain": "无法彻底消除物理误差，读路径遇未决区间须触发读重启",
+      "paper": "Kulkarni et al., OPODIS 2014 / CRDB",
+      "tone": "amber"
+    },
+    {
+      "era": "2021–2025",
+      "title": "PTP 硬件时钟平民化（Meta / AWS）",
+      "problem": "TrueTime 封闭在单一云厂，跨云与自建集群仍困在百毫秒误差里",
+      "breakthrough": "开源 Time Card + 网卡 PHC + Nitro 硬件钟把 ε 压进微秒与纳秒级",
+      "new_pain": "需交换机透明时钟或云底座支持，软件层仍须面向区间编程",
+      "paper": "OCP-TAP 2021 / AWS ClockBound & DSQL",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "电话线打穿逻辑时钟",
+      "text": "Alice 转账成功后打电话通知 Bob 查询，这通电话不走数据库网络，纯 Lamport 时钟与向量时钟对它完全失明。",
+      "tone": "amber"
+    },
+    {
+      "title": "时间不确定性守恒",
+      "text": "物理误差 ε 不会凭空消失：Spanner 把它付在写路径（Commit Wait），CockroachDB 把它转嫁到读路径（Read Restart）。",
+      "tone": "teal"
+    }
+  ],
+  "note": "四代方案并非互相淘汰，而是按硬件控制权与一致性预算划分疆界。"
+}

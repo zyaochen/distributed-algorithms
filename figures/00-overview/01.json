@@ -1,0 +1,75 @@
+{
+  "type": "evolution_chain",
+  "title": "《分布式算法演进录》五阶段阅读地图：从逻辑时间到确定性验钞",
+  "subtitle": "全书 19 篇沿着「旧方案撞墙 → 新算法破局 → 企业源码魔改 → 选型与仿真」一条因果主线推进",
+  "cols": 3,
+  "steps": [
+    {
+      "era": "第一阶段 · DIST-01~03",
+      "title": "时间与不可能",
+      "problem": "墙钟漂移、异步网络下慢节点与宕机不可区分",
+      "breakthrough": "Lamport/向量时钟、TrueTime/HLC、FLP/CAP/PACELC",
+      "new_pain": "知道了什么做不到，必须设计能落地的共识",
+      "paper": "Lamport 1978 · FLP 1985 · Spanner/HLC",
+      "tone": "blue"
+    },
+    {
+      "era": "第二阶段 · DIST-04~08",
+      "title": "强一致与共识",
+      "problem": "单主瓶颈、Paxos 留白多、教科书 Raft 进机房即撞墙",
+      "breakthrough": "Paxos → VR/ZAB/EPaxos → Raft 八种工业魔改 → 存算分离",
+      "new_pain": "强一致写跨洲仍受光速 RTT 与多数派约束",
+      "paper": "Paxos · Raft · Multi-Raft · Aurora/Delos",
+      "tone": "green"
+    },
+    {
+      "era": "第三阶段 · DIST-09~11",
+      "title": "数据分布与弱一致",
+      "problem": "单组吞吐见顶，跨洲多活追求低延迟写入",
+      "breakthrough": "一致性哈希/Range 分裂、Dynamo 反熵、因果与 CRDT",
+      "new_pain": "应用层合并冲突苦不堪言，DynamoDB 反向回归单主",
+      "paper": "Karger 1997 · Dynamo 2007 · CRDT 2011",
+      "tone": "amber"
+    },
+    {
+      "era": "第四阶段 · DIST-12~14",
+      "title": "事务与协调",
+      "problem": "跨分片原子提交阻塞、GC 停顿把分布式锁变僵尸",
+      "breakthrough": "2PC/3PC、Percolator/Spanner/Calvin/Saga、Fencing Token",
+      "new_pain": "性能、隔离级别与实现复杂度三难权衡",
+      "paper": "Gray 1978 · Percolator · Calvin · Redlock 论战",
+      "tone": "purple"
+    },
+    {
+      "era": "第五阶段 · DIST-15~18",
+      "title": "大规模集群与前沿",
+      "problem": "千节点心跳风暴、无界流快照、恶意节点与罕见并发缺陷",
+      "breakthrough": "SWIM/Phi Accrual、Chandy-Lamport/Flink、PBFT→HotStuff、TLA+/DST/Jepsen",
+      "new_pain": "理论与代码间永远隔着一层边界条件",
+      "paper": "SWIM · Flink ABS · HotStuff · FoundationDB DST",
+      "tone": "teal"
+    },
+    {
+      "era": "全景速查 · DIST-19",
+      "title": "谱系、魔改与选型总表",
+      "problem": "学完十几种协议，真正做架构评审仍难一拍即合",
+      "breakthrough": "22 套工业系统基因总表 + 八大场景决策树 + 18 个可运行仿真",
+      "new_pain": "选型没有银弹，只有把代价算在明面上的工程取舍",
+      "paper": "tools/sim.py · 133 张手绘 SVG 速查",
+      "tone": "ink"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "怎么读最爽",
+      "text": "想直接看大厂如何把同一篇 Raft 论文魔改成八副模样，直接翻 DIST-06 与 DIST-07；想做技术选型，从 DIST-19 倒着查。",
+      "tone": "amber"
+    },
+    {
+      "title": "边读边跑",
+      "text": "全书配套纯标准库模拟器 tools/sim.py（18 个子命令），零依赖复现 Paxos 活锁、Raft Figure 8、一致性哈希偏斜与 DST 种子回放。",
+      "tone": "green"
+    }
+  ],
+  "note": "全书共 19 篇（18 篇正文 + 1 篇全景选型索引），专注协议起源、工业实现差异与选型取舍；线上值班排障清单请配合阅读兄弟书 SRE-Data。"
+}

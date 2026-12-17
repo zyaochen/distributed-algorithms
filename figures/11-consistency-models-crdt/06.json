@@ -1,0 +1,89 @@
+{
+  "type": "matrix_diff",
+  "title": "六大工业实现差异矩阵：从 Redis Active-Active 与 Figma 到 Yjs、Automerge、Riak 与 Apple Notes",
+  "subtitle": "同样打着无冲突收敛的旗号，六套生产系统在中心定序、数据结构与墓碑压缩上各自切开了截然不同的口子",
+  "width": 1140,
+  "name_col_width": 182,
+  "col_weights": [1.0, 1.35, 1.25, 1.3],
+  "columns": [
+    "底层范式与网络拓扑",
+    "核心数据结构与收敛策略",
+    "墓碑与元数据压缩手段",
+    "典型场景与工程取舍"
+  ],
+  "rows": [
+    {
+      "name": "Redis Enterprise",
+      "subtitle": "Active-Active CRDB",
+      "badge": "多活 KV 引擎",
+      "tone": "red",
+      "cells": [
+        "多数据中心异步双向复制（Causal / State + Op 混合）",
+        "内建 Counter、OR-Set、LWW Register、Hash、Sorted Set 与 JSON CRDT",
+        "基于全局因果向量时钟裁剪已达全体副本确认的墓碑（GC）",
+        "跨洲低延迟读写与会话共享；不支持跨键强不变量（如防超卖）"
+      ]
+    },
+    {
+      "name": "Figma",
+      "subtitle": "Multiplayer Engine",
+      "badge": "中心定序变种",
+      "tone": "purple",
+      "cells": [
+        "权威中心服务器接收 WebSocket 增量，省去去中心化向量时钟",
+        "对象树（树状图）+ 每属性 LWW 寄存器 + 分数索引（Fractional Indexing）排序",
+        "服务端落盘后直接裁剪历史，离线客户端重连时按最新权威状态重算",
+        "千人同画布矢量设计，实现简洁零墓碑膨胀；放弃纯 P2P 离线长期分叉"
+      ]
+    },
+    {
+      "name": "Yjs",
+      "subtitle": "YATA 序列 CRDT",
+      "badge": "前端协同首选",
+      "tone": "green",
+      "cells": [
+        "纯去中心化 / 任意中继（WebRTC / WebSocket / IndexedDB）",
+        "YATA 算法：双向链表块 + (clientID, clock) 连续区间合并（Run-length）",
+        "连续输入合并为单 Struct，删除区间压缩为 DeleteSet 位图，内存极省",
+        "浏览器端富文本/白板实时协作；极端并发插入偶见轻度交错"
+      ]
+    },
+    {
+      "name": "Automerge",
+      "subtitle": "列存文档 CRDT (Rust)",
+      "badge": "JSON 文档库",
+      "tone": "blue",
+      "cells": [
+        "离线优先 Local-First，支持 Git 式分支合并与任意拓扑同步",
+        "基于 RGA 改进的嵌套 JSON（Map/List/Text/Counter）+ 完整变更历史 DAG",
+        "2.0 起改用 Rust 列式压缩编码（Columnar），文件体积缩小一个量级",
+        "跨端离线应用与版本回溯；保留历史 DAG 时长文档内存开销高于 Yjs"
+      ]
+    },
+    {
+      "name": "Riak Data Types",
+      "subtitle": "Riak 2.0+ DT",
+      "badge": "无主存储鼻祖",
+      "tone": "amber",
+      "cells": [
+        "无主 Dynamo 环 + Sloppy Quorum + 后台 Merkle 反熵",
+        "ORSWOT（不留墓碑的优化版 OR-Set）、Counter、Flag、Map 嵌套",
+        "用 Dotted Version Vector（DVV）因果上下文替代逐元素墓碑，大幅瘦身",
+        "高可用无主 KV（购物车/状态集）；不支持嵌套过深与跨桶事务"
+      ]
+    },
+    {
+      "name": "Apple Notes",
+      "subtitle": "CloudKit 同步引擎",
+      "badge": "移动端离线",
+      "tone": "teal",
+      "cells": [
+        "多设备离线编辑 + iCloud CloudKit 中心云端汇聚合并",
+        "富文本序列 CRDT + 拓扑排序（TopoSort）处理属性与段落合并",
+        "依靠云端周期性快照归档与压缩，避免手机端长期积累百万级字符墓碑",
+        "iPhone/iPad/Mac 无缝离线写作；闭源演进，强绑定单账号多设备模型"
+      ]
+    }
+  ],
+  "note": "综合 Redis Enterprise CRDB 技术白皮书、Figma 工程博客、Yjs/Automerge 开源文档、Riak 2.0 ORSWOT 论文与 Apple Notes 公开逆向/架构资料整理。"
+}

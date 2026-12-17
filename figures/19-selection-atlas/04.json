@@ -1,0 +1,114 @@
+{
+  "type": "matrix_diff",
+  "title": "八大协调、流式、协作与账本系统算法基因总表：边界外的新物种",
+  "subtitle": "从控制面协调、内存缓存、无界流计算、协同画布到跨组织拜占庭账本（下篇：多元生态底座）",
+  "width": 1260,
+  "name_col_width": 182,
+  "name_col_title": "系统",
+  "col_weights": [1.05, 1.0, 1.05, 1.3],
+  "columns": [
+    "核心算法与协议",
+    "一致性与容错边界",
+    "状态 / 成员 / 快照",
+    "关键工业魔改点"
+  ],
+  "rows": [
+    {
+      "name": "ZooKeeper",
+      "subtitle": "经典协调与选主服务",
+      "badge": "ZAB",
+      "tone": "blue",
+      "cells": [
+        "ZAB（主备原子广播），非通用多提案 Paxos",
+        "写线性一致、读默认顺序一致（sync 补齐线性）",
+        "树形 ZNode + 临时节点 Session + zxid 递增号",
+        "把广播严格绑在单主因果序上，用 zxid 当天然 Fencing Token；Observer 扩读不降写"
+      ]
+    },
+    {
+      "name": "HashiCorp Consul",
+      "subtitle": "服务发现与配置网格",
+      "badge": "Raft+SWIM",
+      "tone": "purple",
+      "cells": [
+        "控制面 HashiCorp Raft + 数据面 Serf（SWIM 魔改）",
+        "三档读（default 租约 / consistent / stale）",
+        "万级节点 Gossip 成员发现 + Autopilot 自动运维",
+        "Raft 管小规模强一致 KV，SWIM+Lifeguard 扛万节点健康探测，分层解耦"
+      ]
+    },
+    {
+      "name": "Redis Cluster / Enterprise",
+      "subtitle": "内存缓存与多活扩展",
+      "badge": "槽位+CRDT",
+      "tone": "red",
+      "cells": [
+        "16384 固定哈希槽 + 异步主从复制 + Gossip 拓扑",
+        "原生主从弱一致（分区丢写）；Enterprise 靠 CRDT 多活",
+        "非严格一致性哈希，槽位表直查 O(1) 路由",
+        "Redlock 仅适合效率锁而非安全锁；Enterprise 把常见数据结构改造成无冲突 CRDT"
+      ]
+    },
+    {
+      "name": "Apache Flink",
+      "subtitle": "有状态无界流计算",
+      "badge": "ABS 快照",
+      "tone": "teal",
+      "cells": [
+        "Chandy-Lamport 变种：异步屏障快照（ABS）",
+        "端到端 Exactly-Once（Checkpoint + Sink 2PC）",
+        "Watermark 处理乱序事件时间 + RocksDB 增量状态",
+        "反压阻塞对齐时切 Unaligned Checkpoint，直接把在途缓冲区落盘换低尾延迟"
+      ]
+    },
+    {
+      "name": "Figma / Yjs",
+      "subtitle": "多人实时协同引擎",
+      "badge": "CRDT / 收敛",
+      "tone": "green",
+      "cells": [
+        "Yjs 用 YATA 列表 CRDT；Figma 借鉴 CRDT 思路配中心定序",
+        "强最终一致（SEC），离线可编辑且合并必收敛",
+        "逻辑时钟 ID + 墓碑压缩 / 树形属性级 LWW",
+        "Figma 用中心权威服务器砍掉 P2P 墓碑与元数据膨胀，兼顾协作流畅与实现简单"
+      ]
+    },
+    {
+      "name": "ClickHouse Keeper",
+      "subtitle": "零 GC 协议兼容底座",
+      "badge": "C++ NuRaft",
+      "tone": "amber",
+      "cells": [
+        "C++ NuRaft 引擎，对外 100% 兼容 ZooKeeper 协议",
+        "线性一致写与可配置强一致读，容忍 f < N/2 崩溃",
+        "内存状态机 + 压缩快照与预写日志",
+        "针对 ZooKeeper 的 JVM Full GC 假死痛点，用 C++ 内存布局重写并做异步快照"
+      ]
+    },
+    {
+      "name": "CometBFT",
+      "subtitle": "Cosmos 生态 BFT 引擎",
+      "badge": "Tendermint",
+      "tone": "red",
+      "cells": [
+        "Tendermint BFT（Propose → Prevote → Precommit）",
+        "即时确定性（Instant Finality），容忍 f < N/3 拜占庭",
+        "ABCI 解耦共识与应用层 + P2P Gossip 传块",
+        "把 PBFT 视图切换融入正常轮次与 Polka 锁定，避免最长链概率分叉"
+      ]
+    },
+    {
+      "name": "HotStuff / Aptos-Sui",
+      "subtitle": "新一代线性与 DAG BFT",
+      "badge": "O(n) / DAG",
+      "tone": "purple",
+      "cells": [
+        "HotStuff 门限签名流水线；Sui 用 Mysticeti DAG-BFT",
+        "乐观响应性：按真实网速推进 + 3f+1 拜占庭容错",
+        "Leader 聚合 QC 压低通信量，Narwhal 解耦广播与定序",
+        "把 PBFT O(n³) 视图切换压至 O(n)，支持百级验证者高吞吐出块"
+      ]
+    }
+  ],
+  "note": "本表覆盖本书协调、路由、流计算、协同编辑与拜占庭五类非传统关系库系统，揭示不同业务约束如何重塑协议形态。"
+}

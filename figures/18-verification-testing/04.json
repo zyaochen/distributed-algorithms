@@ -1,0 +1,150 @@
+{
+  "type": "spacetime",
+  "title": "Jepsen 黑盒对抗注入：Nemesis 掀桌子，Knossos 与 Elle 查历史记录",
+  "subtitle": "不改被测数据库一行代码，用并发客户端采集调用/返回时间区间，再用离线检查器抓线性一致违背与事务依赖环",
+  "width": 1120,
+  "lane_height": 90,
+  "nodes": [
+    {
+      "id": "c1",
+      "label": "Client 1 (写)",
+      "role": "并发写客户端",
+      "icon": "server",
+      "tone": "blue"
+    },
+    {
+      "id": "db",
+      "label": "被测黑盒集群",
+      "role": "真实 5 节点 DB",
+      "icon": "crown",
+      "tone": "slate"
+    },
+    {
+      "id": "nem",
+      "label": "Nemesis 干扰器",
+      "role": "iptables/kill/clock",
+      "icon": "bolt",
+      "tone": "red"
+    },
+    {
+      "id": "c2",
+      "label": "Client 2 (读)",
+      "role": "并发读客户端",
+      "icon": "server",
+      "tone": "teal"
+    },
+    {
+      "id": "chk",
+      "label": "History 检查器",
+      "role": "Porcupine / Elle",
+      "icon": "clock",
+      "tone": "purple"
+    }
+  ],
+  "messages": [
+    {
+      "from": "c1",
+      "to": "db",
+      "t1": 0.8,
+      "t2": 1.8,
+      "label": "invoke write(x=1)",
+      "tone": "blue",
+      "mono": true
+    },
+    {
+      "from": "db",
+      "to": "c1",
+      "t1": 2.1,
+      "t2": 3.0,
+      "label": "ok write(x=1)",
+      "tone": "green",
+      "mono": true
+    },
+    {
+      "from": "nem",
+      "to": "db",
+      "t1": 3.3,
+      "t2": 4.2,
+      "label": "切分区 + SIGSTOP",
+      "tone": "red"
+    },
+    {
+      "from": "c2",
+      "to": "db",
+      "t1": 4.5,
+      "t2": 5.5,
+      "label": "invoke read(x)",
+      "tone": "teal",
+      "mono": true
+    },
+    {
+      "from": "db",
+      "to": "c2",
+      "t1": 5.8,
+      "t2": 6.8,
+      "label": "ok read(x)=0 (脏旧值)",
+      "tone": "red",
+      "mono": true
+    },
+    {
+      "from": "c1",
+      "to": "chk",
+      "t1": 7.5,
+      "t2": 8.6,
+      "label": "汇总操作区间历史",
+      "tone": "purple",
+      "style": "dashed",
+      "label_pos": 0.35
+    },
+    {
+      "from": "c2",
+      "to": "chk",
+      "t1": 7.8,
+      "t2": 8.8,
+      "label": "提交 append/read 历史",
+      "tone": "purple",
+      "style": "dashed",
+      "label_pos": 0.65
+    }
+  ],
+  "events": [
+    {
+      "node": "db",
+      "t": 3.6,
+      "t2": 5.2,
+      "kind": "gc_pause",
+      "label": "旧主僵死未察觉",
+      "tone": "purple",
+      "pos": "above"
+    },
+    {
+      "node": "chk",
+      "t": 9.3,
+      "kind": "crash",
+      "label": "判定违背线性一致/有环",
+      "tone": "red",
+      "pos": "above"
+    }
+  ],
+  "partitions": [
+    {
+      "after_row": 1,
+      "t1": 3.4,
+      "t2": 6.6,
+      "label": "Nemesis 孤立旧主"
+    }
+  ],
+  "callouts": [
+    {
+      "text": "Knossos / Porcupine 检查单对象线性一致：搜索是否存在合法线性化点序列，通用情形为 NP-Complete。",
+      "tone": "blue",
+      "t": 2.0
+    },
+    {
+      "text": "Elle 巧妙利用列表 append 构造可追踪版本序，把事务隔离异常检测降成 O(V+E) 找环。",
+      "tone": "purple",
+      "t": 8.5
+    }
+  ],
+  "note": "示意图，展现 Jepsen 框架的黑盒对抗架构：左侧真实故障注入与历史采集，右侧离线判定线性一致（Knossos/Porcupine）与事务隔离异常（Elle）。"
+}

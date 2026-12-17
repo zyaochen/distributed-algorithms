@@ -1,0 +1,63 @@
+{
+  "type": "decision_tree",
+  "title": "时间与因果定序选型决策树：四问敲定逻辑时钟、DVV、LWW 还是全序服务",
+  "subtitle": "先问业务是否容忍并发覆盖与跨城 RTT，再选与之匹配的时钟机制，别拿 LWW 硬扛金融账务",
+  "width": 1220,
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "业务是否要求跨分片强一致线性化（ACID 事务 / 严格全序）？"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "部署拓扑能否承受一次低延迟中心授时 RPC？"
+    },
+    {
+      "id": "q3",
+      "kind": "question",
+      "label": "无主/多主并发写碰撞时，静默丢掉一条能否接受？"
+    },
+    {
+      "id": "c_tso",
+      "kind": "choice",
+      "label": "单调全序服务（TiDB PD TSO / Raft 日志）",
+      "detail": "同城或低 RTT 集群首选：O(1) 全序，免去冲突合并"
+    },
+    {
+      "id": "c_hlc",
+      "kind": "choice",
+      "label": "混合逻辑时钟（HLC / TrueTime，见 DIST-02）",
+      "detail": "全球多活首选：去中心化推进，用不确定窗口换强一致"
+    },
+    {
+      "id": "c_lww",
+      "kind": "choice",
+      "label": "物理时间戳 LWW（如 Cassandra）",
+      "detail": "仅限缓存、时序指标、只增日志；必须严控 NTP 钟偏"
+    },
+    {
+      "id": "c_dvv",
+      "kind": "choice",
+      "label": "点状版本向量（Riak DVV）+ CRDT / 合并",
+      "detail": "高可用购物车/协同文档/多主 KV：按节点定界，绝不静默丢写"
+    },
+    {
+      "id": "a_bad",
+      "kind": "anti_pattern",
+      "label": "反模式：客户端 ID 向量时钟 + 激进截断",
+      "detail": "百万客户端撑爆存储头，截断后诱发假冲突与旧数据复活"
+    }
+  ],
+  "edges": [
+    {"from": "q1", "to": "q2", "label": "是（强一致全序）", "tone": "blue"},
+    {"from": "q1", "to": "q3", "label": "否（高可用 AP / 因果）", "tone": "green"},
+    {"from": "q2", "to": "c_tso", "label": "同城低 RTT", "tone": "blue"},
+    {"from": "q2", "to": "c_hlc", "label": "跨洲多活", "tone": "teal"},
+    {"from": "q3", "to": "c_lww", "label": "可丢弃/幂等", "tone": "amber"},
+    {"from": "q3", "to": "c_dvv", "label": "不可丢写", "tone": "green"},
+    {"from": "q3", "to": "a_bad", "label": "裸记 Client ID", "tone": "red"}
+  ],
+  "note": "逻辑时钟本身只提供偏序或全序定序能力，若要实现全局线性一致，仍须配合共识协议（DIST-04~07）或物理时间界限（DIST-02）。"
+}

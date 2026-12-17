@@ -1,0 +1,144 @@
+{
+  "type": "spacetime",
+  "title": "跨洋写入时延对决：Multi-Paxos 2 WAN RTT 转发 vs EPaxos 1 WAN RTT 快速路径",
+  "subtitle": "设跨洲单次往返 WAN RTT = 80 ms：东京客户端写无冲突键值时，无主路径直接砍掉一半广域网等待",
+  "width": 1080,
+  "lane_height": 94,
+  "nodes": [
+    {
+      "id": "cli",
+      "label": "东京 Client",
+      "role": "发起写请求",
+      "icon": "clock",
+      "tone": "slate"
+    },
+    {
+      "id": "tyo",
+      "label": "东京 Replica",
+      "role": "EPaxos 就近主",
+      "icon": "server",
+      "tone": "green"
+    },
+    {
+      "id": "fra",
+      "label": "法兰克福 Replica",
+      "role": "最近跨洲同伴",
+      "icon": "server",
+      "tone": "blue"
+    },
+    {
+      "id": "iad",
+      "label": "美东 Leader",
+      "role": "Multi-Paxos 单主",
+      "icon": "crown",
+      "tone": "amber"
+    }
+  ],
+  "messages": [
+    {
+      "from": "cli",
+      "to": "iad",
+      "t1": 0.4,
+      "t2": 2.4,
+      "label": "1) Multi-Paxos 跨洋转发 (+40ms)",
+      "tone": "amber"
+    },
+    {
+      "from": "iad",
+      "to": "fra",
+      "t1": 2.6,
+      "t2": 4.4,
+      "label": "2) Accept 同步多数派",
+      "tone": "amber"
+    },
+    {
+      "from": "fra",
+      "to": "iad",
+      "t1": 4.5,
+      "t2": 6.2,
+      "label": "3) Accepted (+80ms)",
+      "tone": "amber"
+    },
+    {
+      "from": "iad",
+      "to": "cli",
+      "t1": 6.4,
+      "t2": 8.2,
+      "label": "4) 返回成功：共 2 RTT = 160ms",
+      "tone": "red"
+    },
+    {
+      "from": "cli",
+      "to": "tyo",
+      "t1": 9.0,
+      "t2": 9.4,
+      "label": "本地接入(<1ms)",
+      "tone": "green"
+    },
+    {
+      "from": "tyo",
+      "to": "fra",
+      "t1": 9.5,
+      "t2": 11.1,
+      "label": "PreAccept(cmd, deps)",
+      "mono": true,
+      "tone": "green"
+    },
+    {
+      "from": "fra",
+      "to": "tyo",
+      "t1": 11.2,
+      "t2": 12.8,
+      "label": "PreAcceptOK (无冲突)",
+      "mono": true,
+      "tone": "green"
+    },
+    {
+      "from": "tyo",
+      "to": "cli",
+      "t1": 12.9,
+      "t2": 13.3,
+      "label": "快速提交：1 RTT = 80ms",
+      "tone": "green"
+    }
+  ],
+  "events": [
+    {
+      "node": "iad",
+      "t": 6.3,
+      "kind": "commit",
+      "label": "Multi-Paxos 提交",
+      "tone": "amber",
+      "pos": "below"
+    },
+    {
+      "node": "tyo",
+      "t": 12.9,
+      "kind": "commit",
+      "label": "EPaxos 快速提交",
+      "tone": "green",
+      "pos": "below"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "iad",
+      "t": 4.2,
+      "text": "Multi-Paxos：非主地域客户端天然多跑一趟跨洲来回，写延迟固定 2 WAN RTT = 160 ms。",
+      "tone": "amber"
+    },
+    {
+      "node": "tyo",
+      "t": 11.2,
+      "text": "EPaxos：东京节点直接当命令主，一轮 PreAccept 无冲突即提交（80 ms），后台异步广播 Commit。",
+      "tone": "green"
+    },
+    {
+      "node": "fra",
+      "t": 12.5,
+      "text": "代价预警：一旦另一地域并发写同一键导致依赖集合分歧，EPaxos 必须补一轮 Paxos-Accept 退回 160 ms。",
+      "tone": "red"
+    }
+  ],
+  "note": "参数与 tools/sim.py quorum 仿真对齐：WAN RTT = 80 ms，0% 冲突下 Multi-Paxos 均值 160.0 ms vs EPaxos 均值 80.0 ms。"
+}

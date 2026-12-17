@@ -1,0 +1,76 @@
+{
+  "type": "evolution_chain",
+  "title": "从 FLP 1985 到 CALM 2019：分布式不可能边界与逃生门的四十年演进",
+  "subtitle": "纸上定理一次次封死完美协议的幻想，也反手标出了现实系统的全部逃生出口",
+  "width": 1120,
+  "cols": 3,
+  "steps": [
+    {
+      "era": "1985",
+      "title": "FLP 不可能定理",
+      "problem": "纯异步网络下，只要容忍 1 个节点静默崩溃，确定性共识还能终止吗",
+      "breakthrough": "用双价态与消息延迟证明：确定性异步共识不可能同时满足安全与活性",
+      "new_pain": "理论上所有确定性共识协议在最坏调度下都会无限拖延",
+      "paper": "Fischer, Lynch & Paterson, JACM 1985",
+      "tone": "red"
+    },
+    {
+      "era": "1988",
+      "title": "部分同步模型 (DLS / GST)",
+      "problem": "纯异步太悲观，纯同步又太天真，工程界需要贴近真实网络的假设",
+      "breakthrough": "提出全局稳定时间 GST：安全永远成立，网络稳定后必能终止",
+      "new_pain": "GST 之前仍可能选不出主，超时参数需随网络 RTT 审慎调节",
+      "paper": "Dwork, Lynch & Stockmeyer, JACM 1988",
+      "tone": "blue"
+    },
+    {
+      "era": "1996",
+      "title": "不可靠故障检测器 (◇S)",
+      "problem": "能否不依赖全局时钟，把「猜谁死了」抽象成独立可插拔的预言机",
+      "breakthrough": "证明 ◇S（最终弱完备 + 最终强准确）是解决异步共识的最弱检测器",
+      "new_pain": "现实里的心跳超时只能近似 ◇S，误判仍会引发多余切主",
+      "paper": "Chandra & Toueg, JACM 1996",
+      "tone": "teal"
+    },
+    {
+      "era": "2000–2002",
+      "title": "CAP 猜想与形式化证明",
+      "problem": "大规模互联网服务频繁遭遇跨机房断网，架构师需要直观的取舍标尺",
+      "breakthrough": "Brewer 提出猜想、Gilbert & Lynch 严格证明：分区时线性一致与全可用不可兼得",
+      "new_pain": "被庸俗化为「CA / CP / AP 三选二」，掩盖了无分区时的延迟代价",
+      "paper": "Brewer PODC 2000 / Gilbert & Lynch 2002",
+      "tone": "amber"
+    },
+    {
+      "era": "2012",
+      "title": "PACELC 框架",
+      "problem": "99.9% 的正常时间里网络并没有分区，为什么系统依然要牺牲一致或延迟",
+      "breakthrough": "Abadi 补全后半句 ELC：即便无分区，副本同步仍要在延迟 (L) 与一致 (C) 间抉择",
+      "new_pain": "现代多模数据库同一套集群支持按请求切换一致性档位，分类趋于细粒度",
+      "paper": "Daniel Abadi, IEEE Computer 2012",
+      "tone": "purple"
+    },
+    {
+      "era": "2019–2020",
+      "title": "CALM 定理与单调性边界",
+      "problem": "到底哪些分布式计算必须花昂贵的共识协调，哪些天生可以无锁并发",
+      "breakthrough": "Hellerstein 等证明：程序可无协调达到最终一致，当且仅当它是逻辑单调的",
+      "new_pain": "一旦涉及非单调操作（如余额防透支、唯一键抢注），共识仍是刚需",
+      "paper": "Hellerstein & Alvaro, CACM 2020",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "Ben-Or 1983 的第三扇门",
+      "text": "早在 FLP 正式发表前两年，Michael Ben-Or 就提出用节点本地抛硬币打破对称性——以概率 1 终止，绕开「确定性」前提。",
+      "tone": "amber"
+    },
+    {
+      "title": "四十年贯穿同一根主线",
+      "text": "FLP 锁死异步确定性，DLS/◇S/随机化打开三扇逃生门，CAP/PACELC 刻画时空代价，CALM 最终标出何时压根不用协调。",
+      "tone": "blue"
+    }
+  ],
+  "note": "FLP 原稿于 PODC 1983 宣读、1985 年刊于 JACM，并于 2001 年获首届 PODC 最具影响力论文奖（后更名为 Edsger W. Dijkstra 奖）。"
+}

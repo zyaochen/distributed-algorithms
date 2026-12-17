@@ -1,0 +1,45 @@
+{
+  "type": "quorum_ring",
+  "mode": "gossip",
+  "title": "指数级传染 vs 全互联风暴：Gossip 如何在 O(log N) 轮覆盖集群",
+  "subtitle": "每轮每个已感染节点仅随机挑选 fanout=3 个同伴发消息，节点规模扩大 20 倍时收敛轮数仅增加约 3 轮",
+  "body_height": 420,
+  "nodes": [
+    { "id": "A", "label": "Node A", "tag": "R0 源头", "tone": "red", "angle": -90 },
+    { "id": "B", "label": "Node B", "tag": "R1 感染", "tone": "blue", "angle": -45 },
+    { "id": "C", "label": "Node C", "tag": "R2 感染", "tone": "green", "angle": 0 },
+    { "id": "D", "label": "Node D", "tag": "R2 感染", "tone": "green", "angle": 45 },
+    { "id": "E", "label": "Node E", "tag": "R1 感染", "tone": "blue", "angle": 90 },
+    { "id": "F", "label": "Node F", "tag": "R1 感染", "tone": "blue", "angle": 135 },
+    { "id": "G", "label": "Node G", "tag": "R2 感染", "tone": "green", "angle": 180 },
+    { "id": "H", "label": "Node H", "tag": "R2 感染", "tone": "green", "angle": -135 }
+  ],
+  "edges": [
+    { "from": "A", "to": "B", "tone": "blue", "curve": -16 },
+    { "from": "A", "to": "E", "tone": "blue", "curve": 28 },
+    { "from": "A", "to": "F", "tone": "blue", "curve": -22 },
+    { "from": "B", "to": "C", "tone": "green", "curve": -14 },
+    { "from": "E", "to": "D", "tone": "green", "curve": -14 },
+    { "from": "F", "to": "G", "tone": "green", "curve": -14 },
+    { "from": "F", "to": "H", "tone": "green", "curve": 18 },
+    { "from": "B", "to": "H", "tone": "slate", "style": "dashed", "curve": -16 }
+  ],
+  "side_notes": [
+    {
+      "title": "全互联 O(N²) 的带宽悬崖",
+      "text": "若 1,000 个节点每秒两两互发心跳，全网每秒产生 999,000 条消息；规模涨到 5,000 台直接飙到 2,499.5 万条/秒，光内核软中断就能拖垮业务。",
+      "tone": "red"
+    },
+    {
+      "title": "仿真收敛实测（fanout=3）",
+      "text": "N=50 均需 5.07 轮；N=200 均需 6.43 轮；N=1,000 均需 8.23 轮。节点翻 20 倍，平均全网收敛只多花 3.16 轮，且单节点每轮仅发 3 个包。",
+      "tone": "green"
+    },
+    {
+      "title": "为什么尾段变慢（虚线碰撞）",
+      "text": "纯 Push 到最后几轮时，大部分节点已感染，随机选目标经常撞到已感染节点（如 B→H），改为 Push-Pull 就能让剩余未感染节点在双指数速度下清零。",
+      "tone": "amber"
+    }
+  ],
+  "note": "收敛轮数取自本章 tools/sim.py gossip（seed=42, fanout=3, 每规模 30 次蒙特卡洛均值）真实仿真结果。"
+}

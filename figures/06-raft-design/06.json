@@ -1,0 +1,77 @@
+{
+  "type": "matrix_diff",
+  "title": "教科书 Raft 的四个暗礁 vs 四大工业开源实现的工程修补",
+  "subtitle": "同一篇 ATC 2014 论文落进生产代码库，各家针对不同负载与可用性边界焊上了不同护栏",
+  "width": 1140,
+  "name_col_width": 184,
+  "name_col_title": "实现 / 演进基线",
+  "columns": [
+    "暗礁一：旧任期提交",
+    "暗礁二：Term 风暴",
+    "暗礁三：成员变更",
+    "暗礁四：线性读与热点"
+  ],
+  "rows": [
+    {
+      "name": "教科书 Raft",
+      "subtitle": "ATC 2014 原版论文",
+      "badge": "理论基线",
+      "tone": "slate",
+      "cells": [
+        "新主上任写 no-op，仅按副本数提交当前任期条目",
+        "原版未包含 Pre-Vote，隔离节点归队易抬高 Term",
+        "原版提出 Joint Consensus，博士论文补充单节点变更",
+        "仅提两句：心跳确认 + 新主先提交 no-op，未细化批处理"
+      ]
+    },
+    {
+      "name": "etcd / go.etcd.io/raft",
+      "subtitle": "Go 纯状态机内核",
+      "badge": "稳健守正",
+      "tone": "blue",
+      "cells": [
+        "新主必写空日志，提交后才处理 pendingReadIndex",
+        "支持 Config.PreVote + Config.CheckQuorum 双保险",
+        "ConfChangeV2 完整支持 Joint Consensus + Learner",
+        "默认 ReadOnlySafe (ReadIndex 批量心跳)，可选 LeaseBased"
+      ]
+    },
+    {
+      "name": "HashiCorp Consul",
+      "subtitle": "hashicorp/raft",
+      "badge": "三档读隔离",
+      "tone": "purple",
+      "cells": [
+        "新主提交 barrier 空条目后开放一致性读",
+        "v1.7.0 (PR #530) 引入 Pre-Vote，默认启用",
+        "单节点变更 + Nonvoter 非投票成员与 Autopilot",
+        "default (租约) / consistent (VerifyLeader) / stale (任意节点)"
+      ]
+    },
+    {
+      "name": "TiKV / raft-rs",
+      "subtitle": "Rust Multi-Raft KV",
+      "badge": "高吞吐优化",
+      "tone": "green",
+      "cells": [
+        "沿袭 etcd 模型，本任期提交后解锁读服务",
+        "默认开启 Pre-Vote + CheckQuorum 防 Region 抖动",
+        "支持 Joint Consensus 与 Learner，配合 PD 调度",
+        "默认 LeaseRead（写请求顺带续约）+ ReadIndex Follower Read"
+      ]
+    },
+    {
+      "name": "CockroachDB",
+      "subtitle": "多 Region 分布 SQL",
+      "badge": "Leaseholder",
+      "tone": "amber",
+      "cells": [
+        "底层复用 etcd/raft，强约束本任期提交语义",
+        "Pre-Vote + CheckQuorum + Leader Fortification 护主",
+        "原子化副本变更与非投票 Learner 追快照",
+        "Range Lease 本地零 RTT 读 + Closed Timestamp 支撑 Follower Read"
+      ]
+    }
+  ],
+  "note": "本表聚焦教科书四大暗礁的修补对照；八大企业完整源码级魔改（含 MongoDB、KRaft、LogCabin 等）详见 DIST-07。"
+}

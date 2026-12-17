@@ -1,0 +1,150 @@
+{
+  "type": "spacetime",
+  "title": "在线 Range 分裂与 Epoch 路由屏障：如何防止旧缓存写入分裂前的分片",
+  "subtitle": "TiKV / CockroachDB 风格动态分裂时序：物理底层零拷贝，靠 Raft 日志原子切换 Epoch，用版本号拦截过期路由请求",
+  "lane_height": 96,
+  "nodes": [
+    {
+      "id": "client",
+      "label": "业务客户端",
+      "role": "本地缓存 e=1",
+      "tone": "amber",
+      "icon": "server"
+    },
+    {
+      "id": "leader",
+      "label": "原分片 Leader",
+      "role": "R1 [a, z) e=1",
+      "tone": "blue",
+      "icon": "crown"
+    },
+    {
+      "id": "raft",
+      "label": "Raft 多数派",
+      "role": "R1 副本组",
+      "tone": "green",
+      "icon": "server"
+    },
+    {
+      "id": "pd",
+      "label": "元数据调度器",
+      "role": "PD / Meta",
+      "tone": "purple",
+      "icon": "clock"
+    }
+  ],
+  "events": [
+    {
+      "node": "leader",
+      "t": 0.6,
+      "label": "体积超 96MB 采样分裂点 m",
+      "tone": "blue",
+      "pos": "above"
+    },
+    {
+      "node": "leader",
+      "t": 4.8,
+      "kind": "commit",
+      "label": "原子分裂为 [a,m) 与 [m,z) e=2",
+      "tone": "green",
+      "pos": "above"
+    },
+    {
+      "node": "client",
+      "t": 8.6,
+      "label": "刷新路由缓存 → R2 [m,z) e=2",
+      "tone": "amber",
+      "pos": "above"
+    }
+  ],
+  "messages": [
+    {
+      "from": "leader",
+      "to": "pd",
+      "t1": 1.2,
+      "t2": 2.1,
+      "label": "AskBatchSplit(R1)",
+      "tone": "purple",
+      "mono": true
+    },
+    {
+      "from": "pd",
+      "to": "leader",
+      "t1": 2.2,
+      "t2": 3.0,
+      "label": "NewRegionID=R2",
+      "tone": "purple",
+      "mono": true
+    },
+    {
+      "from": "leader",
+      "to": "raft",
+      "t1": 3.2,
+      "t2": 4.0,
+      "label": "Propose AdminSplit(m)",
+      "tone": "green",
+      "mono": true
+    },
+    {
+      "from": "raft",
+      "to": "leader",
+      "t1": 4.1,
+      "t2": 4.7,
+      "label": "Commit Index=K",
+      "tone": "green",
+      "mono": true
+    },
+    {
+      "from": "leader",
+      "to": "pd",
+      "t1": 5.2,
+      "t2": 6.1,
+      "label": "Heartbeat(R1, R2 e=2)",
+      "tone": "purple",
+      "mono": true
+    },
+    {
+      "from": "client",
+      "to": "leader",
+      "t1": 6.0,
+      "t2": 7.0,
+      "label": "Put(key='x', e=1)",
+      "tone": "red",
+      "mono": true
+    },
+    {
+      "from": "leader",
+      "to": "client",
+      "t1": 7.2,
+      "t2": 8.2,
+      "label": "Err: EpochNotMatch(e=2)",
+      "tone": "red",
+      "style": "dashed",
+      "mono": true
+    },
+    {
+      "from": "client",
+      "to": "leader",
+      "t1": 9.0,
+      "t2": 9.8,
+      "label": "Retry Put('x' → R2 e=2) OK",
+      "tone": "green",
+      "mono": true
+    }
+  ],
+  "callouts": [
+    {
+      "node": "leader",
+      "t": 4.8,
+      "text": "零物理搬运：R1 与 R2 仍共用同一块本地 RocksDB，分裂只改内存边界与 Meta 元数据，耗时毫秒级。",
+      "tone": "green"
+    },
+    {
+      "node": "client",
+      "t": 7.5,
+      "text": "客户端缓存天生会过期：绝不能依赖全局时钟同步刷新路由，必须靠请求自带 Epoch 在服务端硬校验拦截。",
+      "tone": "red"
+    }
+  ],
+  "note": "Epoch 由 conf_ver（成员变更版本）与 version（Range 边界分裂/合并版本）双字段组成；本图展示 version 递增拦截旧路由的核心路径。"
+}

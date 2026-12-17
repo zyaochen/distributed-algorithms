@@ -1,0 +1,165 @@
+{
+  "type": "spacetime",
+  "title": "Google Percolator 事务时序：Primary Lock 单点提交与 Secondary 懒恢复",
+  "subtitle": "把传统 2PC 协调者的全局状态折叠进 Primary Key 的一行元数据里，写完 Primary Write CF 即原子生效",
+  "width": 1120,
+  "lane_height": 90,
+  "nodes": [
+    {
+      "id": "cli",
+      "label": "Client / TiDB",
+      "role": "无状态协调端",
+      "icon": "server",
+      "tone": "blue"
+    },
+    {
+      "id": "tso",
+      "label": "TSO (PD)",
+      "role": "全局单调授时",
+      "icon": "clock",
+      "tone": "amber"
+    },
+    {
+      "id": "pri",
+      "label": "Shard A (Primary)",
+      "role": "主锁与原子提交点",
+      "icon": "crown",
+      "tone": "green"
+    },
+    {
+      "id": "sec",
+      "label": "Shard B (Secondary)",
+      "role": "从锁指向 Primary",
+      "icon": "server",
+      "tone": "purple"
+    },
+    {
+      "id": "tx2",
+      "label": "并发读 Tx2",
+      "role": "遇残留锁触发清理",
+      "icon": "server",
+      "tone": "slate"
+    }
+  ],
+  "messages": [
+    {
+      "from": "cli",
+      "to": "tso",
+      "t1": 0.4,
+      "t2": 1.1,
+      "label": "GetTS() -> start_ts=10",
+      "mono": true,
+      "tone": "amber"
+    },
+    {
+      "from": "cli",
+      "to": "pri",
+      "t1": 1.6,
+      "t2": 2.9,
+      "label": "Prewrite(P, Lock+Data@10)",
+      "mono": true,
+      "tone": "green"
+    },
+    {
+      "from": "cli",
+      "to": "sec",
+      "t1": 1.8,
+      "t2": 3.4,
+      "label": "Prewrite(S, ptr->P@10)",
+      "label_pos": 0.62,
+      "mono": true,
+      "tone": "purple"
+    },
+    {
+      "from": "cli",
+      "to": "tso",
+      "t1": 3.8,
+      "t2": 4.5,
+      "label": "GetTS() -> commit_ts=15",
+      "mono": true,
+      "tone": "amber"
+    },
+    {
+      "from": "cli",
+      "to": "pri",
+      "t1": 4.8,
+      "t2": 5.8,
+      "label": "Commit(P: 写Write@15 删Lock)",
+      "tone": "green"
+    },
+    {
+      "from": "cli",
+      "to": "sec",
+      "t1": 6.1,
+      "t2": 7.1,
+      "label": "异步 Commit(S) 丢失",
+      "style": "drop",
+      "tone": "red"
+    },
+    {
+      "from": "tx2",
+      "to": "sec",
+      "t1": 6.9,
+      "t2": 7.7,
+      "label": "Read(S) 撞见残留从锁",
+      "tone": "slate"
+    },
+    {
+      "from": "tx2",
+      "to": "pri",
+      "t1": 7.9,
+      "t2": 8.8,
+      "label": "顺 ptr->P 查 Primary 状态",
+      "tone": "blue"
+    },
+    {
+      "from": "tx2",
+      "to": "sec",
+      "t1": 9.0,
+      "t2": 9.7,
+      "label": "替原事务前滚 Commit(S@15)",
+      "tone": "green"
+    }
+  ],
+  "events": [
+    {
+      "node": "pri",
+      "t": 5.8,
+      "kind": "commit",
+      "label": "原子提交点",
+      "pos": "above",
+      "tone": "green"
+    },
+    {
+      "node": "cli",
+      "t": 6.4,
+      "kind": "crash",
+      "label": "Client宕机",
+      "pos": "above",
+      "tone": "red"
+    },
+    {
+      "node": "pri",
+      "t": 8.8,
+      "kind": "event",
+      "label": "见 Write@15",
+      "pos": "above",
+      "tone": "blue"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "pri",
+      "t": 5.8,
+      "text": "Primary Key 的单行原子 CAS 充当整笔事务的唯一生死开关：写进 Write CF 就必然提交，锁超时未提交则必然回滚。",
+      "tone": "green"
+    },
+    {
+      "node": "tx2",
+      "t": 8.5,
+      "text": "哪怕 Client 在提交 Primary 后立刻断电，后续读到残留 Secondary Lock 的任意事务都能顺指针回查 Primary 并代为前滚。",
+      "tone": "blue"
+    }
+  ],
+  "note": "依据 Peng & Dabek (OSDI 2010) 协议流程绘制。跨区部署时 TSO 取号 + Prewrite + Commit 合计需 1 本地 RTT + 2 跨区 RTT（121.0 ms）。"
+}

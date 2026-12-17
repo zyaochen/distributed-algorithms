@@ -1,0 +1,67 @@
+{
+  "type": "evolution_chain",
+  "title": "分布式系统「验钞机」的五代演进：从手算证明到确定性虚拟机",
+  "subtitle": "每当一种测试手段在极端并发与网络分区面前失灵，工业界就造出一台更冷酷的新验钞机",
+  "width": 1140,
+  "cols": 3,
+  "steps": [
+    {
+      "era": "1980s–2000s 蛮荒",
+      "title": "手写数学证明与稳态压测",
+      "problem": "并发交错呈指数级增长，单元测试与预发压测只覆盖网络正常的甜点路径",
+      "breakthrough": "论文靠手工归纳法证 Safety，上线前用负载工具压 QPS 与延迟",
+      "new_pain": "手工证明容易漏边界，压测永远撞不上「GC 停顿+时钟回拨+丢包」三连击",
+      "paper": "传统单元测试 · Staging 压测",
+      "tone": "slate"
+    },
+    {
+      "era": "1999–2015 设计态",
+      "title": "TLA+ / TLC 与 AWS 形式化落地",
+      "problem": "协议在白板和文档评审时看起来天衣无缝，写完十万行代码才发现根本性逻辑漏洞",
+      "breakthrough": "用 TLA+ / PlusCal 精确写下状态机规约，让 TLC 穷举交错路径并吐出最短反例",
+      "new_pain": "状态空间指数爆炸，且存在 Spec-to-Code Gap（规约对不等于生产代码对）",
+      "paper": "Lamport 2002 · Newcombe et al. CACM 2015",
+      "tone": "blue"
+    },
+    {
+      "era": "2009–2021 开发态",
+      "title": "FoundationDB 确定性仿真（DST）",
+      "problem": "真实集群里的并发缺陷万次才复现一次，打日志就消失（Heisenbug）",
+      "breakthrough": "先造 Flow 语言与单线程事件循环，用一颗 PRNG 种子接管网络、磁盘与时钟",
+      "new_pain": "要求代码从第一天起隔离全部非确定性 I/O，老旧存量系统极难改造",
+      "paper": "Zhou et al. SIGMOD 2021 · Strange Loop 2014",
+      "tone": "green"
+    },
+    {
+      "era": "2013–2021 黑盒态",
+      "title": "Jepsen 黑盒对抗与 Knossos / Elle",
+      "problem": "商业与开源数据库宣称「强一致 / ACID」，但用户无从验证真实分区下的行为",
+      "breakthrough": "Nemesis 主动撕裂网络与拨时钟，Knossos/Porcupine 查线性一致，Elle 线性时间抓隔离环",
+      "new_pain": "真实环境非确定性，难以穷举深层时序；线性一致判定在最坏情况下属 NP-Complete",
+      "paper": "Kingsbury 2013+ · Kingsbury & Alvaro PVLDB 2021",
+      "tone": "red"
+    },
+    {
+      "era": "2021–2026 全栈态",
+      "title": "确定性超管与规约-代码协同",
+      "problem": "既想对任意多语言二进制跑 DST，又想弥合形式化规约与生产实现之间的鸿沟",
+      "breakthrough": "Antithesis 将确定性下沉到 x86-64 虚拟机超管；TigerBeetle VOPR / MadSim / P / FizzBee 多路并进",
+      "new_pain": "超管仿真算力成本高，形式化验证与工程代码同步维护仍需纪律约束",
+      "paper": "Antithesis · TigerBeetle VOPR · MadSim · P / FizzBee",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "AWS 35 步幽灵缺陷",
+      "text": "2011 年 AWS 工程师用 TLA+ 检验 DynamoDB 复制协议时，TLC 给出一条长达 35 步的状态轨迹才触发严重漏洞——靠人工代码评审几乎不可能在脑内推演 35 步交错。",
+      "tone": "amber"
+    },
+    {
+      "title": "先写仿真器再写库",
+      "text": "FoundationDB 团队在写下第一行存储引擎代码之前，先把确定性仿真器和 Flow 编译器造了出来；后来其联合创始人又创立 Antithesis，把这套魔法搬进了 Linux 虚拟机超管。",
+      "tone": "teal"
+    }
+  ],
+  "note": "示意图，串联 1980s 至 2026 年分布式系统验证手段的五次代际跃迁，覆盖设计态、开发态与黑盒验收全链路。"
+}

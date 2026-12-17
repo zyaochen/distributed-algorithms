@@ -1,0 +1,98 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "六节点上的非对称魔法：Flexible Paxos 4/6 写与 3/6 读选主",
+  "subtitle": "安全只需要 Phase 1（Q1）与 Phase 2（Q2）两两相交，两个写集合之间永远不必碰面",
+  "width": 1100,
+  "body_height": 470,
+  "nodes": [
+    {
+      "id": "n1",
+      "label": "AZ1-A",
+      "tag": "写副本",
+      "icon": "server",
+      "r_scale": 0.86,
+      "tone": "blue"
+    },
+    {
+      "id": "n2",
+      "label": "AZ1-B",
+      "tag": "写副本",
+      "icon": "server",
+      "r_scale": 0.86,
+      "tone": "blue"
+    },
+    {
+      "id": "n3",
+      "label": "AZ2-A",
+      "tag": "写副本",
+      "icon": "server",
+      "r_scale": 0.86,
+      "tone": "blue"
+    },
+    {
+      "id": "n4",
+      "label": "AZ2-B",
+      "tag": "必交见证点",
+      "icon": "crown",
+      "r_scale": 0.86,
+      "tone": "amber"
+    },
+    {
+      "id": "n5",
+      "label": "AZ3-A",
+      "tag": "选主/读副本",
+      "icon": "server",
+      "r_scale": 0.86,
+      "tone": "green"
+    },
+    {
+      "id": "n6",
+      "label": "AZ3-B",
+      "tag": "选主/读副本",
+      "icon": "server",
+      "r_scale": 0.86,
+      "tone": "green"
+    }
+  ],
+  "groups": [
+    {
+      "label": "写集合 Q2 = 4/6（抗整 AZ 故障）",
+      "members": ["n1", "n2", "n3", "n4"],
+      "tone": "blue"
+    },
+    {
+      "label": "选主/读集合 Q1 = 3/6（抗 AZ+1 故障）",
+      "members": ["n4", "n5", "n6"],
+      "tone": "green",
+      "dashed": true
+    }
+  ],
+  "edges": [
+    {
+      "from": "n4",
+      "to": "n1",
+      "label": "Q1+Q2=7>6",
+      "tone": "amber",
+      "curve": 16
+    }
+  ],
+  "side_notes": [
+    {
+      "title": "为何两个写集合不必相交",
+      "text": "同一 Ballot/Term 内最多只有一个主节点，写操作天然由单主定序；唯一会打破顺序的只有换主（Phase 1），所以只要 Q1 与任意历史 Q2 相交，新主就必然看见已提交记录。",
+      "tone": "amber"
+    },
+    {
+      "title": "三 AZ 六副本的甜点",
+      "text": "3 个可用区每区放 2 副本（N=6）：取 Q2=4 可在掉整个 AZ（2 副本）时继续写；取 Q1=3 甚至能在掉整 AZ 外加另一区 1 副本（AZ+1=3 副本）时仍保留完整数据并可读。",
+      "tone": "teal"
+    },
+    {
+      "title": "反向配置也成立",
+      "text": "若追求极致稳态写延迟，可取 Q2=3、Q1=4（甚至 Q2=2、Q1=5），把跨城往返压缩到最近两三个副本，代价是罕见换主时需要凑齐更多节点。",
+      "tone": "purple"
+    }
+  ],
+  "note": "与 tools/sim.py flex_quorum 的 N=6 输出严格一致：任意满足 Q1 + Q2 > 6 的组合均满足跨阶段相交安全条件。"
+}

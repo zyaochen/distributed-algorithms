@@ -1,0 +1,152 @@
+{
+  "type": "spacetime",
+  "title": "千元转账之谜：朴素快照漏掉 100 美元 vs Chandy-Lamport 在途消息守恒",
+  "subtitle": "初始 A=$500、B=$500（合计 $1000）；A 转 $100 给 B 同时 B 转 $50 给 A，对照有无通道录制的守恒结局",
+  "lane_height": 106,
+  "nodes": [
+    {
+      "id": "A",
+      "label": "账户进程 A",
+      "role": "初始余额 $500",
+      "icon": "server",
+      "tone": "blue"
+    },
+    {
+      "id": "B",
+      "label": "账户进程 B",
+      "role": "初始余额 $500",
+      "icon": "server",
+      "tone": "green"
+    },
+    {
+      "id": "N",
+      "label": "朴素直拍视角",
+      "role": "不录通道（错误）",
+      "icon": "crash",
+      "tone": "red"
+    }
+  ],
+  "messages": [
+    {
+      "from": "A",
+      "to": "B",
+      "t1": 1.2,
+      "t2": 5.2,
+      "label": "转账 $100（先于 Marker）",
+      "tone": "blue",
+      "label_pos": 0.42
+    },
+    {
+      "from": "A",
+      "to": "B",
+      "t1": 2.6,
+      "t2": 6.8,
+      "label": "FIFO Marker (A→B)",
+      "tone": "amber",
+      "style": "dashed",
+      "label_pos": 0.52
+    },
+    {
+      "from": "B",
+      "to": "A",
+      "t1": 3.6,
+      "t2": 7.8,
+      "label": "在途转账 $50（A 录进 ch(B→A)）",
+      "tone": "purple",
+      "label_pos": 0.58
+    },
+    {
+      "from": "B",
+      "to": "A",
+      "t1": 7.0,
+      "t2": 9.4,
+      "label": "回传 Marker (停止录 ch)",
+      "tone": "amber",
+      "style": "dashed",
+      "label_pos": 0.52
+    }
+  ],
+  "events": [
+    {
+      "node": "A",
+      "t": 1.2,
+      "label": "扣 $100 → 剩 $400",
+      "tone": "blue",
+      "pos": "above"
+    },
+    {
+      "node": "A",
+      "t": 2.5,
+      "kind": "commit",
+      "label": "A 快照=$400（开录 B→A）",
+      "tone": "green",
+      "pos": "above"
+    },
+    {
+      "node": "B",
+      "t": 3.6,
+      "label": "扣 $50 → 剩 $450",
+      "tone": "purple",
+      "pos": "below"
+    },
+    {
+      "node": "B",
+      "t": 5.2,
+      "label": "入 $100 → 变 $550",
+      "tone": "blue",
+      "pos": "below"
+    },
+    {
+      "node": "B",
+      "t": 6.8,
+      "kind": "commit",
+      "label": "B 快照=$550，ch(A→B)=0",
+      "tone": "green",
+      "pos": "below"
+    },
+    {
+      "node": "A",
+      "t": 9.4,
+      "kind": "commit",
+      "label": "ch(B→A)=$50 录制完成",
+      "tone": "purple",
+      "pos": "above"
+    },
+    {
+      "node": "N",
+      "t": 2.5,
+      "label": "直拍 A=$400",
+      "tone": "red",
+      "pos": "below"
+    },
+    {
+      "node": "N",
+      "t": 3.2,
+      "kind": "crash",
+      "label": "直拍 B=$500 → 合计 $900（丢 $100）",
+      "tone": "red",
+      "pos": "above"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "N",
+      "t": 3.2,
+      "text": "朴素快照在 A 刚扣款、$100 仍在 TCP 管道里时同时抓 A 和 B，立刻凭空蒸发 100 美元。",
+      "tone": "red"
+    },
+    {
+      "node": "B",
+      "t": 6.8,
+      "text": "FIFO 规则保证 $100 必定先于 Marker 抵达 B，所以 B 本地快照已含这笔钱，ch(A→B) 为空。",
+      "tone": "green"
+    },
+    {
+      "node": "A",
+      "t": 9.4,
+      "text": "B 发出的 $50 穿过了 A 的快照切面：A 已自拍且未见 B 的 Marker，于是老老实实把 $50 录进通道状态。400+550+50=1000。",
+      "tone": "purple"
+    }
+  ],
+  "note": "本图数值与仓库仿真脚本 python3 tools/sim.py snapshot 逐项对应：naive=900，chandy_lamport=400+550+50=1000。"
+}

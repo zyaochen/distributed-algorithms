@@ -1,0 +1,159 @@
+{
+  "type": "spacetime",
+  "title": "Fencing Token 栅栏令牌机制：用存储侧高水位拒绝僵尸写入",
+  "subtitle": "把互斥安全从「寄希望于客户端不卡顿」转为「存储层用单调递增序号做确定性裁决」",
+  "width": 1080,
+  "lane_height": 96,
+  "nodes": [
+    {
+      "id": "c1",
+      "label": "Client 1",
+      "role": "持旧令牌 33",
+      "icon": "clock",
+      "tone": "red"
+    },
+    {
+      "id": "ls",
+      "label": "共识锁服务",
+      "role": "单调递增发号器",
+      "icon": "crown",
+      "tone": "blue"
+    },
+    {
+      "id": "c2",
+      "label": "Client 2",
+      "role": "持新令牌 34",
+      "icon": "server",
+      "tone": "green"
+    },
+    {
+      "id": "st",
+      "label": "存储服务",
+      "role": "维护高水位 hw",
+      "icon": "server",
+      "tone": "teal"
+    }
+  ],
+  "messages": [
+    {
+      "from": "c1",
+      "to": "ls",
+      "t1": 0.4,
+      "t2": 1.1,
+      "label": "Acquire",
+      "mono": true,
+      "tone": "blue"
+    },
+    {
+      "from": "ls",
+      "to": "c1",
+      "t1": 1.2,
+      "t2": 1.9,
+      "label": "OK, token=33",
+      "mono": true,
+      "tone": "blue"
+    },
+    {
+      "from": "c2",
+      "to": "ls",
+      "t1": 5.0,
+      "t2": 5.7,
+      "label": "Acquire",
+      "mono": true,
+      "tone": "green"
+    },
+    {
+      "from": "ls",
+      "to": "c2",
+      "t1": 5.8,
+      "t2": 6.5,
+      "label": "OK, token=34",
+      "mono": true,
+      "tone": "green"
+    },
+    {
+      "from": "c2",
+      "to": "st",
+      "t1": 6.7,
+      "t2": 7.7,
+      "label": "Write(token=34, v2)",
+      "mono": true,
+      "tone": "green"
+    },
+    {
+      "from": "c1",
+      "to": "st",
+      "t1": 8.4,
+      "t2": 9.8,
+      "label": "Write(token=33, v1)",
+      "mono": true,
+      "style": "dashed",
+      "tone": "red"
+    },
+    {
+      "from": "st",
+      "to": "c1",
+      "t1": 10.0,
+      "t2": 11.2,
+      "label": "REJECT (33 < hw=34)",
+      "mono": true,
+      "tone": "red"
+    }
+  ],
+  "events": [
+    {
+      "node": "c1",
+      "t": 2.3,
+      "kind": "gc_pause",
+      "t2": 8.0,
+      "label": "STW GC 停顿 15 s",
+      "tone": "purple",
+      "pos": "above"
+    },
+    {
+      "node": "ls",
+      "t": 4.6,
+      "kind": "event",
+      "label": "10 s 租约到期",
+      "tone": "amber",
+      "pos": "above"
+    },
+    {
+      "node": "st",
+      "t": 7.9,
+      "kind": "commit",
+      "label": "34 > 0 通过，hw := 34",
+      "tone": "green",
+      "pos": "below"
+    },
+    {
+      "node": "st",
+      "t": 10.0,
+      "kind": "commit",
+      "label": "拦截旧令牌，v2 毫发无损",
+      "tone": "teal",
+      "pos": "below"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "ls",
+      "t": 3.5,
+      "text": "共识锁服务：每次授锁都在 Raft/Paxos/ZAB 日志里吐出一个严格递增序号（33 → 34）。",
+      "tone": "blue"
+    },
+    {
+      "node": "st",
+      "t": 8.0,
+      "text": "存储服务：高水位 hw 已推至 34，只要 token < hw 一律拒收，彻底摆脱对物理时钟与 GC 的祈祷。",
+      "tone": "teal"
+    },
+    {
+      "node": "c1",
+      "t": 10.8,
+      "text": "Client 1：即便自己在发包前检查过本地时钟没过期，网络路上卡了 20 秒，依然会在存储门前被当场拦下。",
+      "tone": "red"
+    }
+  ],
+  "note": "对应 Martin Kleppmann (2016) 与 Chubby Sequencer 模型，数值与 tools/sim.py lease 仿真完全一致（token 33 被 hw=34 拒绝）。"
+}

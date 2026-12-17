@@ -1,0 +1,90 @@
+{
+  "type": "matrix_diff",
+  "title": "六大工业级验证与仿真体系横向对照：抽象层级、复现能力与落地成本",
+  "subtitle": "没有任何单一工具能包打天下：抽象越往上越早防错，越往下越贴近真实字节与硬件",
+  "width": 1160,
+  "name_col_width": 188,
+  "name_col_title": "体系 / 代表项目",
+  "col_weights": [1.05, 1.15, 0.95, 1.15],
+  "columns": [
+    "验证范式与抽象层",
+    "最擅长捕获的缺陷",
+    "确定性与复现方式",
+    "工程改造成本与盲区"
+  ],
+  "rows": [
+    {
+      "name": "AWS TLA+ / TLC",
+      "subtitle": "S3 / DynamoDB / EBS",
+      "badge": "设计态规约",
+      "tone": "blue",
+      "cells": [
+        "数学规约 + 有界显式状态模型检查（BFS 穷举交错）",
+        "深层协议逻辑漏洞（如 DynamoDB 35 步复制反例）、选主脑裂与活锁",
+        "100% 确定性：TLC 直接输出最短步数反例状态链",
+        "不改业务代码，但面临状态空间爆炸与 Spec-to-Code Gap"
+      ]
+    },
+    {
+      "name": "FoundationDB Flow",
+      "subtitle": "SIGMOD 2021 · C++",
+      "badge": "语言级 DST",
+      "tone": "green",
+      "cells": [
+        "定制 Actor 编译器（Flow）+ 单线程 Sim2 离散事件网络/磁盘仿真",
+        "实现层并发竞态、断电页撕裂、网络分区叠加配置变更缺陷",
+        "100% 确定性：一颗 PRNG 种子完整重放数小时集群运行",
+        "从零架构强绑定，极难移植到已有第三方库与多语言栈"
+      ]
+    },
+    {
+      "name": "TigerBeetle VOPR",
+      "subtitle": "Zig · 账务存储引擎",
+      "badge": "存储+共识 DST",
+      "tone": "teal",
+      "cells": [
+        "零堆分配静态内存 + 确定性 VSR 共识 + 确定性磁盘扇区腐败仿真",
+        "Viewstamped Replication 恢复边界、局部盘坏道与日志修复漏洞",
+        "100% 确定性：单种子秒级复现，配合模糊器持续轰炸",
+        "要求极致克制的工程纪律（禁止未抽象系统调用与隐式线程）"
+      ]
+    },
+    {
+      "name": "RisingWave MadSim",
+      "subtitle": "Rust Async 运行时",
+      "badge": "运行时劫持 DST",
+      "tone": "amber",
+      "cells": [
+        "编译期替换 Tokio/Tonic/文件系统为确定性 Rust 异步调度器",
+        "流计算 Checkpoint、gRPC 重试乱序与元数据协调竞态",
+        "100% 确定性：按 Seed 调度所有 async task 与虚拟时钟",
+        "强依赖 Rust 生态，若底层引入绕过 Tokio 的 C FFI 线程会破功"
+      ]
+    },
+    {
+      "name": "Antithesis 超管",
+      "subtitle": "Deterministic Hypervisor",
+      "badge": "虚拟机级 DST",
+      "tone": "purple",
+      "cells": [
+        "单核 x86-64 确定性 Linux 超管（Determinator）+ 多容器状态树探索",
+        "跨语言微服务、多组件联动（DB+MQ+客户端）的复杂时序缺陷",
+        "100% 确定性：指令级回放、时空回溯并导出完整 core dump",
+        "无需重写业务代码，但仿真算力昂贵且需收敛外部第三方依赖"
+      ]
+    },
+    {
+      "name": "Jepsen 生态",
+      "subtitle": "Knossos / Elle / Maelstrom",
+      "badge": "黑盒验收测试",
+      "tone": "red",
+      "cells": [
+        "真实 OS/网络上 Nemesis 故障注入 + 离线历史检查器（Porcupine/Elle）",
+        "默认配置陷阱、客户端重试幂等漏洞、事务隔离违背与真实内核交互坑",
+        "非确定性：靠高强度随机扰动与缩短最小复现历史定位",
+        "零代码侵入、最贴近生产，但难穷举极深交错且单次跑数十分钟"
+      ]
+    }
+  ],
+  "note": "六套体系在真实工程中并非互斥替代关系，头部存储团队常采用「TLA+ 守协议设计 + DST 进每日 CI + Jepsen 做发版验收」的纵深防线。"
+}

@@ -1,0 +1,63 @@
+{
+  "type": "log_tape",
+  "title": "并发写碰撞现场：Cassandra LWW 静默丢写 vs Riak DVV 兄弟共存 vs Git DAG",
+  "subtitle": "面对两条同时落盘的并发修改，三种工业系统交出了截然不同的冲突命运",
+  "width": 1080,
+  "panels": [
+    {
+      "label": "(a) Apache Cassandra LWW：单列按客户端微秒时间戳决胜，败者悄无声息蒸发",
+      "replicas": [
+        {
+          "label": "协调节点",
+          "role": "物理微秒打标",
+          "icon": "clock",
+          "tone": "amber",
+          "entries": [
+            {"idx": 1, "cmd": "W1:Book t=50", "state": "uncommitted"},
+            {"idx": 2, "cmd": "W2:Pen t=48", "state": "conflict"},
+            {"idx": 3, "cmd": "50 > 48 裁定", "state": "ghost"},
+            {"idx": 4, "cmd": "留Book 丢Pen", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "W2 实际更晚发生，只因发送方钟慢 2ms，t=48 输给 t=50；客户端收到写入成功 ACK，数据却已无声蒸发"
+    },
+    {
+      "label": "(b) Riak KV DVV：协调者 S1 为两笔并发写签发不同 Dot，保留兄弟分支待合并",
+      "replicas": [
+        {
+          "label": "副本 S1",
+          "role": "DVVSet 引擎",
+          "icon": "server",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "cmd": "ctx=[S1:2]", "state": "committed"},
+            {"idx": 2, "cmd": "(S1,3):Book", "state": "uncommitted"},
+            {"idx": 3, "cmd": "(S1,4):Pen", "state": "uncommitted"},
+            {"idx": 4, "cmd": "并:{Book,Pen}", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "写入时只存各自 Dot 与共享因果上下文，不丢失任何一方；下次读取返回两个 Sibling，由业务或 CRDT 并集收敛"
+    },
+    {
+      "label": "(c) Git Merkle DAG：完全不要时钟，用父提交哈希指针显式织出因果偏序图",
+      "replicas": [
+        {
+          "label": "本地仓 A/B",
+          "role": "内容寻址 DAG",
+          "icon": "crown",
+          "tone": "purple",
+          "entries": [
+            {"idx": 1, "cmd": "c1 (base)", "state": "committed"},
+            {"idx": 2, "cmd": "c2 → [c1]", "state": "uncommitted"},
+            {"idx": 3, "cmd": "c3 → [c1]", "state": "uncommitted"},
+            {"idx": 4, "cmd": "c4 → [c2,c3]", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "哪怕开发者把笔记本日期改到 1999 年，c2 与 c3 因同指父哈希 c1 仍被精准判为并发，Merge 提交 c4 显式收束两条因果线"
+    }
+  ],
+  "note": "示意对比。Cassandra 的 LWW 静默丢写在 Jepsen 测试中被反复复现；Riak DVV 与 Git DAG 则通过显式保留偏序分支避免无声覆盖。"
+}

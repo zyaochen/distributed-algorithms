@@ -1,0 +1,115 @@
+{
+  "type": "state_machine",
+  "title": "Meta Delos 虚拟共识热切换：VirtualLog 如何在线无停机替换底层 Loglet",
+  "subtitle": "把共享日志 API 虚拟化为可拼接的段链：换共识引擎不再是停服迁库，而是给旧段封口再接新段",
+  "width": 1080,
+  "row_height": 172,
+  "states": [
+    {
+      "id": "active_a",
+      "label": "旧引擎 Loglet A",
+      "sub": "如 ZKLoglet 服务段 [0, k)",
+      "icon": "server",
+      "row": 0,
+      "col": 0,
+      "tone": "blue"
+    },
+    {
+      "id": "seal",
+      "label": "封口冻结 Seal",
+      "sub": "锁定旧段尾号 k，拒收新写",
+      "icon": "clock",
+      "row": 0,
+      "col": 1,
+      "tone": "amber"
+    },
+    {
+      "id": "meta",
+      "label": "原子切链 MetaStore",
+      "sub": "CAS 写入 A[0,k) → B[k,∞)",
+      "icon": "crown",
+      "row": 0,
+      "col": 2,
+      "tone": "purple"
+    },
+    {
+      "id": "trim",
+      "label": "回收旧段 Trim",
+      "sub": "前缀快照落盘后摘除旧段 A",
+      "icon": "zzz",
+      "row": 1,
+      "col": 0,
+      "tone": "slate"
+    },
+    {
+      "id": "striped",
+      "label": "复合堆叠 / 条带化",
+      "sub": "StripedLoglet 并行多路提速",
+      "icon": "bolt",
+      "row": 1,
+      "col": 1,
+      "tone": "teal"
+    },
+    {
+      "id": "active_b",
+      "label": "新引擎 Loglet B",
+      "sub": "如 NativeLoglet 接管 [k, ∞)",
+      "icon": "server",
+      "row": 1,
+      "col": 2,
+      "tone": "green"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "active_a",
+      "to": "seal",
+      "label": "发起在线升级 / 扩缩容",
+      "curve": -20,
+      "tone": "amber"
+    },
+    {
+      "from": "seal",
+      "to": "meta",
+      "label": "多数派确认封口位置 k",
+      "curve": -20,
+      "tone": "purple"
+    },
+    {
+      "from": "meta",
+      "to": "active_b",
+      "label": "客户端刷新链视图",
+      "curve": 24,
+      "tone": "green"
+    },
+    {
+      "from": "active_b",
+      "to": "striped",
+      "label": "按需切换条带化/存算分离",
+      "curve": 22,
+      "tone": "teal"
+    },
+    {
+      "from": "striped",
+      "to": "trim",
+      "label": "业务状态机快照越过 k",
+      "curve": 22,
+      "style": "dashed",
+      "tone": "slate"
+    },
+    {
+      "from": "trim",
+      "to": "active_a",
+      "label": "循环支持下一代引擎演进",
+      "curve": 24,
+      "style": "dashed",
+      "tone": "blue"
+    }
+  ],
+  "guards": [
+    "封口不变式（Seal Safety）：旧 Loglet A 在位置 k 封口后，任何网络滞留的旧写请求绝对无法写入 >= k 的槽位",
+    "单调切链（MetaStore CAS）：链条映射通过轻量控制面条件更新，所有读者对 [0, k) 与 [k, ∞) 的拼接点达成唯一共识",
+    "复杂度隔离：单个 Loglet 无需实现动态成员变更（Reconfiguration），换机器或换算法统一退化为“封旧段 + 接新段”"
+  ],
+  "note": "依据 Virtual Consensus in Delos (USENIX OSDI 2020 Best Paper) 绘制；线上实测从 ZKLoglet 热切至 NativeLoglet 零停机且延迟下降约 10 倍。"
+}

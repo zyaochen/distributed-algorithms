@@ -1,0 +1,97 @@
+{
+  "type": "state_machine",
+  "title": "混合逻辑时钟（HLC）双元组 (l, c) 的三类事件更新状态机",
+  "subtitle": "物理高位 l 紧贴本地墙钟并永不倒退，逻辑低位 c 只在 l 持平时接管因果排序并在物理钟追上时清零",
+  "width": 1100,
+  "row_height": 176,
+  "states": [
+    {
+      "id": "idle",
+      "label": "稳态持有 (l, c)",
+      "sub": "本地物理钟 pt 持续向前滴答",
+      "icon": "clock",
+      "row": 0,
+      "col": 0,
+      "tone": "slate"
+    },
+    {
+      "id": "local",
+      "label": "本地 / 发送事件",
+      "sub": "l' = max(l, pt); 若 l'==l 则 c+1 否则 0",
+      "icon": "server",
+      "row": 0,
+      "col": 1,
+      "tone": "blue"
+    },
+    {
+      "id": "recv",
+      "label": "接收远端消息 m",
+      "sub": "l' = max(l, l_m, pt); 按三者谁最大更新 c'",
+      "icon": "bolt",
+      "row": 0,
+      "col": 2,
+      "tone": "green"
+    },
+    {
+      "id": "guard",
+      "label": "超界熔断保护",
+      "sub": "|l' - pt| > MaxOffset 拒收或下线",
+      "icon": "crash",
+      "row": 1,
+      "col": 1,
+      "tone": "red"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "idle",
+      "to": "local",
+      "label": "本地写或发 RPC",
+      "curve": -28,
+      "tone": "blue"
+    },
+    {
+      "from": "local",
+      "to": "idle",
+      "label": "回写 (l', c')",
+      "curve": 28,
+      "style": "dashed",
+      "tone": "slate"
+    },
+    {
+      "from": "idle",
+      "to": "recv",
+      "label": "收到带 (l_m, c_m) 消息",
+      "curve": -72,
+      "tone": "green"
+    },
+    {
+      "from": "recv",
+      "to": "idle",
+      "label": "合并完毕归位",
+      "curve": 58,
+      "style": "dashed",
+      "tone": "slate"
+    },
+    {
+      "from": "recv",
+      "to": "guard",
+      "label": "远端钟超前过大",
+      "curve": 24,
+      "tone": "red"
+    },
+    {
+      "from": "local",
+      "to": "guard",
+      "label": "本地钟大幅回拨",
+      "curve": 0,
+      "tone": "red"
+    }
+  ],
+  "guards": [
+    "单调因果律：若事件 e 先行发生于 f（e → f），必有 l.e < l.f 或 (l.e == l.f 且 c.e < c.f)",
+    "物理贴合界：始终满足 l.e ≥ pt.e；当全网时钟偏差不超过 ε 时，|l.e - pt.e| 有上界且 c 自动归零",
+    "防毒丸传播：若某故障节点墙钟飞到未来 2099 年，超界熔断阻止它经由消息把全集群 HLC 污染至未来"
+  ],
+  "note": "接收消息的四分支：l'==l==l_m 取 max(c,c_m)+1；仅 l'==l 取 c+1；仅 l'==l_m 取 c_m+1；仅 l'==pt 清零 c'=0（Kulkarni et al. 2014）。"
+}

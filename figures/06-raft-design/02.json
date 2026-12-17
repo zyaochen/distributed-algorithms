@@ -1,0 +1,94 @@
+{
+  "type": "state_machine",
+  "title": "Raft 节点三态流转与 Pre-Vote 防护闸门",
+  "subtitle": "把并发抢号收束成单向任期时钟，再给孤立节点加一道不自增 Term 的敲门试探",
+  "row_height": 168,
+  "states": [
+    {
+      "id": "f",
+      "label": "Follower",
+      "sub": "被动响应心跳与拉票，超时才动身",
+      "icon": "server",
+      "row": 0,
+      "col": 0,
+      "tone": "slate"
+    },
+    {
+      "id": "p",
+      "label": "Pre-Candidate",
+      "sub": "先探路测连通，绝不自增 Term",
+      "icon": "clock",
+      "row": 0,
+      "col": 1,
+      "tone": "amber"
+    },
+    {
+      "id": "c",
+      "label": "Candidate",
+      "sub": "Term + 1 投自己，广发 RequestVote",
+      "icon": "bolt",
+      "row": 0,
+      "col": 2,
+      "tone": "purple"
+    },
+    {
+      "id": "l",
+      "label": "Leader",
+      "sub": "独掌写入口、定日志序、按期发心跳",
+      "icon": "crown",
+      "row": 1,
+      "col": 1,
+      "tone": "green"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "f",
+      "to": "p",
+      "label": "选举超时 (150-300ms)",
+      "curve": -22,
+      "tone": "amber"
+    },
+    {
+      "from": "p",
+      "to": "c",
+      "label": "获多数 PreVote",
+      "curve": -22,
+      "tone": "purple"
+    },
+    {
+      "from": "p",
+      "to": "f",
+      "label": "收到合法心跳",
+      "curve": 36,
+      "style": "dashed",
+      "tone": "slate"
+    },
+    {
+      "from": "c",
+      "to": "l",
+      "label": "赢得多数选票",
+      "curve": 24,
+      "tone": "green"
+    },
+    {
+      "from": "c",
+      "to": "c",
+      "label": "平票超时再选",
+      "tone": "purple"
+    },
+    {
+      "from": "l",
+      "to": "f",
+      "label": "遇更大 Term 或失联",
+      "curve": 26,
+      "tone": "red"
+    }
+  ],
+  "guards": [
+    "Election Safety：同一 Term 内至多产生一名 Leader（每个节点每 Term 至多投出一票）",
+    "Election Restriction：候选人日志至少和投票者一样新（先比 lastLogTerm，再比 lastLogIndex）",
+    "Pre-Vote 闸门：被网线隔离的节点卡在 Pre-Candidate，归队时不会把集群全局 Term 抬爆"
+  ],
+  "note": "ATC 2014 原始论文仅画了 Follower / Candidate / Leader 三态；Pre-Candidate 引自 Ongaro 2014 博士论文 §9.6。"
+}

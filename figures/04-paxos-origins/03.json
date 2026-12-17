@@ -1,0 +1,77 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "多数派交集不变量：为何 Phase 1 必然撞见已选定的值",
+  "subtitle": "任意两个多数派 Q1 与 Q2 至少共享一名证人节点，配合 maxVBal 继承规则把已选定值永久锁死",
+  "width": 1060,
+  "body_height": 410,
+  "nodes": [
+    {
+      "id": "a1",
+      "label": "A1",
+      "tag": "接受 (n=1, v1)",
+      "tone": "blue",
+      "angle": -144
+    },
+    {
+      "id": "a2",
+      "label": "A2",
+      "tag": "接受 (n=1, v1)",
+      "tone": "blue",
+      "angle": -72
+    },
+    {
+      "id": "a3",
+      "label": "A3",
+      "tag": "关键证人 (交集)",
+      "icon": "crown",
+      "tone": "green",
+      "angle": 0
+    },
+    {
+      "id": "a4",
+      "label": "A4",
+      "tag": "未见 v1",
+      "tone": "amber",
+      "angle": 72
+    },
+    {
+      "id": "a5",
+      "label": "A5",
+      "tag": "未见 v1",
+      "tone": "amber",
+      "angle": 144
+    }
+  ],
+  "groups": [
+    {
+      "label": "Phase 2 写入多数派 Q2 (3/5：A1, A2, A3) — 选定 v1",
+      "members": ["a1", "a2", "a3"],
+      "tone": "blue"
+    },
+    {
+      "label": "新提案 Phase 1 探路多数派 Q1 (3/5：A3, A4, A5)",
+      "members": ["a3", "a4", "a5"],
+      "tone": "amber",
+      "dashed": true
+    }
+  ],
+  "side_notes": [
+    {
+      "title": "鸽巢原理锁死证人 A3",
+      "text": "5 台 Acceptor 里任意选两拨 3 台，交集大小至少为 3 + 3 - 5 = 1。只要 v1 在 Q2 被选定，后续任何新提案的 Q1 都躲不开证人 A3。",
+      "tone": "green"
+    },
+    {
+      "title": "为何必须继承 maxVBal 对应的值",
+      "text": "假设 A3 回报 (vBal=1, v1) 而 A4 回报 (vBal=2, v2) 且 v2 曾被更高轮次写入：只有选出最大已接受编号 maxVBal 的值，才能通过强归纳确保永不覆写更晚被选定的提案。",
+      "tone": "blue"
+    },
+    {
+      "title": "P2c 不变量的工程含义",
+      "text": "Proposer 只有在收齐多数派 Promise 且所有回复都为空时，才被允许塞入自己的新值；只要见着历史值，就必须「改姓」帮前朝续命。",
+      "tone": "purple"
+    }
+  ],
+  "note": "对应 Lamport (2001)《Paxos Made Simple》第 2.2 节不变量 P2a / P2b / P2c；该交集性质也被 Flexible Paxos 放宽为 |Q1| + |Q2| > N（见 DIST-08）。"
+}

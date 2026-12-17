@@ -1,0 +1,77 @@
+{
+  "type": "log_tape",
+  "title": "三节点 HLC 时间戳演进纸带：物理时钟落后 80 ms 时逻辑低位如何接棒",
+  "subtitle": "对比同一条因果链在 HLC 与裸 NTP 下的戳记序列，一眼看清逻辑低位 c 如何挡住时间倒流",
+  "width": 1140,
+  "panels": [
+    {
+      "label": "纸带 A：启用 HLC (l, c) —— 节点 B 物理钟慢 80 ms，仍严格保持 e1 < e2 < e3 < e4",
+      "replicas": [
+        {
+          "label": "节点 A",
+          "role": "物理钟正常",
+          "icon": "server",
+          "tone": "blue",
+          "entries": [
+            {"idx": 1, "cmd": "pt=1000→(1000,0)", "state": "committed"},
+            {"idx": 2, "cmd": "发m1→(1005,0)", "state": "committed"},
+            {"idx": 3, "cmd": "本地→(1010,0)", "state": "committed"},
+            {"idx": 4, "cmd": "收m2→(1010,1)", "state": "uncommitted"}
+          ]
+        },
+        {
+          "label": "节点 B",
+          "role": "物理钟慢 80ms",
+          "icon": "clock",
+          "tone": "amber",
+          "entries": [
+            {"idx": 1, "cmd": "pt=920→(920,0)", "state": "committed"},
+            {"idx": 2, "cmd": "收m1→(1005,1)", "state": "ghost"},
+            {"idx": 3, "cmd": "发m2→(1005,2)", "state": "ghost"},
+            {"idx": 4, "cmd": "pt=1015→(1015,0)", "state": "committed"}
+          ]
+        },
+        {
+          "label": "节点 C",
+          "role": "物理钟快 30ms",
+          "icon": "server",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "cmd": "pt=1030→(1030,0)", "state": "committed"},
+            {"idx": 2, "cmd": "收m2→(1030,1)", "state": "committed"},
+            {"idx": 3, "cmd": "本地→(1035,0)", "state": "committed"},
+            {"idx": 4, "cmd": "发m3→(1040,0)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "节点 B 收到 m1=(1005,0) 时本地 pt 只有 925，但 HLC 拉高 l=1005 并置 c=1；等真实时间流逝到 pt=1015，c 自动归零。"
+    },
+    {
+      "label": "纸带 B：裸用本地 NTP 物理钟 —— 同一条因果链直接发生时间倒流与写覆盖",
+      "replicas": [
+        {
+          "label": "节点 A",
+          "role": "写入 x=1",
+          "icon": "server",
+          "tone": "blue",
+          "entries": [
+            {"idx": 1, "cmd": "写 x=1 @ t=1005", "state": "committed"},
+            {"idx": 2, "cmd": "发 m1 给 B", "state": "committed"}
+          ]
+        },
+        {
+          "label": "节点 B",
+          "role": "落后 80ms 覆写",
+          "icon": "crash",
+          "tone": "red",
+          "entries": [
+            {"idx": 1, "cmd": "收到 x=1 触发", "state": "uncommitted"},
+            {"idx": 2, "cmd": "写 x=2 @ t=926", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "在 LWW（Last-Write-Wins）存储里，后发生的 x=2 因为 t=926 < 1005 会被静默丢弃，最新业务状态凭空蒸发。"
+    }
+  ],
+  "note": "上述时间戳单位为毫秒（示意），实装中物理位常采用纳秒或微秒，逻辑位占 16–32 bit 足以容纳单毫秒内数万次并发因果跳变。"
+}

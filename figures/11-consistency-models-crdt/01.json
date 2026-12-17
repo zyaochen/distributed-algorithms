@@ -1,0 +1,75 @@
+{
+  "type": "evolution_chain",
+  "title": "从线性一致到富文本 CRDT：一致性模型与无冲突收敛的六代演进",
+  "subtitle": "学术界花了四十多年才把“强一致 vs 弱一致”这口大锅拆成可证的谱系，并找到分区下无需共识也能收敛的代数结构",
+  "cols": 3,
+  "steps": [
+    {
+      "era": "1979",
+      "title": "Sequential Consistency",
+      "problem": "多核共享内存乱序执行，程序员无法推理跨核读写结果",
+      "breakthrough": "Lamport 提出全序 + 维持单线程程序序的顺序一致性定义",
+      "new_pain": "不约束跨进程实时先后，且不同对象的顺序一致无法直接组合",
+      "paper": "Lamport, IEEE TC 1979",
+      "tone": "blue"
+    },
+    {
+      "era": "1990",
+      "title": "Linearizability",
+      "problem": "需要一种可组合、贴合真实世界时钟直觉的单对象强一致模型",
+      "breakthrough": "Herlihy & Wing 引入实时偏序约束与局部可组合性证明",
+      "new_pain": "分区期间牺牲可用性，无分区时跨洲仍受至少 1 个 RTT 下限压制",
+      "paper": "Herlihy & Wing, ACM TOPLAS 1990",
+      "tone": "purple"
+    },
+    {
+      "era": "1994–1995",
+      "title": "Session Guarantees & Causal",
+      "problem": "弱一致系统里出现“发完帖看不见、先见回复后见原帖”的灵异现象",
+      "breakthrough": "Bayou 提炼四大客户端会话保证，Ahamad 形式化因果一致内存",
+      "new_pain": "早期靠全量向量时钟追踪因果，跨海量键值时元数据迅速膨胀",
+      "paper": "Terry PDIS 1994 / Ahamad DC 1995",
+      "tone": "teal"
+    },
+    {
+      "era": "2011",
+      "title": "Causal+ & CRDT 定型",
+      "problem": "跨洲多活要求分区期继续可写，且恢复后不再由业务层手写合并冲突",
+      "breakthrough": "Mahajan 证 Causal+ 是可用性上限；Shapiro 用并半格定型 CvRDT/CmRDT",
+      "new_pain": "状态型 CvRDT 每次同步搬运整份状态，墓碑随删除操作单调膨胀",
+      "paper": "Lloyd SOSP / Mahajan / Shapiro SSS 2011",
+      "tone": "green"
+    },
+    {
+      "era": "2014–2018",
+      "title": "Delta-CRDT 与 YATA/RGA",
+      "problem": "全量状态复制吃爆带宽，富文本协同编辑在并发插入下频繁交错乱码",
+      "breakthrough": "Almeida 提出 Delta-State CRDT 传增量；YATA/Yjs 压低文本元数据开销",
+      "new_pain": "部分序列 CRDT 在并发长句插入时仍可能出现字符穿插异常（Interleaving）",
+      "paper": "Almeida JPDC 2018 / Nicolaescu PaPoC 2016",
+      "tone": "amber"
+    },
+    {
+      "era": "2023–2026",
+      "title": "Fugue 与工业混合多活",
+      "problem": "纯去中心化与中心协同各有短板，工业界要在低内存与不穿插之间取平衡",
+      "breakthrough": "Fugue 证明最大不穿插性质；Redis/Figma/Automerge/Yjs 按场景分化落地",
+      "new_pain": "CRDT 仍无法原生守卫跨对象强不变量（如余额非负），须与共识分层协同",
+      "paper": "Weidner PaPoC 2023 / 工业界多活实践",
+      "tone": "red"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "术语沼泽的终结者",
+      "text": "2016 年 Viotti 与 Vukolić 在 ACM Computing Surveys 梳理了 50 多种一致性模型，才终于把“单对象线性一致”和“多对象事务可串行化”两套坐标系彻底拆清。",
+      "tone": "amber"
+    },
+    {
+      "title": "可用性的理论天花板",
+      "text": "Mahajan 等人在 2011 年证明：只要要求系统在网络分区时仍保持始终可写（Sticky Availability），因果加收敛（Causal+）就是数学上能做到的最强一致性，再强一步就会撞上 CAP 墙。",
+      "tone": "teal"
+    }
+  ],
+  "note": "时间线汇总 Lamport 1979、Herlihy-Wing 1990、Bayou 1994、Ahamad 1995、COPS/CRDT 2011、Delta-CRDT 2018 与 Fugue 2023 一手文献。"
+}

@@ -1,0 +1,87 @@
+{
+  "type": "evolution_chain",
+  "title": "Paxos 两侧的两条暗线：从 1988 年 VR 到 ZAB 与无主 EPaxos 的演进谱系",
+  "subtitle": "一条暗线把主备复制做进内核（比 Paxos 还早一年），另一条暗线向跨洋单主瓶颈发起二十年冲锋",
+  "cols": 3,
+  "steps": [
+    {
+      "era": "1988",
+      "title": "Viewstamped Replication",
+      "problem": "主备容错缺视图切换理论，单主宕机后易出现双主脑裂",
+      "breakthrough": "提出视图编号 + 操作序号 + View Change 完整工程协议",
+      "new_pain": "与分布式事务深耦合，被随后爆火的 Paxos 遮蔽二十年",
+      "paper": "Oki & Liskov, ACM PODC 1988",
+      "tone": "blue"
+    },
+    {
+      "era": "2011",
+      "title": "ZooKeeper ZAB 协议",
+      "problem": "状态机需要增量状态广播与主序严格保序，Paxos 缺显式主序约束",
+      "breakthrough": "64 位 zxid (epoch, counter) + Discovery/Sync/Broadcast 三阶段",
+      "new_pain": "写吞吐受限单 Leader，跨洋客户端仍需回源主节点",
+      "paper": "Junqueira et al., IEEE DSN 2011",
+      "tone": "teal"
+    },
+    {
+      "era": "2012",
+      "title": "VR Revisited（重访 VR）",
+      "problem": "原版 VR 绑定数据库事务，工程师难以独立复用其共识核心",
+      "breakthrough": "彻底解耦事务层，明确日志复制、视图变更、恢复与重配置",
+      "new_pain": "经典崩溃模型未覆盖磁盘静默损坏，留给后人补课",
+      "paper": "Liskov & Cowling, MIT TR 2012",
+      "tone": "green"
+    },
+    {
+      "era": "2006",
+      "title": "Fast Paxos",
+      "problem": "跨洲客户端先转发 Leader 再同步多数派，稳态写入被迫付 2 WAN RTT",
+      "breakthrough": "客户端直连 Acceptor，以 ceil(3N/4) 快速多数派省去 1 次转发",
+      "new_pain": "并发写碰撞退化为慢路径，且高比例法定人数拉高长尾",
+      "paper": "Lamport, Distributed Computing 2006",
+      "tone": "amber"
+    },
+    {
+      "era": "2008",
+      "title": "Mencius（孟子协议）",
+      "problem": "单主成为广域网吞吐瓶颈，各地域带宽利用极度不均",
+      "breakthrough": "按副本编号轮转划分日志槽位，每个地域就近当主并可发 SKIP",
+      "new_pain": "任意一个慢节点（Straggler）都会卡住全局连续执行进度",
+      "paper": "Mao et al., USENIX OSDI 2008",
+      "tone": "purple"
+    },
+    {
+      "era": "2013",
+      "title": "EPaxos（平等主义 Paxos）",
+      "problem": "轮转分槽怕慢节点，Fast Paxos 怕并发碰撞与 3N/4 门槛",
+      "breakthrough": "任意副本就近 1 WAN RTT 提交无冲突命令，靠依赖图 + Tarjan SCC 排序",
+      "new_pain": "冲突增多时依赖链膨胀推高尾延迟，故障恢复路径极度复杂",
+      "paper": "Moraru et al., ACM SOSP 2013",
+      "tone": "red"
+    }
+  ],
+  "branches": [
+    {
+      "title": "主备暗线新巅峰：TigerBeetle VSR",
+      "detail": "将 VR Revisited 与 Protocol-Aware Recovery (CTRL) 融合，从容抵御磁盘坏块与静默位翻转，配 3/6 写 + 4/6 选主灵活法定人数。",
+      "tone": "green"
+    },
+    {
+      "title": "无主暗线工程化：Apache Cassandra Accord (CEP-15)",
+      "detail": "吸收 EPaxos 依赖图与无主思想，以逻辑时间戳加单轮快速提交把无主共识升级为跨分区严格可串行化通用事务。",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "时间线反差",
+      "text": "1988 年 Oki & Liskov 发表 VR 时，Lamport 连 Paxos 手稿都还没写出来（1989 年初稿，1998 年才正式刊出），但历史阴差阳错让 Paxos 成了代名词。",
+      "tone": "amber"
+    },
+    {
+      "title": "2021 年冷水复盘",
+      "text": "NSDI 2021《EPaxos Revisited》实测发现：广域网冲突稍一抬头，EPaxos 尾延迟会飙到 Multi-Paxos 的 4 倍以上，无主绝非免费午餐。",
+      "tone": "red"
+    }
+  ],
+  "note": "两条谱线覆盖 1988–2026 年强一致共识的两类非主流突破：主备复制内核化（VR/ZAB）与广域网去中心化（Fast Paxos/Mencius/EPaxos/Accord）。"
+}

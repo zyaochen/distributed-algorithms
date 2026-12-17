@@ -1,0 +1,67 @@
+{
+  "type": "log_tape",
+  "title": "Add-Wins OR-Set 乱序与重放收敛：为什么 LWW 丢数据而带标签的集合永不打架",
+  "subtitle": "对应 tools/sim.py crdt 真实仿真：同一元素 milk 被并发删除与新增，靠唯一标签隔离因果而非赌物理时钟",
+  "panels": [
+    {
+      "label": "阶段一：分区期间两副本并发修改同一购物车（milk 被 A 删、被 B 增）",
+      "replicas": [
+        {
+          "label": "副本 A（离线）",
+          "role": "删掉已知的 A:1",
+          "icon": "server",
+          "tone": "blue",
+          "entries": [
+            {"idx": 1, "cmd": "+milk(A:1)", "state": "committed"},
+            {"idx": 2, "cmd": "+eggs(A:2)", "state": "committed"},
+            {"idx": 3, "cmd": "-milk{A:1}", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "副本 B（离线）",
+          "role": "并发写入新标签 B:1",
+          "icon": "server",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "cmd": "+milk(B:1)", "state": "committed"},
+            {"idx": 2, "cmd": "+bread(B:2)", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "注意：A 的删除操作只携带它亲眼见过的标签 {A:1}，绝不会误杀 B 在分区另一侧刚造出来的 {B:1}。"
+    },
+    {
+      "label": "阶段二：50 轮随机乱序 + 4 条重复包投递后的归并状态（所有副本 100% 唯一收敛）",
+      "replicas": [
+        {
+          "label": "乱序流 #1",
+          "role": "先收 -milk 再收 +milk",
+          "icon": "clock",
+          "tone": "amber",
+          "entries": [
+            {"idx": 1, "cmd": "-milk{A:1}", "state": "ghost"},
+            {"idx": 2, "cmd": "+bread(B:2)", "state": "committed"},
+            {"idx": 3, "cmd": "+milk(A:1)", "state": "conflict"},
+            {"idx": 4, "cmd": "+milk(B:1)", "state": "committed"},
+            {"idx": 5, "cmd": "+eggs(A:2)", "state": "committed"},
+            {"idx": 6, "cmd": "DUP +eggs", "state": "uncommitted"}
+          ]
+        },
+        {
+          "label": "归并结果",
+          "role": "tags - tomb 非空即存活",
+          "icon": "crown",
+          "tone": "teal",
+          "entries": [
+            {"idx": 1, "cmd": "bread:{B:2}", "state": "committed"},
+            {"idx": 2, "cmd": "eggs:{A:2}", "state": "committed"},
+            {"idx": 3, "cmd": "milk:{B:1}", "state": "committed"},
+            {"idx": 4, "cmd": "tomb:{A:1}", "state": "ghost"}
+          ]
+        }
+      ],
+      "callout": "即使 -milk{A:1} 跑在 +milk(A:1) 前面到达，墓碑集合照样精准抵消 A:1；存活集恒为 [bread, eggs, milk]。"
+    }
+  ],
+  "note": "对应 sim.py crdt 输出：trials_with_reorder_and_dup=50, unique_final_states=1, converged_value=['bread','eggs','milk'], add_wins_milk_present=true。"
+}

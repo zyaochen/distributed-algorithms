@@ -1,0 +1,160 @@
+{
+  "type": "spacetime",
+  "title": "严格 W+R>N 为何仍会打破线性一致：并发读写翻转与 ABD 读修复写回",
+  "subtitle": "N=3、W=2、R=2 且零节点宕机，只要读客户端 R1 抢在写扩散完之前返回新值而不写回，随后的 R2 就会把时间拨回旧值",
+  "lane_height": 84,
+  "nodes": [
+    {
+      "id": "W",
+      "label": "Writer",
+      "role": "写客户端 (W=2)",
+      "tone": "blue",
+      "icon": "server"
+    },
+    {
+      "id": "S1",
+      "label": "Replica 1",
+      "role": "初值 v0(ts=1)",
+      "tone": "green"
+    },
+    {
+      "id": "S2",
+      "label": "Replica 2",
+      "role": "初值 v0(ts=1)",
+      "tone": "teal"
+    },
+    {
+      "id": "S3",
+      "label": "Replica 3",
+      "role": "初值 v0(ts=1)",
+      "tone": "slate"
+    },
+    {
+      "id": "R1",
+      "label": "Reader 1",
+      "role": "先读 (R=2)",
+      "tone": "amber"
+    },
+    {
+      "id": "R2",
+      "label": "Reader 2",
+      "role": "后读 (R=2)",
+      "tone": "red"
+    }
+  ],
+  "messages": [
+    {
+      "from": "W",
+      "to": "S1",
+      "t1": 0.6,
+      "t2": 1.8,
+      "label": "Put v1(ts=2)",
+      "tone": "blue",
+      "mono": true
+    },
+    {
+      "from": "W",
+      "to": "S2",
+      "t1": 0.6,
+      "t2": 8.4,
+      "label": "慢包在途...",
+      "tone": "slate",
+      "style": "slow",
+      "label_pos": 0.72
+    },
+    {
+      "from": "S1",
+      "to": "R1",
+      "t1": 2.4,
+      "t2": 3.5,
+      "label": "返回 v1(ts=2)",
+      "tone": "green",
+      "mono": true
+    },
+    {
+      "from": "S2",
+      "to": "R1",
+      "t1": 2.5,
+      "t2": 3.8,
+      "label": "返回 v0(ts=1)",
+      "tone": "amber",
+      "mono": true,
+      "label_pos": 0.65
+    },
+    {
+      "from": "S2",
+      "to": "R2",
+      "t1": 5.2,
+      "t2": 6.6,
+      "label": "返回 v0(ts=1)",
+      "tone": "red",
+      "mono": true,
+      "label_pos": 0.4
+    },
+    {
+      "from": "S3",
+      "to": "R2",
+      "t1": 5.4,
+      "t2": 6.8,
+      "label": "返回 v0(ts=1)",
+      "tone": "red",
+      "mono": true,
+      "label_pos": 0.65
+    }
+  ],
+  "events": [
+    {
+      "node": "S1",
+      "t": 1.8,
+      "kind": "commit",
+      "label": "S1=v1",
+      "tone": "green",
+      "pos": "above"
+    },
+    {
+      "node": "R1",
+      "t": 4.1,
+      "kind": "event",
+      "label": "R1 输出 v1",
+      "tone": "amber",
+      "pos": "above"
+    },
+    {
+      "node": "R2",
+      "t": 7.2,
+      "kind": "event",
+      "label": "R2 输出 v0 (回退)",
+      "tone": "red",
+      "pos": "above"
+    },
+    {
+      "node": "S2",
+      "t": 8.4,
+      "kind": "commit",
+      "label": "S2 才收到 v1",
+      "tone": "blue",
+      "pos": "below"
+    }
+  ],
+  "callouts": [
+    {
+      "text": "关键漏洞：W 尚未写满 W=2 个节点，只有 S1 落盘了 v1，但 R1 碰巧读到了 S1 就急着把 v1 暴露给外部调用方。",
+      "tone": "amber",
+      "node": "R1",
+      "t": 4.1
+    },
+    {
+      "text": "线性一致崩塌：R2 在 R1 返回之后才发起查询，却命中了仍是旧值的 {S2, S3}，外部视角观察到 v1 -> v0 时光倒流。",
+      "tone": "red",
+      "node": "R2",
+      "t": 7.2
+    },
+    {
+      "text": "ABD 协议解药：R1 看到 v1 后绝不能立刻返回，必须先执行同步 Read-Repair 把 v1(ts=2) 写回至少 2 个副本再放行。",
+      "tone": "green",
+      "node": "S2",
+      "t": 8.4
+    }
+  ],
+  "note": "该反例出自 Attiya, Bar-Noy & Dolev (JACM 1995) 与 Kleppmann (DDIA 2017) 第五章；异步网络下无主 Quorum 需两阶段读写才能达到单键线性一致。"
+}

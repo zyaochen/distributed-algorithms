@@ -1,0 +1,113 @@
+{
+  "type": "state_machine",
+  "title": "Dynamo 截断陷阱 vs Riak DVV：服务器单点 Dot 如何堵死“客户端向量爆炸”",
+  "subtitle": "把计数器的记账主体从百万级客户端迁回固定数量的存储副本，并分离因果上下文与本次写入点（Dot）",
+  "width": 1080,
+  "row_height": 172,
+  "states": [
+    {
+      "id": "read",
+      "label": "1. 读取因果上下文",
+      "sub": "客户端读值并带回 ctx=[(S1,2)]",
+      "icon": "server",
+      "row": 0,
+      "col": 0,
+      "tone": "blue"
+    },
+    {
+      "id": "conc",
+      "label": "2. 并发写抵达协调者",
+      "sub": "两客户端同携旧 ctx 写入 S1",
+      "icon": "bolt",
+      "row": 0,
+      "col": 1,
+      "tone": "amber"
+    },
+    {
+      "id": "prune",
+      "label": "旧路：客户端 ID 截断",
+      "sub": "向量超限砍旧项→假冲突/复活",
+      "icon": "crash",
+      "row": 0,
+      "col": 2,
+      "tone": "red"
+    },
+    {
+      "id": "dvv",
+      "label": "3. DVV 分配单点 Dot",
+      "sub": "写1得(S1,3)，写2得(S1,4)",
+      "icon": "crown",
+      "row": 1,
+      "col": 1,
+      "tone": "purple"
+    },
+    {
+      "id": "sib",
+      "label": "4. 保留真并发 Sibling",
+      "sub": "两 Dot 均不在对方 ctx 内→并存",
+      "icon": "clock",
+      "row": 1,
+      "col": 2,
+      "tone": "teal"
+    },
+    {
+      "id": "merge",
+      "label": "5. 合并写回完成收敛",
+      "sub": "带完整 ctx 写回，消除兄弟分支",
+      "icon": "server",
+      "row": 1,
+      "col": 0,
+      "tone": "green"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "read",
+      "to": "conc",
+      "label": "并发修改同一 Key",
+      "curve": -16,
+      "tone": "blue"
+    },
+    {
+      "from": "conc",
+      "to": "prune",
+      "label": "按 Client ID 递增",
+      "curve": -16,
+      "tone": "red"
+    },
+    {
+      "from": "conc",
+      "to": "dvv",
+      "label": "按 Server ID 签发 Dot",
+      "curve": 18,
+      "tone": "purple"
+    },
+    {
+      "from": "dvv",
+      "to": "sib",
+      "label": "上下文不含对方 Dot",
+      "curve": -14,
+      "tone": "teal"
+    },
+    {
+      "from": "sib",
+      "to": "merge",
+      "label": "读时合并 / CRDT",
+      "curve": 34,
+      "tone": "green"
+    },
+    {
+      "from": "merge",
+      "to": "read",
+      "label": "收敛为单一版本",
+      "curve": -18,
+      "tone": "green"
+    }
+  ],
+  "guards": [
+    "维度上界不变式：DVV 向量键仅为协调存储副本 ID（通常 3~5 个），与客户端数量彻底解耦，避免无限膨胀",
+    "无误覆不变式：同一副本先后收到携相同旧上下文的两次并发写，分配连续 Dot (S1,3)/(S1,4)，绝不因同 Server ID 互相吞并",
+    "截断警示：若退回无界客户端向量并强行按条数截断，会破坏偏序传递性，把已合并的旧版本复活为虚假兄弟"
+  ],
+  "note": "综合 Amazon Dynamo SOSP 2007 与 Riak Dotted Version Vectors (Preguiça et al., DAIS 2014) 机制绘制。"
+}

@@ -1,0 +1,76 @@
+{
+  "type": "decision_tree",
+  "title": "一致性模型与无冲突数据结构选型决策树：什么时候必须上共识，什么时候放心用 CRDT",
+  "subtitle": "别拿 CRDT 去管账户余额，也别拿 Paxos 去管点赞计数——先看有没有跨对象硬不变量，再看分区期要不要继续写",
+  "width": 1240,
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "是否必须守卫跨对象强不变量（余额 >= 0、唯一用户名、防超卖）？"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "单键线性原子，还是多键跨分片 ACID 事务？"
+    },
+    {
+      "id": "q3",
+      "kind": "question",
+      "label": "跨洲多活写入或长时间离线编辑，是否要求分区期间继续可写？"
+    },
+    {
+      "id": "q4",
+      "kind": "question",
+      "label": "数据结构是键值/集合计数，还是富文本/画布协同编辑？"
+    },
+    {
+      "id": "c_lin",
+      "kind": "choice",
+      "label": "单键线性一致（Raft / Paxos）",
+      "detail": "etcd / ZooKeeper / 分布式锁与选主，单对象实时最新"
+    },
+    {
+      "id": "c_ss",
+      "kind": "choice",
+      "label": "严格可串行化（Spanner / CRDB / TiDB）",
+      "detail": "共识 + 分布式事务，守住余额/库存全局不变量"
+    },
+    {
+      "id": "c_sess",
+      "kind": "choice",
+      "label": "会话保证 + 异步复制",
+      "detail": "读己之写 / 单调读（粘滞路由或版本号栅栏），低成本止痛"
+    },
+    {
+      "id": "c_kv_crdt",
+      "kind": "choice",
+      "label": "因果一致 + 状态/增量 CRDT",
+      "detail": "Redis Active-Active / Riak ORSWOT：购物车、点赞、在线状态"
+    },
+    {
+      "id": "c_collab",
+      "kind": "choice",
+      "label": "协同引擎（Yjs / Automerge / Figma / OT）",
+      "detail": "有中心服选 OT 或 Figma 混合；离线 P2P 选 YATA / Fugue"
+    },
+    {
+      "id": "a_bad",
+      "kind": "anti_pattern",
+      "label": "反模式：拿 PN-Counter 扣库存或防双花",
+      "detail": "两地并发减 1 都能本地成功，合并后余额变负，数学上无解"
+    }
+  ],
+  "edges": [
+    {"from": "q1", "to": "q2", "label": "是（不可妥协）", "tone": "red"},
+    {"from": "q1", "to": "q3", "label": "否（可事后收敛）", "tone": "green"},
+    {"from": "q2", "to": "c_lin", "label": "单对象", "tone": "blue"},
+    {"from": "q2", "to": "c_ss", "label": "多对象事务", "tone": "purple"},
+    {"from": "q2", "to": "a_bad", "label": "误用 CRDT", "tone": "red"},
+    {"from": "q3", "to": "c_sess", "label": "否（单主可接受）", "tone": "teal"},
+    {"from": "q3", "to": "q4", "label": "是（Always-On 写）", "tone": "amber"},
+    {"from": "q4", "to": "c_kv_crdt", "label": "计数/集合/KV", "tone": "green"},
+    {"from": "q4", "to": "c_collab", "label": "富文本/协同画布", "tone": "purple"}
+  ],
+  "note": "判断法则参考 Bailis et al. Invariant Confluence (VLDB 2015) 与 Shapiro et al. (SSS 2011)：凡是不满足 I-Confluence 的业务不变量，必须经过同步协调（共识或锁）。"
+}

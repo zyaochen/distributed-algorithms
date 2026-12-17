@@ -1,0 +1,132 @@
+{
+  "type": "spacetime",
+  "title": "NTP 不对称路由与闰秒回拨：一块表如何在一毫秒内击穿线上服务",
+  "subtitle": "左边是隐藏在往返时延里的不对称偏差，右边是午夜闰秒步进回拨与 24 小时线性涂抹的生死分叉",
+  "width": 1140,
+  "lane_height": 106,
+  "nodes": [
+    {
+      "id": "ntp",
+      "label": "NTP 上游",
+      "role": "Stratum 1/2",
+      "icon": "clock",
+      "tone": "blue"
+    },
+    {
+      "id": "a",
+      "label": "节点 A",
+      "role": "传统闰秒回拨",
+      "icon": "server",
+      "tone": "red"
+    },
+    {
+      "id": "b",
+      "label": "节点 B",
+      "role": "24h 线性涂抹",
+      "icon": "server",
+      "tone": "green"
+    }
+  ],
+  "messages": [
+    {
+      "from": "a",
+      "to": "ntp",
+      "t1": 0.6,
+      "t2": 1.1,
+      "label": "去程 2ms (t0→t1)",
+      "tone": "blue",
+      "label_pos": 0.48
+    },
+    {
+      "from": "ntp",
+      "to": "a",
+      "t1": 1.4,
+      "t2": 4.2,
+      "label": "回程拥塞 42ms (t2→t3)",
+      "tone": "amber",
+      "style": "dashed",
+      "label_pos": 0.54
+    },
+    {
+      "from": "ntp",
+      "to": "a",
+      "t1": 5.8,
+      "t2": 6.4,
+      "label": "LI=01 插入闰秒",
+      "tone": "red",
+      "label_pos": 0.5
+    },
+    {
+      "from": "ntp",
+      "to": "b",
+      "t1": 5.8,
+      "t2": 6.8,
+      "label": "Smear 源 (LI=00)",
+      "tone": "green",
+      "label_pos": 0.72
+    }
+  ],
+  "events": [
+    {
+      "node": "a",
+      "t": 4.4,
+      "kind": "event",
+      "label": "误判对称：偏差 +20ms",
+      "pos": "below",
+      "tone": "amber"
+    },
+    {
+      "node": "a",
+      "t": 7.6,
+      "kind": "event",
+      "label": "23:59:59 回拨 1s",
+      "pos": "above",
+      "tone": "red"
+    },
+    {
+      "node": "a",
+      "t": 9.1,
+      "kind": "crash",
+      "label": "elapsed < 0 触发 panic",
+      "pos": "below",
+      "tone": "red"
+    },
+    {
+      "node": "b",
+      "t": 7.8,
+      "kind": "commit",
+      "label": "降频 11.6 ppm 过午夜",
+      "pos": "below",
+      "tone": "green"
+    },
+    {
+      "node": "b",
+      "t": 9.3,
+      "kind": "commit",
+      "label": "单调递增零回拨",
+      "pos": "above",
+      "tone": "green"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "a",
+      "t": 3.0,
+      "text": "NTP 公式 θ = ((t1-t0)+(t2-t3))/2 默认去程等于回程，只要链路不对称就会把一半差值静默写进本地时钟。",
+      "tone": "amber"
+    },
+    {
+      "node": "a",
+      "t": 8.6,
+      "text": "2012 年 Linux hrtimer 活锁与 2017 年 Cloudflare RRDNS panic，根源都是墙钟回拨撞上了假设时间单调的代码。",
+      "tone": "red"
+    },
+    {
+      "node": "b",
+      "t": 8.5,
+      "text": "Google 与 AWS 用 24 小时正午到正午线性涂抹，但绝对不能把涂抹源和标准 UTC 源混配在同一台机器。",
+      "tone": "green"
+    }
+  ],
+  "note": "计算超时与耗时应一律使用单调时钟 CLOCK_MONOTONIC，只在需要人类日历时间时读取 CLOCK_REALTIME。"
+}

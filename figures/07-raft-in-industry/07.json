@@ -1,0 +1,63 @@
+{
+  "type": "decision_tree",
+  "title": "工业 Raft 选型决策树：四问锁定你该抄谁的作业",
+  "subtitle": "选型不是比谁的 Star 多，而是看你的数据规模、复制流向与现有语言栈",
+  "width": 1220,
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "数据规模是否超过单 Raft 组容量上限（数 GB~几十 GB）？"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "是否需要兼容 ZooKeeper 或高吞吐 RPC 库？"
+    },
+    {
+      "id": "q3",
+      "kind": "question",
+      "label": "核心业务是分布式 KV/SQL，还是事件日志/副本集？"
+    },
+    {
+      "id": "c_etcd",
+      "kind": "choice",
+      "label": "etcd/raft 或 HashiCorp Raft",
+      "detail": "控制面/元数据/配置中心：Go 生态首选，单组可控易测"
+    },
+    {
+      "id": "c_nuraft",
+      "kind": "choice",
+      "label": "ClickHouse Keeper / NuRaft",
+      "detail": "C++ 零 GC 替 ZK；Java/C++ 高吞吐选 JRaft / braft"
+    },
+    {
+      "id": "c_multi",
+      "kind": "choice",
+      "label": "Multi-Raft 架构（TiKV / CRDB）",
+      "detail": "配套休眠、合并心跳、异步 Apply 与分片调度"
+    },
+    {
+      "id": "c_pull",
+      "kind": "choice",
+      "label": "反向 Pull Raft（KRaft / Mongo）",
+      "detail": "天然适配拉流背压、零拷贝与多跳副本同步"
+    },
+    {
+      "id": "a_bad",
+      "kind": "anti_pattern",
+      "label": "反模式：裸跑十万组原版 Raft",
+      "detail": "不做休眠与心跳合并，光心跳吃满 256 MB/s 与 CPU"
+    }
+  ],
+  "edges": [
+    {"from": "q1", "to": "q2", "label": "否（单组够用）", "tone": "blue"},
+    {"from": "q1", "to": "q3", "label": "是（TB 级）", "tone": "green"},
+    {"from": "q2", "to": "c_etcd", "label": "Go 控制面", "tone": "blue"},
+    {"from": "q2", "to": "c_nuraft", "label": "替 ZK / RPC", "tone": "amber"},
+    {"from": "q3", "to": "c_multi", "label": "KV / SQL", "tone": "green"},
+    {"from": "q3", "to": "c_pull", "label": "流日志/副本", "tone": "purple"},
+    {"from": "q3", "to": "a_bad", "label": "硬套原版", "tone": "red"}
+  ],
+  "note": "若团队规模有限且无自研存储诉求，优先直接复用成熟成品系统（etcd、TiKV、CockroachDB、Keeper），不要从零手写 Raft 共识层。"
+}

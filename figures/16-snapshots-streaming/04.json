@@ -1,0 +1,124 @@
+{
+  "type": "spacetime",
+  "title": "事件时间、处理时间与 Watermark：在乱序洪流里何时敲定窗口",
+  "subtitle": "Google Dataflow 将业务发生时刻与引擎收到时刻拆开，用单调水位线与迟到容忍度把完整性变成可调参数",
+  "lane_height": 108,
+  "nodes": [
+    {
+      "id": "EVT",
+      "label": "业务产生端",
+      "role": "Event Time（真相）",
+      "icon": "clock",
+      "tone": "blue"
+    },
+    {
+      "id": "NET",
+      "label": "移动网 / 消息队列",
+      "role": "乱序、断网与重试",
+      "icon": "bolt",
+      "tone": "amber"
+    },
+    {
+      "id": "WIN",
+      "label": "流式窗口算子",
+      "role": "窗口 [12:00, 12:05)",
+      "icon": "server",
+      "tone": "green"
+    }
+  ],
+  "messages": [
+    {
+      "from": "EVT",
+      "to": "WIN",
+      "t1": 0.9,
+      "t2": 2.0,
+      "label": "e1 (t=12:01 准时)",
+      "tone": "blue",
+      "label_pos": 0.48
+    },
+    {
+      "from": "EVT",
+      "to": "WIN",
+      "t1": 2.6,
+      "t2": 3.8,
+      "label": "e2 (t=12:04 准时)",
+      "tone": "blue",
+      "label_pos": 0.50
+    },
+    {
+      "from": "EVT",
+      "to": "NET",
+      "t1": 1.6,
+      "t2": 4.2,
+      "label": "e3 (t=12:03 进地铁断网)",
+      "tone": "purple",
+      "style": "slow",
+      "label_pos": 0.52
+    },
+    {
+      "from": "NET",
+      "to": "WIN",
+      "t1": 4.4,
+      "t2": 6.8,
+      "label": "e3 补传（Allowed Lateness 内）",
+      "tone": "purple",
+      "label_pos": 0.54
+    },
+    {
+      "from": "NET",
+      "to": "WIN",
+      "t1": 6.0,
+      "t2": 9.2,
+      "label": "e4 (t=12:02 严重迟到)",
+      "tone": "red",
+      "style": "drop",
+      "label_pos": 0.50
+    }
+  ],
+  "events": [
+    {
+      "node": "WIN",
+      "t": 4.9,
+      "kind": "commit",
+      "label": "WM=12:05 抵达→首轮触发输出",
+      "tone": "green",
+      "pos": "below"
+    },
+    {
+      "node": "WIN",
+      "t": 6.8,
+      "kind": "commit",
+      "label": "触发迟到修正（更新/撤回）",
+      "tone": "purple",
+      "pos": "below"
+    },
+    {
+      "node": "WIN",
+      "t": 8.2,
+      "label": "WM=12:10→窗口状态彻底清理",
+      "tone": "red",
+      "pos": "above"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "WIN",
+      "t": 4.9,
+      "text": "Watermark(t) 是一条单调声明：「系统估计事件时间早于 t 的记录大概率已到齐」——启发式水位线总可能猜错。",
+      "tone": "green"
+    },
+    {
+      "node": "WIN",
+      "t": 6.8,
+      "text": "窗口触发不等于立刻销毁状态：在 Allowed Lateness=5min 期间，迟到的 e3 仍能触发增量修正与撤回（Retraction）。",
+      "tone": "purple"
+    },
+    {
+      "node": "WIN",
+      "t": 9.0,
+      "text": "超过容忍边界的 e4 不能无限占内存，必须直接丢弃或路由进 Side Output 旁路留档，交给离线对账兜底。",
+      "tone": "red"
+    }
+  ],
+  "note": "四维解耦模型（What / Where / When / How）源自 Tyler Akidau et al., The Dataflow Model (PVLDB 2015)。"
+}

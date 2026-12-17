@@ -1,0 +1,124 @@
+{
+  "type": "state_machine",
+  "title": "端到端精确一次的真实面目：Checkpoint 屏障驱动的 2PC Sink 状态机",
+  "subtitle": "物理网络不存在真正的 Exactly-Once 投递；引擎用快照切面耦合外部事务预提交与幂等补交，拼出 Effectively-Once",
+  "row_height": 170,
+  "states": [
+    {
+      "id": "INIT",
+      "label": "1. 开启事务写入",
+      "sub": "Epoch N 持续写入外部系统\n事务未提交（下游不可见）",
+      "row": 0,
+      "col": 0,
+      "tone": "blue"
+    },
+    {
+      "id": "PRE",
+      "label": "2. Pre-Commit 预提交",
+      "sub": "收到 Barrier N 立刻刷盘\n冻结事务句柄写入快照，并开新事务 N+1",
+      "row": 0,
+      "col": 1,
+      "tone": "amber"
+    },
+    {
+      "id": "COMMIT",
+      "label": "3. 正式 Commit",
+      "sub": "全图快照 Ack 齐备后\n协调器广播 Notify 完成提交",
+      "row": 0,
+      "col": 2,
+      "tone": "green",
+      "icon": "crown"
+    },
+    {
+      "id": "ABORT",
+      "label": "4. 故障 Abort",
+      "sub": "Pre-Commit 前任意算子宕机\n作废未决事务 N，不对外暴露",
+      "row": 1,
+      "col": 0,
+      "tone": "red",
+      "icon": "crash"
+    },
+    {
+      "id": "RESTORE",
+      "label": "5. 从快照 N-1 重放",
+      "sub": "Source 回拨偏移量\n算子恢复到上一个一致切面",
+      "row": 1,
+      "col": 1,
+      "tone": "purple"
+    },
+    {
+      "id": "RETRY",
+      "label": "6. 幂等补交 Commit",
+      "sub": "若在 Commit 阶段崩溃\n重启后读快照里的事务句柄继续提交",
+      "row": 1,
+      "col": 2,
+      "tone": "teal"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "INIT",
+      "to": "PRE",
+      "label": "Barrier N 到达 Sink",
+      "tone": "amber",
+      "curve": -16
+    },
+    {
+      "from": "PRE",
+      "to": "COMMIT",
+      "label": "JobManager 全图 Ack",
+      "tone": "green",
+      "curve": -16
+    },
+    {
+      "from": "INIT",
+      "to": "ABORT",
+      "label": "任意算子崩溃 / 快照超时",
+      "tone": "red",
+      "curve": -18
+    },
+    {
+      "from": "PRE",
+      "to": "ABORT",
+      "label": "其他并行实例快照失败",
+      "tone": "red",
+      "curve": 18
+    },
+    {
+      "from": "ABORT",
+      "to": "RESTORE",
+      "label": "丢弃脏事务句柄",
+      "tone": "purple",
+      "curve": 16
+    },
+    {
+      "from": "RESTORE",
+      "to": "INIT",
+      "label": "重放上游可重放源",
+      "tone": "blue",
+      "curve": 20,
+      "style": "dashed"
+    },
+    {
+      "from": "COMMIT",
+      "to": "RETRY",
+      "label": "Commit 途中 Sink 宕机",
+      "tone": "teal",
+      "curve": 18
+    },
+    {
+      "from": "RETRY",
+      "to": "COMMIT",
+      "label": "幂等重发直至外部确认",
+      "tone": "green",
+      "curve": 22,
+      "style": "dashed"
+    }
+  ],
+  "guards": [
+    "下游消费端（如 Kafka Consumer）必须配置 isolation.level=read_committed，否则会提前读到 Pre-Commit 未决脏数据",
+    "外部事务超时（transaction.timeout.ms）必须大于最大快照间隔 + 故障重启耗时，否则预提交事务被 Broker 强行回收导致数据永久丢失",
+    "阶段 3 之后绝不允许退回阶段 4：全图快照一旦落盘确认，Sink 崩溃重启只能沿着阶段 6 对事务句柄执行幂等补交"
+  ],
+  "note": "协议映射自 Apache Flink TwoPhaseCommitSinkFunction（Flink 1.4+）与 Kafka 事务协调机制（Nowojski & Winters, 2018）。"
+}

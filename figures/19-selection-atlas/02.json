@@ -1,0 +1,116 @@
+{
+  "type": "decision_tree",
+  "title": "八大工程场景总选型决策树：先定信任与一致性边界，再选算法家族",
+  "subtitle": "从业务不可妥协的第一约束出发，把八类核心分布式基础设施落到各自最稳的协议族",
+  "width": 1280,
+  "nodes": [
+    {
+      "id": "root",
+      "kind": "question",
+      "label": "第一约束：强一致、低延迟还是特殊拓扑？",
+      "tone": "amber"
+    },
+    {
+      "id": "q_strong",
+      "kind": "question",
+      "label": "强一致：数据规模多大？",
+      "tone": "blue"
+    },
+    {
+      "id": "q_weak",
+      "kind": "question",
+      "label": "弱一致：路由还是协同？",
+      "tone": "teal"
+    },
+    {
+      "id": "q_special",
+      "kind": "question",
+      "label": "特殊拓扑：流/集群/零信任？",
+      "tone": "purple"
+    },
+    {
+      "id": "s1_meta",
+      "kind": "choice",
+      "label": "1. 控制面元数据",
+      "detail": "单组 Raft / ZAB（etcd、ZooKeeper、Consul）+ 租约与 Fencing Token",
+      "tone": "blue"
+    },
+    {
+      "id": "q_oltp",
+      "kind": "question",
+      "label": "TB/PB 级：SQL 还是 KV？",
+      "tone": "blue"
+    },
+    {
+      "id": "s4_cache",
+      "kind": "choice",
+      "label": "4. 缓存与路由",
+      "detail": "一致性哈希虚拟节点 / Jump Hash / Maglev + 逻辑分片槽位",
+      "tone": "teal"
+    },
+    {
+      "id": "s5_collab",
+      "kind": "choice",
+      "label": "5. 实时协同编辑",
+      "detail": "CRDT（Yjs / Automerge）或中心化版本收敛（Figma），离线可写免锁",
+      "tone": "teal"
+    },
+    {
+      "id": "q_scale",
+      "kind": "question",
+      "label": "节点互信与数据形态？",
+      "tone": "purple"
+    },
+    {
+      "id": "s2_oltp",
+      "kind": "choice",
+      "label": "2. 全球强一致 OLTP",
+      "detail": "Multi-Raft/Paxos + TrueTime/HLC + 2PC/Parallel Commits（Spanner、CRDB、TiDB）",
+      "tone": "green"
+    },
+    {
+      "id": "s3_kv",
+      "kind": "choice",
+      "label": "3. 分布式高吞吐 KV",
+      "detail": "强一致选 Multi-Raft/存算分离（TiKV、FDB、DynamoDB）；高可用选 Dynamo+Merkle",
+      "tone": "green"
+    },
+    {
+      "id": "s6_stream",
+      "kind": "choice",
+      "label": "6. 无界流计算",
+      "detail": "Chandy-Lamport 变种（Flink ABS/Unaligned）+ Watermark + 端到端 2PC",
+      "tone": "purple"
+    },
+    {
+      "id": "s7_bft",
+      "kind": "choice",
+      "label": "7. 跨组织账本",
+      "detail": "3f+1 拜占庭共识（CometBFT / HotStuff / DAG-BFT），绝不用 Raft 凑数",
+      "tone": "red"
+    },
+    {
+      "id": "s8_member",
+      "kind": "choice",
+      "label": "8. 超大规模集群发现",
+      "detail": "SWIM + Lifeguard + Phi Accrual 故障检测（Consul Serf、Cassandra）",
+      "tone": "amber"
+    }
+  ],
+  "edges": [
+    { "from": "root", "to": "q_strong", "label": "强一致状态", "tone": "blue" },
+    { "from": "root", "to": "q_weak", "label": "低延迟/离线", "tone": "teal" },
+    { "from": "root", "to": "q_special", "label": "流/万节点/零信任", "tone": "purple" },
+    { "from": "q_strong", "to": "s1_meta", "label": "MB–GB 级", "tone": "blue" },
+    { "from": "q_strong", "to": "q_oltp", "label": "TB–PB 级", "tone": "blue" },
+    { "from": "q_weak", "to": "s4_cache", "label": "缓存与路由", "tone": "teal" },
+    { "from": "q_weak", "to": "s5_collab", "label": "多端协同", "tone": "teal" },
+    { "from": "q_special", "to": "q_scale", "label": "按信任分流", "tone": "purple" },
+    { "from": "q_oltp", "to": "s2_oltp", "label": "跨行 SQL", "tone": "green" },
+    { "from": "q_oltp", "to": "s3_kv", "label": "海量 KV", "tone": "green" },
+    { "from": "q_scale", "to": "s6_stream", "label": "无界流", "tone": "purple" },
+    { "from": "q_scale", "to": "s7_bft", "label": "跨组织", "tone": "red" },
+    { "from": "q_scale", "to": "s8_member", "label": "万节点", "tone": "amber" }
+  ],
+  "note": "选型红线：不拿无 Fencing 的锁保护资金状态，不拿单组 Raft 扛 PB 数据，也不在互信私有集群硬上 3f+1 拜占庭共识。"
+}

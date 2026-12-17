@@ -1,0 +1,97 @@
+{
+  "type": "matrix_diff",
+  "title": "六大工业级时钟方案五维对照：从私有原子钟到商用混合时钟",
+  "subtitle": "把硬件投入、误差边界、时间戳编码与读写代价摊在一张表上，看清每家团队真正的业务赌注",
+  "width": 1260,
+  "name_col_width": 196,
+  "name_col_title": "系统 / 方案",
+  "columns": [
+    "底层时钟硬件与协议",
+    "典型误差上界 (ε)",
+    "时间戳编码结构",
+    "误差消化路径",
+    "一致性语义与标志性取舍"
+  ],
+  "col_weights": [1.15, 0.85, 0.95, 1.1, 1.3],
+  "rows": [
+    {
+      "name": "Google Spanner",
+      "subtitle": "TrueTime API",
+      "badge": "GPS + 铷原子钟",
+      "tone": "blue",
+      "cells": [
+        "每机房双套 GPS 天线 + 铷原子钟主节点 + Marzullo 算法",
+        "典型 1–7 ms（锯齿波动）",
+        "闭区间 [earliest, latest]（64-bit 纳秒）",
+        "写路径 Commit Wait 憋住约 2ε；读路径免重启",
+        "全局外部一致性（严格可串行化）；私有硬件壁垒极高"
+      ]
+    },
+    {
+      "name": "CockroachDB",
+      "subtitle": "开源分布式 SQL",
+      "badge": "商用 HLC + 读重启",
+      "tone": "teal",
+      "cells": [
+        "通用服务器 NTP / Chrony，无需专用原子钟",
+        "默认 MaxOffset = 500 ms（云上可压至 250 ms）",
+        "96-bit HLC（64-bit 物理纳秒 + 32-bit 逻辑位）",
+        "写路径零等待；读命中未决区间触发 Read Restart",
+        "严格保证可串行化；不相关键在误差窗内允许因果反转；超界节点自杀"
+      ]
+    },
+    {
+      "name": "AWS Time Sync + Aurora DSQL",
+      "subtitle": "Nitro PHC + ClockBound",
+      "badge": "云原生微秒钟",
+      "tone": "green",
+      "cells": [
+        "区域 GPS/原子钟 + AWS Nitro 硬件参考时钟（PHC）",
+        "PHC 直连 < 40 µs；NTP < 100 µs",
+        "ClockBound 误差区间 + DSQL HLC 双组件",
+        "读起始取未来界 τ_start，提交等待 τ_commit 落入过去",
+        "Commit Wait 压至微秒级，支撑多 Region 主动-主动线性一致"
+      ]
+    },
+    {
+      "name": "YugabyteDB",
+      "subtitle": "DocDB HybridTime",
+      "badge": "双时钟源自适应",
+      "tone": "amber",
+      "cells": [
+        "默认 Linux CLOCK_REALTIME + NTP；支持切 AWS ClockBound",
+        "默认 max_clock_skew = 500 ms；切 ClockBound 可降至微秒级",
+        "64-bit HybridTime（高 52-bit 微秒 + 低 12-bit 逻辑位）",
+        "读遇不确定区间触发重启；Raft 切主用已提交最大戳推进新主 HLC",
+        "云中立且可按环境升级时钟精度；旧版本支持混合时间 CDC 锚点"
+      ]
+    },
+    {
+      "name": "MongoDB",
+      "subtitle": "ClusterTime",
+      "badge": "逻辑因果优先",
+      "tone": "purple",
+      "cells": [
+        "普通操作系统墙钟（NTP 仅作物理锚点提示）",
+        "不依赖紧物理误差界，靠 gossip 同步 ClusterTime",
+        "64-bit BSON Timestamp（高 32-bit 秒 + 低 32-bit 递增序）",
+        "读带 afterClusterTime 等待 Oplog 追平，无物理 Commit Wait",
+        "提供会话级因果一致与多数派快照读；跨分片不承诺无协调外部一致"
+      ]
+    },
+    {
+      "name": "Meta PTP / OCP-TAP",
+      "subtitle": "Time Card + fbclock",
+      "badge": "开源纳秒级基座",
+      "tone": "red",
+      "cells": [
+        "PCIe 开源 Time Card（GNSS + 微型原子钟）+ 透明时钟交换机 + ptp4u",
+        "机房内 < 100 ns–1 µs（WOU 窗口）",
+        "fbclock API 返回 {earliest_ns, latest_ns} 不确定窗口",
+        "单台 ptp4u 支撑百万级单播客户端；面向应用的通用时间底座",
+        "把 Spanner 级时钟基础设施开源平民化，同时服务数据库、AI 与观测"
+      ]
+    }
+  ],
+  "note": "各系统参数为公开文档与论文中的主干默认或实测值，跨地域部署时需结合网络 RTT 与时钟源漂移联合评估。"
+}

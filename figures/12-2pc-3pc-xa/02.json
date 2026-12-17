@@ -1,0 +1,155 @@
+{
+  "type": "spacetime",
+  "title": "2PC 致命阻塞窗口：参与者投下 YES 后协调者在决策刷盘前宕机",
+  "subtitle": "一旦参与者写盘投出 YES，决定权便彻底让渡给协调者；协调者此时失联，全员被迫死守行锁干等",
+  "width": 1060,
+  "lane_height": 102,
+  "nodes": [
+    {
+      "id": "C",
+      "label": "协调者 (TM)",
+      "role": "单点决策大脑",
+      "icon": "crown",
+      "tone": "blue"
+    },
+    {
+      "id": "P1",
+      "label": "参与者 P1",
+      "role": "库存分片 RM-1",
+      "icon": "server",
+      "tone": "green"
+    },
+    {
+      "id": "P2",
+      "label": "参与者 P2",
+      "role": "余额分片 RM-2",
+      "icon": "server",
+      "tone": "amber"
+    }
+  ],
+  "messages": [
+    {
+      "from": "C",
+      "to": "P1",
+      "t1": 0.6,
+      "t2": 1.8,
+      "label": "Prepare(T1)",
+      "tone": "blue",
+      "mono": true,
+      "label_pos": 0.42
+    },
+    {
+      "from": "C",
+      "to": "P2",
+      "t1": 0.6,
+      "t2": 2.1,
+      "label": "Prepare(T1)",
+      "tone": "blue",
+      "mono": true,
+      "label_pos": 0.62
+    },
+    {
+      "from": "P1",
+      "to": "C",
+      "t1": 3.4,
+      "t2": 4.6,
+      "label": "Vote-YES",
+      "tone": "green",
+      "mono": true,
+      "label_pos": 0.45
+    },
+    {
+      "from": "P2",
+      "to": "C",
+      "t1": 3.7,
+      "t2": 5.0,
+      "label": "Vote-YES",
+      "tone": "amber",
+      "mono": true,
+      "label_pos": 0.62
+    },
+    {
+      "from": "P1",
+      "to": "P2",
+      "t1": 6.8,
+      "t2": 7.8,
+      "label": "探询: T1 落定了没?",
+      "style": "dashed",
+      "tone": "purple",
+      "label_pos": 0.5
+    },
+    {
+      "from": "P2",
+      "to": "P1",
+      "t1": 8.0,
+      "t2": 9.0,
+      "label": "我也投了 YES, 没敢动",
+      "style": "dashed",
+      "tone": "purple",
+      "label_pos": 0.5
+    }
+  ],
+  "events": [
+    {
+      "node": "P1",
+      "t": 2.8,
+      "kind": "event",
+      "label": "强刷 Prepared WAL",
+      "pos": "above",
+      "tone": "green"
+    },
+    {
+      "node": "P2",
+      "t": 3.1,
+      "kind": "event",
+      "label": "强刷 Prepared WAL",
+      "pos": "below",
+      "tone": "amber"
+    },
+    {
+      "node": "C",
+      "t": 5.6,
+      "kind": "crash",
+      "label": "决策刷盘前断电宕机",
+      "pos": "above",
+      "tone": "red"
+    },
+    {
+      "node": "P1",
+      "t": 9.4,
+      "kind": "event",
+      "label": "Uncertain 持锁阻塞",
+      "pos": "above",
+      "tone": "red"
+    },
+    {
+      "node": "P2",
+      "t": 9.4,
+      "kind": "event",
+      "label": "Uncertain 持锁阻塞",
+      "pos": "below",
+      "tone": "red"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "C",
+      "t": 5.6,
+      "text": "协调者死在写 Commit 日志之前，重启后查无决定或按超时回滚；参与者根本无法猜测它的最终裁决。",
+      "tone": "red"
+    },
+    {
+      "node": "P1",
+      "t": 7.8,
+      "text": "就算 P1 与 P2 互通有无确认全员都投了 YES，若协调者在宕机前其实已经写下 COMMIT 或 ABORT，任何单边自决都会破坏原子性。",
+      "tone": "amber"
+    },
+    {
+      "node": "P2",
+      "t": 9.4,
+      "text": "结果：安全不变量保住了，但热点行锁、事务槽与连接池被迫无限期冻结，直到协调者彻底复活。",
+      "tone": "purple"
+    }
+  ],
+  "note": "对应 tools/sim.py tpc 的 two_pc_crash_after_prepare 场景：safety_preserved = true，但 participant_action = BLOCKED_HOLDING_LOCKS。"
+}

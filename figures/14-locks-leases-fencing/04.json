@@ -1,0 +1,145 @@
+{
+  "type": "spacetime",
+  "title": "Redlock 安全性反例：时钟跳变与延迟 fsync 如何制造双客户端同时持锁",
+  "subtitle": "在 N=5 独立 Redis 实例上，只要交集节点 C 的物理时钟前跳或重启丢失未落盘键，两个客户端会合法拿到彼此以为独占的多数派锁",
+  "width": 1080,
+  "lane_height": 86,
+  "nodes": [
+    {
+      "id": "c1",
+      "label": "Client 1",
+      "role": "抢占 A, B, C",
+      "icon": "clock",
+      "tone": "blue"
+    },
+    {
+      "id": "rab",
+      "label": "Redis A, B",
+      "role": "正常节点 (2/5)",
+      "icon": "server",
+      "tone": "slate"
+    },
+    {
+      "id": "rc",
+      "label": "Redis C",
+      "role": "多数派交集节点",
+      "icon": "bolt",
+      "tone": "red"
+    },
+    {
+      "id": "rde",
+      "label": "Redis D, E",
+      "role": "正常节点 (2/5)",
+      "icon": "server",
+      "tone": "slate"
+    },
+    {
+      "id": "c2",
+      "label": "Client 2",
+      "role": "抢占 C, D, E",
+      "icon": "clock",
+      "tone": "amber"
+    }
+  ],
+  "messages": [
+    {
+      "from": "c1",
+      "to": "rab",
+      "t1": 0.4,
+      "t2": 1.4,
+      "label": "SET lock r1 NX PX 10s (A,B OK)",
+      "mono": true,
+      "tone": "blue"
+    },
+    {
+      "from": "c1",
+      "to": "rc",
+      "t1": 0.8,
+      "t2": 2.1,
+      "label": "SET lock r1 NX PX 10s (C OK)",
+      "mono": true,
+      "tone": "blue"
+    },
+    {
+      "from": "c2",
+      "to": "rc",
+      "t1": 5.6,
+      "t2": 6.8,
+      "label": "SET lock r2 NX PX 10s (C 竟 OK)",
+      "mono": true,
+      "tone": "red"
+    },
+    {
+      "from": "c2",
+      "to": "rde",
+      "t1": 5.8,
+      "t2": 7.0,
+      "label": "SET lock r2 NX PX 10s (D,E OK)",
+      "mono": true,
+      "tone": "amber"
+    }
+  ],
+  "events": [
+    {
+      "node": "c1",
+      "t": 2.5,
+      "kind": "commit",
+      "label": "C1 获 3/5 锁 {A,B,C}",
+      "tone": "blue",
+      "pos": "above"
+    },
+    {
+      "node": "rc",
+      "t": 4.0,
+      "kind": "crash",
+      "label": "NTP 前跳过期 / 崩溃重启丢未 fsync 锁",
+      "tone": "red",
+      "pos": "above"
+    },
+    {
+      "node": "c2",
+      "t": 7.5,
+      "kind": "commit",
+      "label": "C2 也获 3/5 锁 {C,D,E}",
+      "tone": "amber",
+      "pos": "below"
+    },
+    {
+      "node": "c1",
+      "t": 8.6,
+      "kind": "event",
+      "label": "双主并发写临界区",
+      "tone": "red",
+      "pos": "above"
+    },
+    {
+      "node": "c2",
+      "t": 8.6,
+      "kind": "event",
+      "label": "双主并发写临界区",
+      "tone": "red",
+      "pos": "below"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "rc",
+      "t": 4.2,
+      "text": "Kleppmann 质疑：无需任何 GC 停顿，单靠一台节点的时钟跳变或默认 1 秒 AOF fsync 丢失，Redlock 的多数派交集就会当场击穿。",
+      "tone": "red"
+    },
+    {
+      "node": "c1",
+      "t": 8.2,
+      "text": "Antirez 反驳：生产应采用单调时钟估算耗时并严禁时钟大跳，重启节点须延迟一个完整 TTL 再入列（Delayed Restarts）。",
+      "tone": "blue"
+    },
+    {
+      "node": "c2",
+      "t": 8.2,
+      "text": "更致命的缺口：5 台彼此独立的 Redis 没有全局共识日志，根本发不出单调递增的 Fencing Token。",
+      "tone": "amber"
+    }
+  ],
+  "note": "场景还原自 Martin Kleppmann《How to do distributed locking》(2016-02-08) 与 Antirez《Is Redlock safe?》(2016-02-09)。"
+}

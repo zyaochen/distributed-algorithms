@@ -1,0 +1,90 @@
+{
+  "type": "spacetime",
+  "title": "Lamport 时钟 vs 向量时钟：同一份仿真轨迹下的“真因果”与“假先后”",
+  "subtitle": "完整对应 tools/sim.py lamport 输出：标量值 L(A_send)=1 < L(C_e2)=2 制造了虚假因果，向量时钟一秒拆穿",
+  "width": 1080,
+  "lane_height": 96,
+  "nodes": [
+    {
+      "id": "a",
+      "label": "Node A",
+      "role": "向量索引 0",
+      "icon": "server",
+      "tone": "blue"
+    },
+    {
+      "id": "b",
+      "label": "Node B",
+      "role": "向量索引 1",
+      "icon": "server",
+      "tone": "green"
+    },
+    {
+      "id": "c",
+      "label": "Node C",
+      "role": "向量索引 2",
+      "icon": "server",
+      "tone": "purple"
+    }
+  ],
+  "messages": [
+    {
+      "from": "a",
+      "to": "b",
+      "t1": 2.0,
+      "t2": 5.5,
+      "label": "m1 (L=1, VC=[1,0,0])",
+      "mono": true,
+      "tone": "blue"
+    }
+  ],
+  "events": [
+    {
+      "node": "a",
+      "t": 2.0,
+      "kind": "event",
+      "label": "A_send: L=1, [1,0,0]",
+      "pos": "above",
+      "tone": "blue"
+    },
+    {
+      "node": "b",
+      "t": 5.5,
+      "kind": "commit",
+      "label": "B_recv: L=2, [1,1,0]",
+      "pos": "above",
+      "tone": "green"
+    },
+    {
+      "node": "c",
+      "t": 3.0,
+      "kind": "event",
+      "label": "C_e1: L=1, [0,0,1]",
+      "pos": "above",
+      "tone": "purple"
+    },
+    {
+      "node": "c",
+      "t": 7.5,
+      "kind": "event",
+      "label": "C_e2: L=2, [0,0,2]",
+      "pos": "above",
+      "tone": "purple"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "b",
+      "t": 5.5,
+      "text": "真因果 A_send → B_recv：向量 [1,0,0] < [1,1,0] 逐位不大于且严格小于，vc_causal_A_to_B = true。",
+      "tone": "green"
+    },
+    {
+      "node": "c",
+      "t": 7.5,
+      "text": "假先后 A_send ∥ C_e2：Lamport 标量 1 < 2（lamport_misleading = true），但 [1,0,0] 与 [0,0,2] 互不包含，实为并发。",
+      "tone": "red"
+    }
+  ],
+  "note": "所有事件名与逻辑时钟数值与 python3 tools/sim.py lamport 运行结果逐字一致。"
+}

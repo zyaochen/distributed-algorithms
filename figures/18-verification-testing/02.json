@@ -1,0 +1,121 @@
+{
+  "type": "state_machine",
+  "title": "TLA+ / TLC 状态空间搜索：如何在上线前抓出 35 步幽灵反例",
+  "subtitle": "TLC 把协议规约展开为有向状态图，逐层校验安全不变量与活性时序，却也天然撞上指数爆炸墙",
+  "width": 1080,
+  "row_height": 165,
+  "states": [
+    {
+      "id": "init",
+      "label": "Init 初始态",
+      "sub": "合法节点与空网络集合",
+      "row": 0,
+      "col": 0,
+      "tone": "blue",
+      "icon": "server"
+    },
+    {
+      "id": "next",
+      "label": "Next 动作展开",
+      "sub": "BFS 枚举所有非确定性交错",
+      "row": 0,
+      "col": 1,
+      "tone": "purple",
+      "icon": "clock"
+    },
+    {
+      "id": "safety",
+      "label": "Safety 不变量",
+      "sub": "每态必查：无双主/不丢数",
+      "row": 0,
+      "col": 2,
+      "tone": "green",
+      "icon": "crown"
+    },
+    {
+      "id": "liveness",
+      "label": "Liveness 时序",
+      "sub": "公平性下检验环路与活锁",
+      "row": 1,
+      "col": 0,
+      "tone": "teal"
+    },
+    {
+      "id": "trace",
+      "label": "最短反例轨迹",
+      "sub": "精确吐出 35 步复现步骤",
+      "row": 1,
+      "col": 1,
+      "tone": "red",
+      "icon": "bolt"
+    },
+    {
+      "id": "boom",
+      "label": "状态空间爆炸墙",
+      "sub": "节点/日志略增即 O(b^d) 爆内存",
+      "row": 1,
+      "col": 2,
+      "tone": "amber",
+      "icon": "crash"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "init",
+      "to": "next",
+      "label": "生成初始队列",
+      "tone": "blue",
+      "curve": -16
+    },
+    {
+      "from": "next",
+      "to": "safety",
+      "label": "指纹去重后校验",
+      "tone": "green",
+      "curve": -16
+    },
+    {
+      "from": "safety",
+      "to": "next",
+      "label": "通过，继续下一层",
+      "tone": "slate",
+      "curve": -32,
+      "style": "dashed"
+    },
+    {
+      "from": "next",
+      "to": "liveness",
+      "label": "构建状态图 SCC",
+      "tone": "teal",
+      "curve": 20
+    },
+    {
+      "from": "safety",
+      "to": "trace",
+      "label": "不变量违背",
+      "tone": "red",
+      "curve": 18
+    },
+    {
+      "from": "liveness",
+      "to": "trace",
+      "label": "发现饿死/活锁环",
+      "tone": "red",
+      "curve": 14
+    },
+    {
+      "from": "next",
+      "to": "boom",
+      "label": "未裁剪规模/对称集",
+      "tone": "amber",
+      "curve": -14,
+      "style": "dashed"
+    }
+  ],
+  "guards": [
+    "小模型假说（Small-Scope Hypothesis）：大多数协议逻辑缺陷在 3 节点、3 任期、2 条日志的小规模下即已暴露，靠对称集与状态约束压缩搜索树。",
+    "Safety（坏事永不发生）靠逐态断言验证；Liveness（好事终会发生）必须显式声明弱公平（WF）或强公平（SF），否则节点永远宕机就能 trivially 违反活性。",
+    "Spec-to-Code Gap 警报：TLC 证明的只是你的数学模型没错，并不保证生产 Go/Rust/C++ 代码没有把 >= 写成 > 或漏调一次 fsync。"
+  ],
+  "note": "示意图，展示 TLA+ 模型检查器 TLC 的广度优先状态空间探索流程、反例生成与状态爆炸边界。"
+}

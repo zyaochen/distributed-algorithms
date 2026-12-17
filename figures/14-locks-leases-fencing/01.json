@@ -1,0 +1,67 @@
+{
+  "type": "evolution_chain",
+  "title": "从 Gray-Cheriton 租约到 Redlock 论战：分布式锁与防脑裂的四十年演进",
+  "subtitle": "每一步跃迁都在修补前一代在网络延迟、进程停顿与时钟漂移下暴露的安全漏洞",
+  "width": 1080,
+  "cols": 3,
+  "steps": [
+    {
+      "era": "1989",
+      "title": "Gray-Cheriton 租约（Leases）",
+      "problem": "单机互斥锁搬上网络，持锁节点宕机即触发永久死锁",
+      "breakthrough": "引入有期限授权（TTL），故障后只需等待租期届满自动回收",
+      "new_pain": "依赖有界时钟漂移，租约过期后僵尸客户端仍可能发包覆盖数据",
+      "paper": "Gray & Cheriton, SOSP 1989",
+      "tone": "blue"
+    },
+    {
+      "era": "2006",
+      "title": "Google Chubby 与 Sequencer",
+      "problem": "网络延迟或进程暂停会让过期客户端在换主后继续写下游存储",
+      "breakthrough": "Paxos 五节点支撑粗粒度锁，提出单调递增 Sequencer 与 Lock-Delay",
+      "new_pain": "建议锁无法独立拦阻脏写，要求下游存储主动校验凭证；吞吐受限于粗粒度",
+      "paper": "Mike Burrows, USENIX OSDI 2006",
+      "tone": "green"
+    },
+    {
+      "era": "2010",
+      "title": "ZooKeeper 临时顺序节点",
+      "problem": "客户端高频轮询锁状态在热点场景下引爆惊群效应",
+      "breakthrough": "ZAB 共识 + Ephemeral Sequential 排队 + Watch 前驱 + 单调 zxid",
+      "new_pain": "网络抖动或长 GC 致 Session 超时误删锁，下游未验顺序号仍会脑裂",
+      "paper": "Hunt et al., USENIX ATC 2010",
+      "tone": "teal"
+    },
+    {
+      "era": "2014–2016",
+      "title": "etcd Lease、Revision 与原子 Txn",
+      "problem": "传统锁与元数据更新割裂，客户端难在单一事务内验证持锁身份",
+      "breakthrough": "Raft 驱动全局单调 Revision，Lease 绑定 Key 与 Compare-And-Swap Txn",
+      "new_pain": "单组 Raft 写入受磁盘 fsync 制约；若写外部存储仍须显式传递栅栏令牌",
+      "paper": "CoreOS / CNCF etcd v3 API",
+      "tone": "purple"
+    },
+    {
+      "era": "2016",
+      "title": "Redlock 论战：效率锁 vs 正确性锁",
+      "problem": "多实例 Redis 能否绕开共识协议，用多数派时钟投票保障互斥安全",
+      "breakthrough": "Kleppmann 划清效率与正确性边界，确立存储侧 Fencing Token 铁律",
+      "new_pain": "定时假设在虚拟化与 GC 世界持续松动，架构师必须在成本与安全间显式站队",
+      "paper": "Kleppmann vs Antirez, Feb 2016",
+      "tone": "amber"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "租约最初并非为锁而生",
+      "text": "1989 年 Gray 与 Cheriton 在 SOSP 提出 Lease，原意是解决分布式文件缓存一致性——把无限期回调降级为带到期时间的短期承诺，没想到成了整个分布式锁世界的地基。",
+      "tone": "amber"
+    },
+    {
+      "title": "2016 年最著名的博客交锋",
+      "text": "2 月 8 日 Kleppmann 发表长文拆解 Redlock，次日 Redis 作者 Antirez 写万字长文反击；这场零硝烟论战至今仍是分布式系统面试与架构评审的必读教科书。",
+      "tone": "blue"
+    }
+  ],
+  "note": "脉络综合自 Gray & Cheriton (SOSP 1989)、Burrows (OSDI 2006)、Hunt et al. (ATC 2010)、etcd v3 设计文档及 2016 年 Redlock 公开论战。"
+}

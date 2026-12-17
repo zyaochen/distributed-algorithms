@@ -1,0 +1,90 @@
+{
+  "type": "matrix_diff",
+  "title": "六大 BFT 与混合共识工业实现源码级对照",
+  "subtitle": "同样面对可能作恶的节点，六套代表性系统在复杂度、拓扑聚合、终局语义与工程架构上走出六种解法",
+  "width": 1200,
+  "name_col_width": 184,
+  "name_col_title": "协议 / 代表系统",
+  "col_weights": [1.0, 1.05, 1.15, 1.55],
+  "columns": [
+    "稳态 / 切主复杂度",
+    "通信拓扑与签名聚合",
+    "终局性与活性模型",
+    "核心工程改造与代表落地"
+  ],
+  "rows": [
+    {
+      "name": "PBFT",
+      "subtitle": "Castro & Liskov 1999",
+      "badge": "实用 BFT 起点",
+      "tone": "blue",
+      "cells": [
+        "O(N²) / O(N³)",
+        "全互联 Mesh 广播；对称 MAC 加速正常路径，公钥用于切主",
+        "确定性即时终局（2 轮投票）；分区 >1/3 停机",
+        "首次把部分同步 BFT 压进多项式复杂度，用检查点与垃圾回收跑通复制文件系统 BFS，但 N 难超 20"
+      ]
+    },
+    {
+      "name": "Tendermint / CometBFT",
+      "subtitle": "Cosmos 跨链生态",
+      "badge": "逐块轮转主",
+      "tone": "green",
+      "cells": [
+        "O(N²) / O(N²)",
+        "P2P Gossip 广播 Prevote / Precommit 选票",
+        "单块确定性即时终局（1–6 s）；严守 CP 绝不分叉",
+        "每高度确定性轮换 Proposer 把独立 View Change 揉进常规轮次；Polka 锁定防双签；通过 ABCI 接口解耦应用层"
+      ]
+    },
+    {
+      "name": "HotStuff / Jolteon",
+      "subtitle": "Diem / AptosBFT",
+      "badge": "线性切主",
+      "tone": "purple",
+      "cells": [
+        "O(N) / O(N)（Jolteon 缩至两链）",
+        "星型主节点收集 + BLS 门限/聚合签名压成定长 QC",
+        "3-Chain（Jolteon 两链）确定性终局；响应速度随真实 RTT",
+        "加 Pre-Commit 换来线性切主与流水线化；Aptos 叠加 Pacemaker、信誉选主与 Quorum Store（Narwhal 思想）"
+      ]
+    },
+    {
+      "name": "Narwhal-Bullshark / Mysticeti",
+      "subtitle": "Sui 高吞吐 DAG-BFT",
+      "badge": "传排彻底分离",
+      "tone": "teal",
+      "cells": [
+        "数据并行 O(N) / 排序零额外消息",
+        "全员并发可靠广播织出因果 DAG；Mysticeti 去掉显式证书省 RTT",
+        "确定性终局；Mysticeti 将共识提交压至 3 轮消息延迟（亚秒级）",
+        "打碎单一主节点带宽瓶颈：所有节点同步持续推数据进 DAG，共识层只靠本地解读因果图零开销定序"
+      ]
+    },
+    {
+      "name": "Hyperledger Fabric",
+      "subtitle": "跨组织联盟账本",
+      "badge": "执行-排序-验证",
+      "tone": "amber",
+      "cells": [
+        "排序层 CFT O(N)（可选 SmartBFT）",
+        "背书节点模拟执行签名，再交独立 Raft 或 BFT 排序集群",
+        "通道内确定性终局；按多方背书策略防单组织作弊",
+        "反其道而行之：把互信交给前段背书与后段确定性验证，避免所有节点重跑合约与重型 BFT"
+      ]
+    },
+    {
+      "name": "Ethereum Gasper",
+      "subtitle": "LMD-GHOST + Casper FFG",
+      "badge": "百万级验证者",
+      "tone": "red",
+      "cells": [
+        "随机委员会抽签 + Gossip 子网 BLS 聚合",
+        "按 32 Slot 切分 Epoch，委员会分层聚合成百上千份签名",
+        "12 s 动态出块 + 2 Epoch（约 12.8 min）经济终局",
+        "将动态可用（LMD-GHOST）与 BFT 终局（Casper FFG）解耦，并引入罚没与闲置泄压（Inactivity Leak）应对极端分区"
+      ]
+    }
+  ],
+  "note": "各系统复杂度与架构细节对照 PBFT (OSDI 1999)、CometBFT 文档、HotStuff (PODC 2019)、Jolteon (FC 2022)、Narwhal/Tusk (EuroSys 2022)、Mysticeti (SOSP 2024)、Hyperledger Fabric (EuroSys 2018) 与 Ethereum Gasper (2020)。"
+}

@@ -1,0 +1,77 @@
+{
+  "type": "matrix_diff",
+  "title": "五代 Dynamo 血统系统的工业实现差异：从无主冲突合并到彻底回归 Paxos 单主",
+  "subtitle": "同样顶着 Dynamo 的历史渊源，五套系统在法定人数、冲突仲裁、反熵与强一致路径上分道扬镳",
+  "name_col_title": "系统与时代",
+  "name_col_width": 176,
+  "columns": [
+    "复制与法定人数模型",
+    "冲突仲裁策略",
+    "反熵与故障恢复机制",
+    "强一致与事务路径"
+  ],
+  "col_weights": [1.05, 1.0, 1.05, 1.0],
+  "rows": [
+    {
+      "name": "Amazon Dynamo",
+      "subtitle": "SOSP 2007 原型论文",
+      "badge": "无主鼻祖",
+      "tone": "amber",
+      "cells": [
+        "无主一致性哈希环；典型 N=3, W=2, R=2；分区启用 Sloppy Quorum 借道保写",
+        "向量时钟（Vector Clock）检测并发分支，返回兄弟版本交应用层合并",
+        "Hinted Handoff 临时移交 + 后台静态 Merkle Tree 周期性比对",
+        "无强一致事务；刻意以弱一致与可合并语义换取永远可写"
+      ]
+    },
+    {
+      "name": "Apache Cassandra",
+      "subtitle": "宽列无主开源主力",
+      "badge": "LWW + LSM",
+      "tone": "blue",
+      "cells": [
+        "无主 Token Ring；支持 ONE / LOCAL_QUORUM / EACH_QUORUM 每次请求动态调优",
+        "放弃向量时钟，按微秒级客户端/协调者时间戳 LWW 静默覆盖（有丢写风险）",
+        "Read Repair + 临时 Hinted Handoff + nodetool repair 按需构树（含增量修复）",
+        "单分区 LWT 走 4 轮 Basic Paxos；社区正以 CEP-15 Accord 推进无主多键事务"
+      ]
+    },
+    {
+      "name": "ScyllaDB",
+      "subtitle": "C++ Share-Nothing 重构",
+      "badge": "单核无锁 + Raft",
+      "tone": "purple",
+      "cells": [
+        "兼容 Cassandra CQL 与无主数据面，但用 Raft 接管 Schema/拓扑并推进 Tablets 动态分片",
+        "数据面沿用 LWW 时间戳，但借 Raft 彻底消除旧 Gossip 元数据并发改表冲突",
+        "放弃传统按需 Merkle 树，改用按行级哈希集合对账（Row-level Repair）降内存抖动",
+        "支持单键 Paxos LWT，并在强一致表路线中引入基于 Raft 的复制组模式"
+      ]
+    },
+    {
+      "name": "Riak KV",
+      "subtitle": "最忠实原教旨无主 KV",
+      "badge": "DVV + CRDT",
+      "tone": "green",
+      "cells": [
+        "无主哈希环 + VNode；支持严格或 Sloppy Quorum，且支持多数据中心异步复制",
+        "从向量时钟演进为点版本向量（DVV）防兄弟爆炸，并内置 Riak Data Types (CRDT)",
+        "Hinted Handoff + 持久化 AAE（Active Anti-Entropy）哈希树后台常驻比对",
+        "早期提供基于共识的 Strong Consistency 扩展，但核心优势仍在高可用 AP 场景"
+      ]
+    },
+    {
+      "name": "Amazon DynamoDB",
+      "subtitle": "USENIX ATC 2022 托管云",
+      "badge": "反转回 Paxos 单主",
+      "tone": "red",
+      "cells": [
+        "彻底弃用无主 Sloppy Quorum，每个分片为跨 3 AZ 的 Multi-Paxos 单主复制组",
+        "主节点顺序定序写日志，完全消灭向量时钟与兄弟版本冲突，无客户端合并负担",
+        "日志副本损坏由 Paxos 成员重配置 + 存储节点快速重放恢复，非 Merkle 反熵",
+        "主节点租约支持原生强一致读，叠加协调者实现跨分片 ACID TransactWriteItems"
+      ]
+    }
+  ],
+  "note": "对比依据 DeCandia et al. (SOSP 2007)、Apache Cassandra 官方架构文档、ScyllaDB Tablets/Raft 设计文档、Riak KV DVV 论文与 Elhemali et al. (ATC 2022)。"
+}

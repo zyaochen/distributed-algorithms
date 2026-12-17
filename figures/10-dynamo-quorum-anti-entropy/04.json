@@ -1,0 +1,109 @@
+{
+  "type": "log_tape",
+  "title": "墓碑堆积与僵尸数据复活：节点失联超过 gc_grace_seconds 后的诡异回魂",
+  "subtitle": "无主存储不能原地抹除数据，必须先写 Tombstone 墓碑；一旦墓碑早于离群副本归队被 GC，已删记录会借反熵死灰复燃",
+  "panels": [
+    {
+      "label": "阶段 1（第 0 天）：节点 C 宕机离线，用户删除 key=order:99，A 与 B 写入墓碑",
+      "replicas": [
+        {
+          "label": "Replica A",
+          "role": "在线 (W=2)",
+          "tone": "green",
+          "icon": "server",
+          "entries": [
+            { "idx": 1, "term": 1, "cmd": "order:99=paid", "state": "committed" },
+            { "idx": 2, "term": 2, "cmd": "TOMBSTONE", "state": "conflict" }
+          ]
+        },
+        {
+          "label": "Replica B",
+          "role": "在线 (W=2)",
+          "tone": "green",
+          "icon": "server",
+          "entries": [
+            { "idx": 1, "term": 1, "cmd": "order:99=paid", "state": "committed" },
+            { "idx": 2, "term": 2, "cmd": "TOMBSTONE", "state": "conflict" }
+          ]
+        },
+        {
+          "label": "Replica C",
+          "role": "宕机离线",
+          "tone": "red",
+          "icon": "crash",
+          "entries": [
+            { "idx": 1, "term": 1, "cmd": "order:99=paid", "state": "ghost" }
+          ]
+        }
+      ],
+      "callout": "写删除成功满足 W=2，此时 A 与 B 靠 T2 墓碑压制 T1 旧值，但 C 根本不知道该键已被删除。"
+    },
+    {
+      "label": "阶段 2（第 11 天）：超过默认 10 天 gc_grace_seconds，A 与 B 合并 Compaction 清除墓碑",
+      "replicas": [
+        {
+          "label": "Replica A",
+          "role": "墓碑已 GC",
+          "tone": "slate",
+          "icon": "server",
+          "entries": [
+            { "idx": 1, "cmd": "(空槽已回收)", "state": "empty" }
+          ]
+        },
+        {
+          "label": "Replica B",
+          "role": "墓碑已 GC",
+          "tone": "slate",
+          "icon": "server",
+          "entries": [
+            { "idx": 1, "cmd": "(空槽已回收)", "state": "empty" }
+          ]
+        },
+        {
+          "label": "Replica C",
+          "role": "仍在离线",
+          "tone": "red",
+          "icon": "crash",
+          "entries": [
+            { "idx": 1, "term": 1, "cmd": "order:99=paid", "state": "ghost" }
+          ]
+        }
+      ],
+      "callout": "A 与 B 彻底忘掉了 order:99 曾被删除的历史，只剩 C 磁盘上躺着带 T1 时间戳的旧记录。"
+    },
+    {
+      "label": "阶段 3（第 12 天）：节点 C 重启归队，读修复或 Merkle 反熵将旧值当成唯一活数据写回全集群",
+      "replicas": [
+        {
+          "label": "Replica A",
+          "role": "被反熵写回",
+          "tone": "amber",
+          "icon": "server",
+          "entries": [
+            { "idx": 1, "term": 1, "cmd": "order:99=paid", "state": "ghost" }
+          ]
+        },
+        {
+          "label": "Replica B",
+          "role": "被反熵写回",
+          "tone": "amber",
+          "icon": "server",
+          "entries": [
+            { "idx": 1, "term": 1, "cmd": "order:99=paid", "state": "ghost" }
+          ]
+        },
+        {
+          "label": "Replica C",
+          "role": "重新上线",
+          "tone": "amber",
+          "icon": "server",
+          "entries": [
+            { "idx": 1, "term": 1, "cmd": "order:99=paid", "state": "ghost" }
+          ]
+        }
+      ],
+      "callout": "僵尸复活完成：已删除 12 天的订单重新出现在所有副本中；防线是在 gc_grace_seconds 内跑完 Repair 或直接下线重建超期节点。"
+    }
+  ],
+  "note": "默认 gc_grace_seconds = 864,000 秒（10 天）源自 Apache Cassandra；若删改密集且宽限期过长，墓碑本身会拖垮范围扫描性能。"
+}

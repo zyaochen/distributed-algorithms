@@ -1,0 +1,110 @@
+{
+  "type": "spacetime",
+  "title": "墙钟骗人与因果倒置：为什么两台机器不能靠“看手表”排先后",
+  "subtitle": "节点 A 的石英晶振跑快 120ms，节点 B 跑慢 80ms；按物理时间戳排序，回复竟出现在提问之前",
+  "width": 1080,
+  "lane_height": 96,
+  "nodes": [
+    {
+      "id": "a",
+      "label": "Node A",
+      "role": "时钟偏快 +120ms",
+      "icon": "clock",
+      "tone": "blue"
+    },
+    {
+      "id": "b",
+      "label": "Node B",
+      "role": "时钟偏慢 -80ms",
+      "icon": "clock",
+      "tone": "amber"
+    },
+    {
+      "id": "s",
+      "label": "LWW 存储副本",
+      "role": "按物理时间取大值",
+      "icon": "server",
+      "tone": "red"
+    }
+  ],
+  "messages": [
+    {
+      "from": "a",
+      "to": "b",
+      "t1": 1.4,
+      "t2": 3.4,
+      "label": "帖子原文(ts=10:00:00.150)",
+      "mono": true,
+      "tone": "blue"
+    },
+    {
+      "from": "a",
+      "to": "s",
+      "t1": 1.8,
+      "t2": 4.8,
+      "label": "写入 v1(ts=.150)",
+      "label_pos": 0.65,
+      "mono": true,
+      "tone": "blue"
+    },
+    {
+      "from": "b",
+      "to": "s",
+      "t1": 4.2,
+      "t2": 7.0,
+      "label": "因果后续改写 v2(ts=.980)",
+      "label_pos": 0.55,
+      "mono": true,
+      "tone": "amber"
+    }
+  ],
+  "events": [
+    {
+      "node": "a",
+      "t": 1.4,
+      "kind": "event",
+      "label": "e1: 发帖 .150",
+      "pos": "above",
+      "tone": "blue"
+    },
+    {
+      "node": "b",
+      "t": 3.4,
+      "kind": "event",
+      "label": "e2: 收到帖子",
+      "pos": "above",
+      "tone": "amber"
+    },
+    {
+      "node": "b",
+      "t": 4.2,
+      "kind": "event",
+      "label": "e3: 回复 09:59:59.980",
+      "pos": "above",
+      "tone": "amber"
+    },
+    {
+      "node": "s",
+      "t": 7.0,
+      "kind": "crash",
+      "label": ".980 < .150 → 丢弃 v2",
+      "pos": "below",
+      "tone": "red"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "b",
+      "t": 4.2,
+      "text": "真实因果链是 e1 → e2 → e3，但 B 本地墙钟比 A 慢 200ms，打出的时间戳反倒更小。",
+      "tone": "amber"
+    },
+    {
+      "node": "s",
+      "t": 7.0,
+      "text": "LWW 副本只认时间戳数字大小，把因果上更晚的 v2 当成过期写入静默丢弃，连报错都不抛。",
+      "tone": "red"
+    }
+  ],
+  "note": "示意场景。普通服务器石英晶振日漂移可达数秒，NTP 同步也会因网络不对称或阶跃校时产生毫秒至百毫秒级偏差。"
+}

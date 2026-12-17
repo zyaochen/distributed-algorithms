@@ -1,0 +1,112 @@
+{
+  "type": "state_machine",
+  "title": "一致性强度 × 延迟 × 容错边界三维地图：每一级强语义的物理标价",
+  "subtitle": "把最终一致、因果一致、线性一致、严格可串行化、拜占庭强一致与理论禁区放进同一张坐标系",
+  "width": 1160,
+  "row_height": 175,
+  "states": [
+    {
+      "id": "eventual",
+      "label": "最终一致（AP）",
+      "sub": "0–1 RTT · 容忍任意分区\nDynamo / DNS / 异步主从",
+      "row": 0,
+      "col": 0,
+      "tone": "amber"
+    },
+    {
+      "id": "causal",
+      "label": "因果一致（Causal+）",
+      "sub": "本地可写 · 守住偏序\nCRDT / 向量时钟 / Yjs",
+      "row": 0,
+      "col": 1,
+      "tone": "teal"
+    },
+    {
+      "id": "linearizable",
+      "label": "线性一致（CP）",
+      "sub": "1–2 RTT 多数派 · f < N/2\netcd / Raft / Multi-Paxos",
+      "row": 0,
+      "col": 2,
+      "tone": "blue",
+      "icon": "crown"
+    },
+    {
+      "id": "strict_ser",
+      "label": "严格可串行化（External）",
+      "sub": "跨片 2PC + TrueTime/HLC\nSpanner / CockroachDB / FDB",
+      "row": 1,
+      "col": 0,
+      "tone": "green"
+    },
+    {
+      "id": "bft",
+      "label": "拜占庭强一致（BFT）",
+      "sub": "2–3 轮投票 · f < N/3 叛变\nPBFT / CometBFT / HotStuff",
+      "row": 1,
+      "col": 1,
+      "tone": "purple"
+    },
+    {
+      "id": "impossible",
+      "label": "理论禁区（FLP / CAP）",
+      "sub": "异步确定性必停机无解\n分区时强一致与高可用不可兼得",
+      "row": 1,
+      "col": 2,
+      "tone": "red",
+      "icon": "bolt"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "eventual",
+      "to": "causal",
+      "label": "+逻辑时钟/半格合并",
+      "curve": -16,
+      "tone": "teal"
+    },
+    {
+      "from": "causal",
+      "to": "linearizable",
+      "label": "+多数派实时全序 (吃 RTT)",
+      "curve": -16,
+      "tone": "blue"
+    },
+    {
+      "from": "linearizable",
+      "to": "strict_ser",
+      "label": "+跨分片原子提交与时钟界",
+      "curve": 28,
+      "tone": "green"
+    },
+    {
+      "from": "linearizable",
+      "to": "bft",
+      "label": "+防恶意签名 (2f+1 → 3f+1)",
+      "curve": 24,
+      "tone": "purple"
+    },
+    {
+      "from": "linearizable",
+      "to": "impossible",
+      "label": "分区且拒停写 → 撞墙",
+      "curve": 12,
+      "style": "dashed",
+      "tone": "red"
+    },
+    {
+      "from": "bft",
+      "to": "impossible",
+      "label": "节点 ≤ 3f → 双花失守",
+      "curve": -14,
+      "style": "dashed",
+      "tone": "red"
+    }
+  ],
+  "guards": [
+    "崩溃容错交集下界：N ≥ 2f + 1 且 Q1 + Q2 > N（少一票就会在分区两侧选出双主）",
+    "拜占庭交集下界：N ≥ 3f + 1 且法定人数 2f + 1（交集至少 f + 1，才保得住至少 1 名诚实证人）",
+    "物理时钟外部一致边界：Spanner Commit Wait ≥ 2ε；无原子钟 HLC 只能靠读不确定窗口重启兜底",
+    "PACELC 常态标价：即便网络无分区，强一致依然要在低延迟（EL）与跨区强同步（EC）之间付 RTT 过路费"
+  ],
+  "note": "从左上到右下，一致性语义与抗攻击能力逐级抬升，付出的物理代价是通信轮次、跨区延迟、冗余副本与分区停写风险。"
+}

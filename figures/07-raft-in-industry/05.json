@@ -1,0 +1,104 @@
+{
+  "type": "state_machine",
+  "title": "冷分片休眠周期：TiKV Hibernated Region 与 CockroachDB Quiescence",
+  "subtitle": "十万分片里 95% 常年无人问津，把心跳停掉才能把 CPU 和网卡还给真正干活的 5% 热点",
+  "width": 1060,
+  "row_height": 168,
+  "states": [
+    {
+      "id": "active",
+      "label": "Active 活跃态",
+      "sub": "正常收发读写与 100ms 心跳",
+      "icon": "crown",
+      "row": 0,
+      "col": 0,
+      "tone": "green"
+    },
+    {
+      "id": "idle",
+      "label": "Idle 观察期",
+      "sub": "日志全齐且超时无读写流量",
+      "icon": "clock",
+      "row": 0,
+      "col": 1,
+      "tone": "amber"
+    },
+    {
+      "id": "sleep",
+      "label": "Hibernated / Quiesced",
+      "sub": "停发 Tick 与心跳，Follower 闭眼休眠",
+      "icon": "zzz",
+      "row": 0,
+      "col": 2,
+      "tone": "purple"
+    },
+    {
+      "id": "check",
+      "label": "低频探活 / 宕机感知",
+      "sub": "节点级探活或慢周期巡检发现失联",
+      "icon": "bolt",
+      "row": 1,
+      "col": 1,
+      "tone": "red"
+    },
+    {
+      "id": "wake",
+      "label": "Awakened 瞬间唤醒",
+      "sub": "新读写/成员变更/重选触发恢复 Tick",
+      "icon": "server",
+      "row": 1,
+      "col": 0,
+      "tone": "blue"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "active",
+      "to": "idle",
+      "label": "无流量且副本对齐",
+      "curve": -16,
+      "tone": "amber"
+    },
+    {
+      "from": "idle",
+      "to": "sleep",
+      "label": "发静默指令停 Tick",
+      "curve": -16,
+      "tone": "purple"
+    },
+    {
+      "from": "sleep",
+      "to": "wake",
+      "label": "客户端新请求到达",
+      "curve": 28,
+      "tone": "blue"
+    },
+    {
+      "from": "sleep",
+      "to": "check",
+      "label": "Store 失联/慢巡检超时",
+      "curve": 18,
+      "tone": "red"
+    },
+    {
+      "from": "check",
+      "to": "wake",
+      "label": "唤醒选主接管",
+      "curve": 16,
+      "tone": "red"
+    },
+    {
+      "from": "wake",
+      "to": "active",
+      "label": "恢复心跳与读写",
+      "curve": -18,
+      "tone": "green"
+    }
+  ],
+  "guards": [
+    "准入前提：所有副本日志必须完全追平（无在途快照、无未提交日志），否则禁止休眠",
+    "防误选主：Follower 收到静默标志后暂停选举计时器，防止因没收到心跳把集群集体选爆",
+    "防永久失聪：结合节点级存活探测（如 Liveness Fabric）或低频巡检，确保主节点挂掉后能及时唤醒重选"
+  ],
+  "note": "综合 TiKV hibernate-regions 与 CockroachDB Quiescence 机制绘制；两者命名不同，但解决的是同一个十万分片心跳放大难题。"
+}

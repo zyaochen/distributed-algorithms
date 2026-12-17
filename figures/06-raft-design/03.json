@@ -1,0 +1,114 @@
+{
+  "type": "log_tape",
+  "title": "暗礁一（Figure 8）：为什么 Leader 绝不能按副本数提交旧任期日志",
+  "subtitle": "就算一条旧任期日志已经抄满 3/5 节点，只要 S5 拿着更高任期日志归队，仍能合法将其覆盖",
+  "panels": [
+    {
+      "label": "(a) 危险局面：Term 4 新主 S1 把旧条目 (#2 T2 x=2) 补发到 S2/S3 凑满 3/5，随即宕机",
+      "replicas": [
+        {
+          "label": "S1",
+          "role": "Term 4 主(宕机)",
+          "icon": "crown",
+          "tone": "blue",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "x=1", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "x=2", "state": "ghost"}
+          ]
+        },
+        {
+          "label": "S2",
+          "role": "Follower",
+          "tone": "slate",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "x=1", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "x=2", "state": "ghost"}
+          ]
+        },
+        {
+          "label": "S3",
+          "role": "Follower",
+          "tone": "slate",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "x=1", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "x=2", "state": "ghost"}
+          ]
+        },
+        {
+          "label": "S4",
+          "role": "Follower",
+          "tone": "slate",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "x=1", "state": "committed"}
+          ]
+        },
+        {
+          "label": "S5",
+          "role": "孤立旧主 T3",
+          "icon": "crash",
+          "tone": "red",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "x=1", "state": "committed"},
+            {"idx": 2, "term": 3, "cmd": "x=9", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "S5 末尾任期 T3 > S2/S3 的 T2，S5 合法拿走 S2/S3/S4/S5 共 4 票当选，直接把 x=2 覆写成 x=9"
+    },
+    {
+      "label": "(b) Raft 铁律：S1 先把当前任期条目 (#3 T4 noop) 复制到多数派，顺带锁死所有前置旧日志",
+      "replicas": [
+        {
+          "label": "S1",
+          "role": "Term 4 Leader",
+          "icon": "crown",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "x=1", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "x=2", "state": "committed"},
+            {"idx": 3, "term": 4, "cmd": "noop", "state": "committed"}
+          ]
+        },
+        {
+          "label": "S2",
+          "role": "Follower",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "x=1", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "x=2", "state": "committed"},
+            {"idx": 3, "term": 4, "cmd": "noop", "state": "committed"}
+          ]
+        },
+        {
+          "label": "S3",
+          "role": "Follower",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "x=1", "state": "committed"},
+            {"idx": 2, "term": 2, "cmd": "x=2", "state": "committed"},
+            {"idx": 3, "term": 4, "cmd": "noop", "state": "committed"}
+          ]
+        },
+        {
+          "label": "S4",
+          "role": "Follower",
+          "tone": "slate",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "x=1", "state": "committed"}
+          ]
+        },
+        {
+          "label": "S5",
+          "role": "孤立旧主 T3",
+          "tone": "red",
+          "entries": [
+            {"idx": 1, "term": 1, "cmd": "x=1", "state": "committed"},
+            {"idx": 2, "term": 3, "cmd": "x=9", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "此时 S2/S3 末尾任期已是 T4 > T3，S5 最多只剩 S4/S5 两票无法当选，#2 T2 x=2 借 Log Matching 间接提交"
+    }
+  ],
+  "note": "严格复刻 Ongaro & Ousterhout (USENIX ATC 2014) Figure 8 反例，与 tools/sim.py raft 仿真输出完全一致。"
+}

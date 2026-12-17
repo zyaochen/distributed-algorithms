@@ -1,0 +1,72 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "暗礁三：直接 3→5 切配置为何脑裂，以及 Joint Consensus 的双重多数派锁",
+  "subtitle": "把旧配置与新配置叠成过渡态 C_old,new，让任何选主与提交都必须同时通过两道安检门",
+  "width": 1060,
+  "body_height": 400,
+  "nodes": [
+    {
+      "id": "s1",
+      "label": "S1",
+      "tag": "旧配置成员",
+      "icon": "crown",
+      "tone": "blue",
+      "angle": -135
+    },
+    {
+      "id": "s2",
+      "label": "S2",
+      "tag": "旧配置成员",
+      "tone": "blue",
+      "angle": -45
+    },
+    {
+      "id": "s3",
+      "label": "S3",
+      "tag": "旧配置成员",
+      "tone": "green",
+      "angle": 18
+    },
+    {
+      "id": "s4",
+      "label": "S4",
+      "tag": "新加入节点",
+      "tone": "amber",
+      "angle": 90
+    },
+    {
+      "id": "s5",
+      "label": "S5",
+      "tag": "新加入节点",
+      "tone": "amber",
+      "angle": 162
+    }
+  ],
+  "groups": [
+    {
+      "label": "C_old 多数派 (2/3：S1, S2)",
+      "members": ["s1", "s2"],
+      "tone": "blue"
+    },
+    {
+      "label": "C_new 多数派 (3/5：S3, S4, S5)",
+      "members": ["s3", "s4", "s5"],
+      "tone": "red",
+      "dashed": true
+    }
+  ],
+  "side_notes": [
+    {
+      "title": "直接切换的致命空窗",
+      "text": "节点收到新配置的时间有先后：S1/S2 仍按 C_old 凑够 2/3 选出主 A；同一时刻 S3/S4/S5 按 C_new 凑够 3/5 选出主 B。两拨人零交集，瞬间双主脑裂。",
+      "tone": "red"
+    },
+    {
+      "title": "Joint Consensus 双重锁",
+      "text": "第一阶段先提交 C_old,new：任何日志与选票必须同时拿到 C_old 多数派 AND C_new 多数派；等 C_old,new 提交后再写入 C_new，彻底消除零交集窗口。",
+      "tone": "green"
+    }
+  ],
+  "note": "单节点逐个变更（Ongaro PhD §4.1）虽省去两阶段，但仍要求新主先提交一条当前任期日志后再受理配置变更（2015 年勘误）。"
+}

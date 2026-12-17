@@ -1,0 +1,118 @@
+{
+  "type": "log_tape",
+  "title": "WAL 强制刷盘清单对决：Presumed Nothing、Presumed Abort 与 Presumed Commit",
+  "subtitle": "IBM R* 团队通过改变「查无日志时的默认假设」，把只读与回滚路径的强制刷盘和 ACK 削到零",
+  "width": 1060,
+  "panels": [
+    {
+      "label": "模式一：经典 2PC（Presumed Nothing）— 无论成败，协调者与参与者都背满强制 fsync",
+      "replicas": [
+        {
+          "label": "协调者 (提交)",
+          "role": "1 次强刷 + 1 次异步",
+          "icon": "crown",
+          "tone": "blue",
+          "entries": [
+            { "idx": 1, "cmd": "发 Prepare", "state": "empty" },
+            { "idx": 2, "cmd": "收全员 YES", "state": "uncommitted" },
+            { "idx": 3, "cmd": "Commit刷盘", "state": "committed" },
+            { "idx": 4, "cmd": "发 Commit", "state": "uncommitted" },
+            { "idx": 5, "cmd": "收全员 ACK", "state": "empty" },
+            { "idx": 6, "cmd": "End(异步)", "state": "committed" }
+          ]
+        },
+        {
+          "label": "参与者 (提交)",
+          "role": "2 次强制 fsync",
+          "icon": "server",
+          "tone": "green",
+          "entries": [
+            { "idx": 1, "cmd": "Prep 刷盘", "state": "uncommitted" },
+            { "idx": 2, "cmd": "回 YES", "state": "empty" },
+            { "idx": 3, "cmd": "等裁决...", "state": "ghost" },
+            { "idx": 4, "cmd": "Commit刷盘", "state": "committed" },
+            { "idx": 5, "cmd": "释放行锁", "state": "committed" },
+            { "idx": 6, "cmd": "回 ACK", "state": "empty" }
+          ]
+        },
+        {
+          "label": "协调者 (回滚)",
+          "role": "1 次强制 fsync",
+          "icon": "crash",
+          "tone": "red",
+          "entries": [
+            { "idx": 1, "cmd": "收 NO/超时", "state": "conflict" },
+            { "idx": 2, "cmd": "Abort刷盘", "state": "conflict" },
+            { "idx": 3, "cmd": "发 Abort", "state": "conflict" },
+            { "idx": 4, "cmd": "等全员 ACK", "state": "ghost" },
+            { "idx": 5, "cmd": "End(异步)", "state": "empty" }
+          ]
+        }
+      ],
+      "callout": "哪怕一笔事务因为业务冲突回滚，协调者仍要强刷 Abort 日志并等所有参与者回传 ACK 才敢忘却状态。"
+    },
+    {
+      "label": "模式二：R* Presumed Abort (PA) — 工业标准默认选择，回滚与只读路径零强刷",
+      "replicas": [
+        {
+          "label": "协调者 (回滚)",
+          "role": "0 次 fsync / 免 ACK",
+          "icon": "crown",
+          "tone": "amber",
+          "entries": [
+            { "idx": 1, "cmd": "收 NO/超时", "state": "conflict" },
+            { "idx": 2, "cmd": "直接忘却", "state": "committed" },
+            { "idx": 3, "cmd": "发 Abort", "state": "conflict" },
+            { "idx": 4, "cmd": "不写日志", "state": "committed" },
+            { "idx": 5, "cmd": "查无=Abort", "state": "ghost" }
+          ]
+        },
+        {
+          "label": "只读参与者",
+          "role": "0 次 fsync / 退出",
+          "icon": "server",
+          "tone": "teal",
+          "entries": [
+            { "idx": 1, "cmd": "收 Prepare", "state": "empty" },
+            { "idx": 2, "cmd": "回ReadOnly", "state": "committed" },
+            { "idx": 3, "cmd": "立即释锁", "state": "committed" },
+            { "idx": 4, "cmd": "免二阶段", "state": "committed" }
+          ]
+        }
+      ],
+      "callout": "PA 只改变了「找不到日志时的缺省语义」：协调者重启后凡内存与磁盘查不到的事务，一律回复 Abort，成为 XA / SQL 标准事实赢家。"
+    },
+    {
+      "label": "模式三：R* Presumed Commit (PC) — 赌提交居多，但协调者必须先多刷一条 Collecting",
+      "replicas": [
+        {
+          "label": "协调者 (提交)",
+          "role": "2 次强刷 (多 Collect)",
+          "icon": "crown",
+          "tone": "purple",
+          "entries": [
+            { "idx": 1, "cmd": "Collect刷", "state": "uncommitted" },
+            { "idx": 2, "cmd": "发 Prepare", "state": "empty" },
+            { "idx": 3, "cmd": "Commit刷盘", "state": "committed" },
+            { "idx": 4, "cmd": "发 Commit", "state": "committed" },
+            { "idx": 5, "cmd": "免等 ACK", "state": "committed" }
+          ]
+        },
+        {
+          "label": "参与者 (提交)",
+          "role": "1 次强刷 (省 Commit)",
+          "icon": "server",
+          "tone": "blue",
+          "entries": [
+            { "idx": 1, "cmd": "Prep 刷盘", "state": "uncommitted" },
+            { "idx": 2, "cmd": "回 YES", "state": "empty" },
+            { "idx": 3, "cmd": "Commit异步", "state": "committed" },
+            { "idx": 4, "cmd": "免回 ACK", "state": "committed" }
+          ]
+        }
+      ],
+      "callout": "PC 虽省了参与者的 Commit 强刷与 ACK，却强迫协调者在发 Prepare 前额外强刷 Collecting 记录（否则崩溃失忆会误判提交），且只读事务反要记账，因此生产极少采用。"
+    }
+  ],
+  "note": "对比口径引自 Mohan, Lindsay & Obermarck, ACM TODS 1986 Table I；Presumed Abort 是 X/Open XA、ISO OSI-TP 与主流关系型数据库的默认优化。"
+}

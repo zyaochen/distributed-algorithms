@@ -1,0 +1,104 @@
+{
+  "type": "matrix_diff",
+  "title": "六大工业分布式事务架构对照：从 Percolator、Spanner 到 FoundationDB 与 Temporal",
+  "subtitle": "把协调形态、时钟源、隔离语义、跨区写延迟与致命短板拉到同一张刻度尺上，看清每条路线用什么换什么",
+  "width": 1300,
+  "name_col_width": 176,
+  "name_col_title": "系统 / 代表路线",
+  "columns": [
+    "协调方式与锁模型",
+    "时钟与定序来源",
+    "默认隔离级别",
+    "跨区写延迟(60ms WAN)",
+    "最大短板与工程暗礁",
+    "典型生产主战场"
+  ],
+  "col_weights": [1.15, 1.0, 0.9, 0.95, 1.25, 1.05],
+  "rows": [
+    {
+      "name": "Percolator / TiDB",
+      "subtitle": "去中心化 2PC + TSO",
+      "badge": "岔路一",
+      "tone": "blue",
+      "cells": [
+        "无状态客户端 + Primary Lock；TiDB 补充悲观锁、Async Commit 与 1PC",
+        "单点高可用 TSO（PD Raft 组批量分配单调时间戳）",
+        "快照隔离（SI），存在写偏斜风险",
+        "标准 2 WAN+1 Local = 121 ms；Async Commit 压近 1 WAN",
+        "TSO 跨洋授时受限；乐观模式高争用下重试雪崩；旧版遇 GC 需防读脏",
+        "同城/近距跨机房 HTAP、大规模 MySQL 兼容分布式 OLTP"
+      ]
+    },
+    {
+      "name": "Google Spanner",
+      "subtitle": "Paxos 上跑 2PC + TrueTime",
+      "badge": "岔路二",
+      "tone": "green",
+      "cells": [
+        "2PC 参与者与协调者皆为 Paxos 组；读写事务用严格 2PL",
+        "原子钟 + GPS TrueTime API，给出带界区间 [earliest, latest]",
+        "外部一致性（严格可串行化）+ 无锁快照读",
+        "2 WAN Paxos + 7 ms Commit Wait = 127 ms",
+        "高度依赖专用时钟硬件；长只读与大事务仍受 2PL 锁争用影响",
+        "全球跨洲核心账本、广告计费、云原生全局强一致数据库"
+      ]
+    },
+    {
+      "name": "CockroachDB",
+      "subtitle": "HLC + Parallel Commits",
+      "badge": "岔路二",
+      "tone": "teal",
+      "cells": [
+        "Multi-Raft + Write Intents + STAGING 事务记录并行提交",
+        "商用服务器 NTP/PTP 驱动的 HLC（MaxOffset 保护）",
+        "可串行化（Serializable，非跨键外部一致）",
+        "Parallel Commits 仅 1 WAN + 1 Local = 61 ms",
+        "时钟偏斜触发读重启；交互式事务高争用下可能反复重试",
+        "多云/商用机房全球部署的 PostgreSQL 兼容强一致 SQL"
+      ]
+    },
+    {
+      "name": "Calvin / FaunaDB",
+      "subtitle": "先定序后执行（无 2PC）",
+      "badge": "岔路三",
+      "tone": "purple",
+      "cells": [
+        "Sequencer 定序后各分片确定性加锁执行，彻底消灭 2PC",
+        "全局共识日志 Epoch 序列号（FaunaDB 曾基于 Raft/Calvin 变体）",
+        "严格可串行化（Strict Serializability）",
+        "1 WAN 定序 + 5 ms 攒批 = 65 ms（无 2PC 往返）",
+        "必须预知读写集；动态二级索引需侦察重跑；不支持客户端交互式长事务",
+        "高争用跨区 OLTP、固定模板存储过程交易与金融撮合"
+      ]
+    },
+    {
+      "name": "FoundationDB",
+      "subtitle": "存算解耦 + 内存 OCC",
+      "badge": "岔路三",
+      "tone": "slate",
+      "cells": [
+        "无状态 Proxy + 内存 Resolver 做 OCC 冲突检测 + 顺序日志落盘",
+        "Master/Sequencer 单调分配 Read/Commit Version（每秒百万级）",
+        "严格可串行化（Strict Serializability）",
+        "单域极低（数 ms）；跨区受日志同步与中心定序 RTT 约束",
+        "事务硬限时 5 秒、大小限 10 MB；不直接提供 SQL 优化器",
+        "云存储元数据底座（如 CloudKit）、Snowflake 及多层 KV 内核"
+      ]
+    },
+    {
+      "name": "Temporal / Seata",
+      "subtitle": "Saga 工作流与 TCC 补偿",
+      "badge": "岔路四",
+      "tone": "amber",
+      "cells": [
+        "事件溯源持久化执行引擎（Temporal）或全局 XID 协调（Seata TCC）",
+        "无全局快照时钟；靠本地分支状态机与 XID 幂等表保序",
+        "最终一致（ACD，放弃隔离性）",
+        "本地提交立刻返回，总链路异步推进（秒级至天级）",
+        "业务必须手写正向与补偿逻辑，并自补语义锁、空回滚与防悬挂",
+        "电商下单履约、跨三方支付/航旅预订、多微服务长周期编排"
+      ]
+    }
+  ],
+  "note": "跨区写延迟列依据 tools/sim.py txn 的统一模型（WAN RTT = 60 ms，Local RTT = 1 ms，TrueTime 2ε = 7 ms，Calvin 批处理 = 5 ms）核算。"
+}

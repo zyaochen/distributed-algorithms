@@ -1,0 +1,154 @@
+{
+  "type": "spacetime",
+  "title": "暗礁二与四：脑裂读脏数据、Pre-Vote 拦截风暴与 ReadIndex 线性读",
+  "subtitle": "分区隔离期间，旧主盲目本地读会吐脏数据；分区恢复后，没有 Pre-Vote 会把在任新主踹下台",
+  "width": 1080,
+  "lane_height": 96,
+  "nodes": [
+    {
+      "id": "cli",
+      "label": "Client",
+      "role": "发起线性读",
+      "icon": "clock",
+      "tone": "slate"
+    },
+    {
+      "id": "s1",
+      "label": "旧主 S1 (T1)",
+      "role": "被网线隔离",
+      "icon": "bolt",
+      "tone": "red"
+    },
+    {
+      "id": "s2",
+      "label": "Follower S2",
+      "role": "多数派成员",
+      "icon": "server",
+      "tone": "blue"
+    },
+    {
+      "id": "s3",
+      "label": "新主 S3 (T2)",
+      "role": "已提交 x=2",
+      "icon": "crown",
+      "tone": "green"
+    }
+  ],
+  "partitions": [
+    {
+      "after_row": 1,
+      "t1": 0.8,
+      "t2": 6.2,
+      "label": "网络分区：S1 与多数派 {S2, S3} 失联"
+    }
+  ],
+  "messages": [
+    {
+      "from": "cli",
+      "to": "s1",
+      "t1": 1.4,
+      "t2": 2.3,
+      "label": "Get(x)",
+      "mono": true,
+      "tone": "slate"
+    },
+    {
+      "from": "s1",
+      "to": "s2",
+      "t1": 2.6,
+      "t2": 4.2,
+      "label": "ReadIndex 心跳被丢弃",
+      "style": "drop",
+      "tone": "red"
+    },
+    {
+      "from": "s1",
+      "to": "s2",
+      "t1": 6.7,
+      "t2": 7.8,
+      "label": "PreVote(nextT=2)",
+      "mono": true,
+      "tone": "amber"
+    },
+    {
+      "from": "s2",
+      "to": "s1",
+      "t1": 8.0,
+      "t2": 9.1,
+      "label": "拒票(新主心跳活跃)",
+      "tone": "blue"
+    },
+    {
+      "from": "cli",
+      "to": "s3",
+      "t1": 8.8,
+      "t2": 9.8,
+      "label": "Get(x) 改走 S3",
+      "mono": true,
+      "tone": "green"
+    },
+    {
+      "from": "s3",
+      "to": "s2",
+      "t1": 10.0,
+      "t2": 10.8,
+      "label": "Heartbeat(RI=2)",
+      "mono": true,
+      "tone": "green"
+    },
+    {
+      "from": "s2",
+      "to": "s3",
+      "t1": 10.9,
+      "t2": 11.6,
+      "label": "ACK 确认领导权",
+      "tone": "green"
+    }
+  ],
+  "events": [
+    {
+      "node": "s3",
+      "t": 1.8,
+      "kind": "commit",
+      "label": "T2 提交 x=2",
+      "tone": "green",
+      "pos": "below"
+    },
+    {
+      "node": "s1",
+      "t": 4.6,
+      "kind": "gc_pause",
+      "t2": 5.8,
+      "label": "租约失效/自降"
+    },
+    {
+      "node": "s3",
+      "t": 11.8,
+      "kind": "commit",
+      "label": "安全返回 x=2",
+      "tone": "green",
+      "pos": "below"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "s1",
+      "t": 3.0,
+      "text": "旧主 S1：差点把过期的 x=1 返回去，还好 ReadIndex 心跳凑不够多数派，被迫闭嘴。",
+      "tone": "red"
+    },
+    {
+      "node": "s2",
+      "t": 7.5,
+      "text": "Follower S2：刚收到 S3 的心跳，PreVote 直接拒掉，别想拿大 Term 搞翻集群。",
+      "tone": "blue"
+    },
+    {
+      "node": "s3",
+      "t": 11.0,
+      "text": "新主 S3：ReadIndex 走 1 RTT 心跳确认，零时钟假设；若换 LeaseRead 则租约内直接读本地。",
+      "tone": "green"
+    }
+  ],
+  "note": "示意图。若改用 LeaseRead，须保证旧主租约期严格小于最小选举超时除以时钟漂移上界，且防御长 GC 停顿。"
+}

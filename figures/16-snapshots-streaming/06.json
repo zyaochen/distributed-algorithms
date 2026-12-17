@@ -1,0 +1,89 @@
+{
+  "type": "matrix_diff",
+  "title": "六大工业流处理系统容错与精确一次实现对照矩阵",
+  "subtitle": "同样打出 Exactly-Once 招牌，不同架构在快照切面、时间推进、反压韧性与外部事务边界上的取舍截然不同",
+  "width": 1160,
+  "name_col_width": 180,
+  "col_weights": [1.15, 0.95, 1.15, 1.05],
+  "columns": [
+    "容错与全局快照机制",
+    "时间与乱序模型",
+    "端到端精确一次实现",
+    "典型代价与失效边界"
+  ],
+  "rows": [
+    {
+      "name": "Apache Flink",
+      "subtitle": "ABS 异步屏障快照",
+      "badge": "Chandy-Lamport 直系",
+      "tone": "blue",
+      "cells": [
+        "源端周期注入 Barrier，沿 DAG 向下游传播；支持对齐（低体积）与 Flink 1.11 非对齐（抗反压录缓冲）",
+        "原生 Event Time + Watermark + Allowed Lateness + Side Output",
+        "可重放 Source + 快照绑定 RocksDB 增量状态 + 2PC Sink（或幂等写入）",
+        "2PC 下结果延迟至少等于一个快照周期；外部事务超时配置过短会静默丢数"
+      ]
+    },
+    {
+      "name": "Spark Structured Streaming",
+      "subtitle": "微批确定性重算",
+      "badge": "WAL + 幂等微批",
+      "tone": "amber",
+      "cells": [
+        "把流切成离散微批，Driver 写 WAL 锁定每批 Offset 区间；状态存 HDFS/S3 版本化 StateStore",
+        "支持 Event Time 与单调 Watermark，微批边界统一推进状态清理",
+        "批级确定性重算 + 幂等 Sink（如 Delta/Iceberg 事务表按 batchId 去重）",
+        "默认微批延迟在百毫秒至秒级；Real-time Mode 才逐步逼近毫秒级状态计算"
+      ]
+    },
+    {
+      "name": "Apache Kafka Streams",
+      "subtitle": "轻量库 + 事务日志",
+      "badge": "EOS 闭环",
+      "tone": "green",
+      "cells": [
+        "无全局协调快照，每个 Task 本地 RocksDB 变更异步镜像到 Kafka Changelog Topic",
+        "Event Time / Processing Time + 宽限期（Grace Period）处理迟到",
+        "靠 Kafka 事务将「消费位移 + 本地状态 Changelog + 输出消息」原子绑定在同一笔事务",
+        "仅限 Kafka-to-Kafka 闭环；出站写外部数据库立即丧失事务原子性，需另配幂等"
+      ]
+    },
+    {
+      "name": "Google Dataflow / MillWheel",
+      "subtitle": "逐键强一致持久化",
+      "badge": "水位线鼻祖",
+      "tone": "purple",
+      "cells": [
+        "按 Key 分片执行，每条记录更新状态、生产下游消息与唯一 ID 去重表，原子落盘到 Spanner/Bigtable",
+        "提出经典 Dataflow 四维模型（What/Where/When/How）与分布式低水位线",
+        "强一致持久化状态 + 唯一记录 ID 幂等去重 + 强单主租约防僵尸写",
+        "无需全局同步屏障，天然免疫反压卡快照，但逐条写远端存储 I/O 与成本高"
+      ]
+    },
+    {
+      "name": "RisingWave",
+      "subtitle": "存算分离屏障数据库",
+      "badge": "S3 增量 Hummock",
+      "tone": "teal",
+      "cells": [
+        "直接采用 Chandy-Lamport 屏障快照（默认 1 秒一次），脏状态增量刷进共享对象存储 S3/GCS",
+        "内置 SQL Watermark 与增量物化视图维护，读请求直接锚定最新已完成快照",
+        "Epoch 级原子快照 + 下游 Sink Decoupling 批提交，重启只丢至多约 1 秒未落盘状态",
+        "计算节点完全无本地持久化负担、扩缩容快，但高吞吐下依赖对象存储合并压缩吞吐"
+      ]
+    },
+    {
+      "name": "Apache Storm / Trident",
+      "subtitle": "XOR 异或树 / 微批事务",
+      "badge": "历史参照系",
+      "tone": "slate",
+      "cells": [
+        "原生 Storm 用轻量 Acker XOR 异或树追踪元组血缘（仅 At-Least-Once）；Trident 退回微批强序提交",
+        "早期仅依赖处理时间，缺乏一等 Watermark 与复杂乱序修正机制",
+        "Trident 为每批分配单调 TxID，要求状态库按严格递增顺序提交事务",
+        "Trident 强序提交在大规模集群下成为吞吐瓶颈，已被 ABS 与微批引擎全面取代"
+      ]
+    }
+  ],
+  "note": "对比依据 Carbone et al. (VLDB 2017)、Armbrust et al. (SIGMOD 2018)、Wang et al. (SIGMOD 2021)、Akidau et al. (VLDB 2013/2015)、Toshniwal et al. (SIGMOD 2014) 与 RisingWave 文档。"
+}

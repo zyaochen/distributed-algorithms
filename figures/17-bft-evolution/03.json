@@ -1,0 +1,88 @@
+{
+  "type": "spacetime",
+  "title": "PBFT 稳态三阶段与视图切换：O(N²) 广播如何滚成 O(N³) 风暴",
+  "subtitle": "正常路径靠两轮全互联投票保证单视图唯一性与跨视图持久性；一旦主节点疑似作恶，View Change 立刻引爆立方级消息洪峰",
+  "width": 1100,
+  "lane_height": 84,
+  "nodes": [
+    {
+      "id": "C",
+      "label": "Client",
+      "role": "等 f+1 份一致回包",
+      "icon": "clock",
+      "tone": "slate"
+    },
+    {
+      "id": "R0",
+      "label": "Primary R0",
+      "role": "View v 主节点",
+      "icon": "crown",
+      "tone": "blue"
+    },
+    {
+      "id": "R1",
+      "label": "Replica R1",
+      "role": "诚实副本 (下任主)",
+      "icon": "server",
+      "tone": "green"
+    },
+    {
+      "id": "R2",
+      "label": "Replica R2",
+      "role": "诚实副本",
+      "icon": "server",
+      "tone": "teal"
+    },
+    {
+      "id": "R3",
+      "label": "Replica R3",
+      "role": "拜占庭节点 (作恶/沉默)",
+      "icon": "bolt",
+      "tone": "red"
+    }
+  ],
+  "messages": [
+    {"from": "C", "to": "R0", "t1": 0.4, "t2": 1.2, "label": "Request(op)", "tone": "slate", "mono": true},
+    {"from": "R0", "to": "R1", "t1": 1.4, "t2": 2.2, "label": "Pre-Prepare(v,n,d)", "tone": "blue", "mono": true},
+    {"from": "R0", "to": "R2", "t1": 1.4, "t2": 2.4, "tone": "blue"},
+    {"from": "R0", "to": "R3", "t1": 1.4, "t2": 2.3, "style": "dashed", "tone": "red"},
+
+    {"from": "R1", "to": "R2", "t1": 2.8, "t2": 3.7, "label": "Prepare 全互联 O(N²)", "tone": "green", "label_pos": 0.55},
+    {"from": "R2", "to": "R1", "t1": 2.8, "t2": 3.8, "tone": "teal"},
+    {"from": "R1", "to": "R0", "t1": 2.9, "t2": 3.7, "tone": "green"},
+    {"from": "R2", "to": "R0", "t1": 2.9, "t2": 3.8, "tone": "teal"},
+
+    {"from": "R0", "to": "R1", "t1": 4.4, "t2": 5.3, "label": "Commit 全互联 O(N²)", "tone": "purple", "label_pos": 0.42},
+    {"from": "R1", "to": "R2", "t1": 4.4, "t2": 5.3, "tone": "purple"},
+    {"from": "R2", "to": "R1", "t1": 4.5, "t2": 5.4, "tone": "purple"},
+    {"from": "R2", "to": "R0", "t1": 4.5, "t2": 5.4, "tone": "purple"},
+
+    {"from": "R1", "to": "C", "t1": 5.8, "t2": 6.6, "label": "Reply (凑齐 f+1)", "tone": "green"},
+    {"from": "R2", "to": "C", "t1": 5.9, "t2": 6.7, "tone": "teal"},
+
+    {"from": "R2", "to": "R1", "t1": 7.6, "t2": 8.4, "label": "View-Change(v+1, P-sets)", "tone": "amber", "label_pos": 0.5},
+    {"from": "R1", "to": "R2", "t1": 8.8, "t2": 9.6, "label": "New-View(2f+1 VC) -> O(N³)", "tone": "red", "label_pos": 0.52},
+    {"from": "R1", "to": "R0", "t1": 8.8, "t2": 9.6, "tone": "red", "style": "dashed"}
+  ],
+  "events": [
+    {"node": "R1", "t": 4.1, "kind": "event", "label": "Prepared (2f+1)", "tone": "green", "pos": "above"},
+    {"node": "R1", "t": 5.6, "kind": "commit", "label": "Committed", "tone": "green", "pos": "above"},
+    {"node": "R0", "t": 7.1, "kind": "crash", "label": "主节点超时/作恶", "tone": "red", "pos": "above"},
+    {"node": "R3", "t": 3.4, "kind": "event", "label": "静默不回复", "tone": "red", "pos": "below"}
+  ],
+  "callouts": [
+    {
+      "node": "R1",
+      "t": 4.8,
+      "text": "两轮全员广播缺一不可：Prepare 锁死单视图全序，Commit 保证跨 View Change 后已提交值绝不丢失。",
+      "tone": "blue"
+    },
+    {
+      "node": "R1",
+      "t": 9.0,
+      "text": "切主风暴来源：每个 View-Change 带 2f+1 条 Prepare 证据，新主打包 2f+1 份广播给全网，总通信量飙至 O(N³)。",
+      "tone": "red"
+    }
+  ],
+  "note": "基于 Castro & Liskov (OSDI 1999) PBFT 协议流程；N=4, f=1 时稳态需要 3 阶段（1 次广播 + 2 次全互联），客户收到 f+1=2 份一致回复即确认安全执行。"
+}

@@ -1,0 +1,47 @@
+{
+  "type": "evolution_chain",
+  "title": "从 Paxos 晦涩迷宫到 Raft 可理解性革命的三级演进",
+  "subtitle": "斯坦福课堂上 43 名学生用脚投票后，共识协议第一次把可理解性当成一等设计目标",
+  "steps": [
+    {
+      "era": "1998–2006",
+      "title": "Basic 与 Multi-Paxos",
+      "problem": "异步容错共识缺清晰工程蓝图，论文到代码留白巨大",
+      "breakthrough": "两阶段 Quorum 交集从数学上奠定安全下界",
+      "new_pain": "Chubby 团队直言：论文与生产实现间存在巨大鸿沟",
+      "paper": "Lamport 1998 / Chandra et al. 2007",
+      "tone": "blue"
+    },
+    {
+      "era": "2013–2014",
+      "title": "Raft 论文（ATC 2014）",
+      "problem": "学生与工程师普遍读不懂、写不对 Paxos",
+      "breakthrough": "强单主 + 单调任期 + 日志匹配，把选主与复制解耦",
+      "new_pain": "教科书版省略了 Pre-Vote、ReadIndex 与成员变更细坑",
+      "paper": "Ongaro & Ousterhout, USENIX ATC 2014",
+      "tone": "green"
+    },
+    {
+      "era": "2014–2026",
+      "title": "工业加固版 Raft",
+      "problem": "生产网抖动、长 GC、时钟漂移与读热点接连撞上暗礁",
+      "breakthrough": "补齐 Pre-Vote / CheckQuorum / Joint Consensus / LeaseRead",
+      "new_pain": "不同业务取舍让同一篇论文分化成多套工业变种",
+      "paper": "Ongaro PhD 2014 / etcd / TiKV / CockroachDB",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "斯坦福课堂 A/B 测验",
+      "text": "43 名高校学生分别学习 Paxos 与 Raft 后闭卷考试，Raft 平均分高出 4.9 分；33 人完成双卷，其中 25 人直言更愿用 Raft 写系统。",
+      "tone": "amber"
+    },
+    {
+      "title": "十年后的学术复盘",
+      "text": "Heidi Howard 在 PaPoC 2020 指出：核心算法差异没想象中大，Raft 赢在选主更轻量且论文写得像可直接照抄的工程说明书。",
+      "tone": "teal"
+    }
+  ],
+  "note": "历史数据引自 Ongaro & Ousterhout (USENIX ATC 2014) 第 9 节用户研究与 Howard & Mortier (PaPoC 2020)。"
+}

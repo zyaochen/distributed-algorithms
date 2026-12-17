@@ -1,0 +1,90 @@
+{
+  "type": "decision_tree",
+  "title": "打破「CAP 三选二」迷思：面向真实分区的架构取舍决策树",
+  "subtitle": "把「网络一定会分区」作为既定事实，再按非单调状态、分区容忍度与稳态延迟预算逐层收敛",
+  "width": 1120,
+  "nodes": [
+    {
+      "id": "q0",
+      "kind": "question",
+      "label": "业务逻辑能否写成逻辑单调程序 (CALM)？"
+    },
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "跨区断网分区时，能否接受少数派短暂拒写？"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "无分区正常期，能否承受跨节点多数派 RTT？"
+    },
+    {
+      "id": "c_calm",
+      "kind": "choice",
+      "label": "无协调单调架构 (CRDT / 集合并集)",
+      "detail": "只增不减、满足交换结合幂等，绕开共识协调实现零等待收敛",
+      "tone": "green"
+    },
+    {
+      "id": "c_pael",
+      "kind": "choice",
+      "label": "PA/EL 高可用低延迟 (Dynamo / Cassandra)",
+      "detail": "孤岛照常接写，业务层显式承接冲突合并、补偿或容忍短时脏读",
+      "tone": "amber"
+    },
+    {
+      "id": "c_pcec",
+      "kind": "choice",
+      "label": "PC/EC 强一致共识 (etcd / Spanner / TiKV)",
+      "detail": "元数据、分布式锁、账本防超扣首选；少数派停写换全局唯一真相",
+      "tone": "blue"
+    },
+    {
+      "id": "c_pcel",
+      "kind": "choice",
+      "label": "PC/EL 写强读弱 (ZK 默认读 / 主从异步读)",
+      "detail": "写入走多数派防脑裂，读请求按需放宽到会话一致或有界陈旧降延迟",
+      "tone": "purple"
+    }
+  ],
+  "edges": [
+    {
+      "from": "q0",
+      "to": "c_calm",
+      "label": "可以（如购物车合并、点赞计数）",
+      "tone": "green"
+    },
+    {
+      "from": "q0",
+      "to": "q1",
+      "label": "否（含扣减/唯一键/锁等非单调操作）",
+      "tone": "blue"
+    },
+    {
+      "from": "q1",
+      "to": "c_pael",
+      "label": "不能拒写（可用性压倒一切）",
+      "tone": "amber"
+    },
+    {
+      "from": "q1",
+      "to": "q2",
+      "label": "可以拒写（绝不接受脑裂分叉）",
+      "tone": "blue"
+    },
+    {
+      "from": "q2",
+      "to": "c_pcec",
+      "label": "可以（读写均需线性一致）",
+      "tone": "blue"
+    },
+    {
+      "from": "q2",
+      "to": "c_pcel",
+      "label": "读延迟敏感（可接受读略旧或会话一致）",
+      "tone": "purple"
+    }
+  ],
+  "note": "面试常问「为什么不选 CA」——在跨机房多节点系统里，不存在可以关掉分区 P 的开关；所谓 CA 要么是单机数据库，要么是在默默祈祷网线永远不断。"
+}

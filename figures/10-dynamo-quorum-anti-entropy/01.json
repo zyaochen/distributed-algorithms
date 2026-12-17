@@ -1,0 +1,75 @@
+{
+  "type": "evolution_chain",
+  "title": "无主复制四十年演进与大反转：从 Gifford 投票到 Dynamo 再回潮 Paxos 单主",
+  "subtitle": "为了保住黑五购物车永不拒绝写入，工程界一路放宽法定人数，最终却在应用冲突泥潭前重新向单主共识靠拢",
+  "cols": 3,
+  "steps": [
+    {
+      "era": "1979",
+      "title": "Gifford 加权投票",
+      "problem": "单副本怕宕机，全副本同步写一旦掉一台机器就全线卡死",
+      "breakthrough": "提出读写法定人数交集不等式 W+R>N 与 W>N/2，用数学交集保一致",
+      "new_pain": "假设静态成员表，网络分区时无法同时保住读写高可用",
+      "paper": "Gifford, ACM SOSP 1979",
+      "tone": "blue"
+    },
+    {
+      "era": "1995",
+      "title": "ABD 原子寄存器",
+      "problem": "异步网络下即使严格满足 W+R>N，并发读仍会出现新值退回旧值",
+      "breakthrough": "证明读操作必须在返回前把最高版本写回多数派，才能实现线性一致",
+      "new_pain": "强读多花一轮网络 RTT，许多工业系统为了尾延迟悄悄砍掉写回",
+      "paper": "Attiya, Bar-Noy & Dolev, JACM 1995",
+      "tone": "teal"
+    },
+    {
+      "era": "2007",
+      "title": "Amazon Dynamo",
+      "problem": "购物旺季跨机房抖动若拒绝写购物车，每分钟都在直接流失订单",
+      "breakthrough": "一致性哈希 + Sloppy Quorum + 提示移交 + 向量时钟 + Merkle 反熵",
+      "new_pain": "应用层被迫手写兄弟版本合并逻辑，且集群节点扩缩与运维极其繁重",
+      "paper": "DeCandia et al., ACM SOSP 2007",
+      "tone": "amber"
+    },
+    {
+      "era": "2008–2010",
+      "title": "Cassandra & Riak",
+      "problem": "开源生态急需无单点瓶颈、可跨数据中心线性扩展的分布式存储引擎",
+      "breakthrough": "Cassandra 融合 Bigtable LSM 与 Dynamo 环；Riak 落地 DVV 兄弟冲突",
+      "new_pain": "墓碑堆积拖垮读性能，节点超期失联还会引发僵尸数据复活事故",
+      "paper": "Lakshman & Malik 2010 / Basho Riak",
+      "tone": "green"
+    },
+    {
+      "era": "2015–2024",
+      "title": "ScyllaDB & Accord",
+      "problem": "JVM GC 尖刺与四轮 Paxos LWT 拖垮尾延迟，动态分片冲击静态 Merkle 树",
+      "breakthrough": "ScyllaDB 用 C++ Share-Nothing 与 Raft 管元数据；Cassandra 推进 Accord",
+      "new_pain": "无主宽列模型仍依赖周期性反熵修复与严格的宽限期治理纪律",
+      "paper": "ScyllaDB Tablets / CEP-15 Accord",
+      "tone": "purple"
+    },
+    {
+      "era": "2012–2022",
+      "title": "Amazon DynamoDB",
+      "problem": "外部云客户痛恨自己合并冲突，且 Sloppy Quorum 难以支撑强一致事务",
+      "breakthrough": "保留 Dynamo 品牌，底层彻底转向 Multi-Paxos 单主复制与主节点租约",
+      "new_pain": "分区期间局部不可达分片牺牲写可用性，换回简洁语义与百万级吞吐",
+      "paper": "Elhemali et al., USENIX ATC 2022",
+      "tone": "red"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "史上最著名的「架构逆转」",
+      "text": "2007 年 Amazon 用 Dynamo 论文点燃了全球无主最终一致浪潮，但五年后自己推出托管服务 DynamoDB 时，却悄悄把核心复制换回了 Multi-Paxos 单主架构，2022 年 ATC 论文正式公开了这段转向。",
+      "tone": "amber"
+    },
+    {
+      "title": "W+R>N 并非线性一致护身符",
+      "text": "Gifford 的交集公式只保证读集合与写集合至少重合一个节点，却防不住并发写尚未扩散完成时的读翻转、Sloppy 漂移绕开交集以及节点丢盘后的版本回退。",
+      "tone": "teal"
+    }
+  ],
+  "note": "演进脉络综合 Gifford SOSP 1979、ABD JACM 1995、Dynamo SOSP 2007、Cassandra LADIS 2009、ScyllaDB 文档与 DynamoDB ATC 2022 一手文献。"
+}

@@ -1,0 +1,78 @@
+{
+  "type": "decision_tree",
+  "title": "原子提交架构选型决策树：什么时候用 2PC，什么时候绕开它",
+  "subtitle": "先尽量把写操作收进单共识组，必须跨组强原子时再选「共识协调者 + RTT 折叠」，切忌盲目上 3PC",
+  "width": 1080,
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "写操作能否收敛到单分片或单共识组？",
+      "tone": "amber"
+    },
+    {
+      "id": "c_local",
+      "kind": "choice",
+      "label": "单机 ACID / 单组 Raft 或 Paxos",
+      "detail": "零跨组 2PC 开销，靠合理分区键（如按租户/账户分片）优先化解",
+      "tone": "green"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "业务能否接受最终一致与补偿事务？",
+      "tone": "amber"
+    },
+    {
+      "id": "c_saga",
+      "kind": "choice",
+      "label": "Saga / TCC / Outbox 消息表",
+      "detail": "无跨服务长锁阻塞，适合跨组织调用与长流程（详见 DIST-13）",
+      "tone": "teal"
+    },
+    {
+      "id": "q3",
+      "kind": "question",
+      "label": "所有参与方是否由同一分布式引擎托管？",
+      "tone": "amber"
+    },
+    {
+      "id": "c_modern",
+      "kind": "choice",
+      "label": "2PC-over-Consensus + RTT 折叠",
+      "detail": "Spanner 2PC-over-Paxos / CRDB Parallel Commits / TiDB Async Commit & 1PC",
+      "tone": "blue"
+    },
+    {
+      "id": "q4",
+      "kind": "question",
+      "label": "异构库跨资源：能否接受阻塞巡检与人工兜底？",
+      "tone": "amber"
+    },
+    {
+      "id": "c_xa",
+      "kind": "choice",
+      "label": "Presumed Abort XA + 高可用 TM",
+      "detail": "TM 日志高可靠存储 + 悬挂事务监控告警，严控事务耗时与锁粒度",
+      "tone": "purple"
+    },
+    {
+      "id": "c_3pc",
+      "kind": "anti_pattern",
+      "label": "反模式：真实网络上线教科书 3PC",
+      "detail": "异步分区下超时即触发脑裂提交/回滚，拿安全性换来虚假的无阻塞",
+      "tone": "red"
+    }
+  ],
+  "edges": [
+    { "from": "q1", "to": "c_local", "label": "能收敛", "tone": "green" },
+    { "from": "q1", "to": "q2", "label": "必须跨分片", "tone": "slate" },
+    { "from": "q2", "to": "c_saga", "label": "能接受补偿", "tone": "teal" },
+    { "from": "q2", "to": "q3", "label": "必须强原子", "tone": "slate" },
+    { "from": "q3", "to": "c_modern", "label": "同构引擎", "tone": "blue" },
+    { "from": "q3", "to": "q4", "label": "异构数据库", "tone": "slate" },
+    { "from": "q4", "to": "c_xa", "label": "能运维兜底", "tone": "purple" },
+    { "from": "q4", "to": "c_3pc", "label": "妄图靠 3PC 消阻塞", "tone": "red" }
+  ],
+  "note": "异构 XA 场景若还要求跨库全局一致读（无读偏斜），常规 XA 无法提供，应转向分布式 NewSQL 数据库或业务层版本号快照。"
+}

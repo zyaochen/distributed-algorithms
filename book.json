@@ -1,0 +1,22 @@
+{
+  "title": "分布式算法演进录",
+  "github_user": "zyaochen",
+  "repo": "distributed-algorithms",
+  "author": "陈子瑶",
+  "description": "从纸上难题到工业变种：分布式算法的历史演进、企业源码级魔改差异、场景选型与可运行仿真。",
+  "prefix": "DIST",
+  "stages": [
+    "时间与不可能",
+    "强一致与共识",
+    "数据分布与弱一致",
+    "事务与协调",
+    "大规模集群与前沿"
+  ],
+  "min_chars": 20000,
+  "max_chars": 45000,
+  "min_figs": 6,
+  "min_refs": 15,
+  "min_runbook_items": 0,
+  "max_inline_bold": 4,
+  "max_contrast": 2
+}

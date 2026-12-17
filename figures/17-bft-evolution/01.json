@@ -1,0 +1,88 @@
+{
+  "type": "evolution_chain",
+  "title": "拜占庭容错的四十八年演进：从两将军难题到 DAG-BFT",
+  "subtitle": "从纸面不可能定理到 17 年学术冬眠，再经 PBFT 破冰与现代分布式账本驱动，协议复杂度从指数级一路压回线性",
+  "width": 1120,
+  "cols": 3,
+  "steps": [
+    {
+      "era": "1978",
+      "title": "Two Generals Problem",
+      "problem": "两支军队隔着敌谷靠信使约总攻时间，信使随时可能被截杀",
+      "breakthrough": "Jim Gray 给出经典归谬：不可靠链路上不存在有限轮确定性共识",
+      "new_pain": "证明了链路上界，但尚未回答「节点本身会撒谎伪造」怎么办",
+      "paper": "Gray, LNCS 60, 1978",
+      "tone": "slate"
+    },
+    {
+      "era": "1980–1982",
+      "title": "Byzantine Generals",
+      "problem": "机载容错计算机不仅会宕机，还可能发出自相矛盾的错误信号",
+      "breakthrough": "Pease/Shostak/Lamport 证出无签名 3f+1 紧下界，提出口头/签名协议",
+      "new_pain": "依赖强同步假设且口头协议消息呈指数级 O(N^{f+1})，完全没法进机房",
+      "paper": "Lamport, Shostak & Pease, ACM TOPLAS 1982",
+      "tone": "red"
+    },
+    {
+      "era": "1999",
+      "title": "PBFT 破冰实用化",
+      "problem": "拜占庭容错在学术界坐了十七年冷板凳，被普遍视为纸上谈兵",
+      "breakthrough": "Castro & Liskov 在部分同步下做出 O(N²) 稳态共识，跑通真实 NFS",
+      "new_pain": "视图切换 View Change 复杂度飙至 O(N³)，节点超过 20 台便捉襟见肘",
+      "paper": "Castro & Liskov, USENIX OSDI 1999",
+      "tone": "blue"
+    },
+    {
+      "era": "2008",
+      "title": "Nakamoto PoW 范式分叉",
+      "problem": "经典 BFT 必须预先锁定已知成员名单，无法应对开放网络女巫攻击",
+      "breakthrough": "用工作量证明 + 最长链规则打破准入壁垒，以算力投票替代静态身份",
+      "new_pain": "丧失确定性终局（仅概率安全）、能耗惊人且吞吐极低（个位数 TPS）",
+      "paper": "Satoshi Nakamoto, 2008",
+      "tone": "amber"
+    },
+    {
+      "era": "2014–2018",
+      "title": "Tendermint / CometBFT",
+      "problem": "开放账本与多机构联盟渴望毫秒至秒级确定性终局，拒绝漫长等待确认",
+      "breakthrough": "借 PoS 权益准入复活经典 BFT，逐块轮换主节点 + Polka 锁消除重型切主",
+      "new_pain": "全员 Gossip 投票仍是 O(N²)，验证者集通常锁定在 100–200 台区间",
+      "paper": "Buchman, Kwon & Milosevic, 2016–2018",
+      "tone": "green"
+    },
+    {
+      "era": "2019",
+      "title": "HotStuff 线性切主",
+      "problem": "PBFT 与 Tendermint 换主代价高昂，无法高频轮换主节点与平滑扩编",
+      "breakthrough": "引入 Pre-Commit 第三阶段 + 星型门限签名，把 View Change 压回 O(N) 并流水线化",
+      "new_pain": "多出一轮网络往返延迟；后续 Jolteon / HotStuff-2 进一步压缩至两链",
+      "paper": "Yin et al., ACM PODC 2019",
+      "tone": "purple"
+    }
+  ],
+  "branches": [
+    {
+      "title": "DAG-BFT（Narwhal-Bullshark / Mysticeti）",
+      "detail": "彻底把「数据广播」与「共识定序」拆开：所有节点并发发块织成因果 DAG，排序层零额外消息即可本地解出全序，直奔十万级 TPS。",
+      "tone": "teal"
+    },
+    {
+      "title": "解耦与混合路线（Fabric / Ethereum Gasper）",
+      "detail": "Fabric 用执行-排序-验证把互信留给背书、排序回归 CFT；Ethereum 用 LMD-GHOST 保百万验证者出块活性、Casper FFG 定期铸造 BFT 终局。",
+      "tone": "blue"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "为何改名叫「拜占庭」",
+      "text": "Lamport 最初起名叫「阿尔巴尼亚将军问题」，因为当时阿尔巴尼亚与西方隔绝，他以为不会冒犯谁。结果同事提醒他冷战政治敏感，这才换成已消失的拜占庭帝国——好让历史上谁都别对号入座。",
+      "tone": "amber"
+    },
+    {
+      "title": "十七年学术冬眠的真相",
+      "text": "1982 到 1999 年间机房里几乎没人部署 BFT：一方面指数级通信不可落地，另一方面单机构内网用 2f+1 的 CFT 加校验和便宜得多。直到跨信任域多方账本出现，BFT 才迎来第二春。",
+      "tone": "teal"
+    }
+  ],
+  "note": "演进脉络综合 Gray (1978)、Lamport 等 (1982)、Castro & Liskov (1999)、Nakamoto (2008)、Buchman 等 (2018)、Yin 等 (2019) 与 Danezis 等 (2022) 一手文献。"
+}

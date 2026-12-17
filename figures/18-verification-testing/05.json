@@ -1,0 +1,102 @@
+{
+  "type": "log_tape",
+  "title": "真实并发 CI 偶现幽灵故障 vs DST 单种子 100% 精准复现",
+  "subtitle": "同样是主备复制在乱序+连续丢包下发生状态撕裂，非确定性 CI 靠撞大运，DST 靠一颗种子永久定格现场",
+  "width": 1120,
+  "panels": [
+    {
+      "label": "A. 传统真实网络集成测试（万分之一触发概率，重跑即消失的 Heisenbug）",
+      "replicas": [
+        {
+          "label": "CI Run #1",
+          "role": "深夜偶发红灯",
+          "tone": "red",
+          "icon": "bolt",
+          "entries": [
+            {"idx": 1, "cmd": "OK p=1,b=1", "state": "committed"},
+            {"idx": 2, "cmd": "GC 3.8s", "state": "ghost"},
+            {"idx": 3, "cmd": "REORDER", "state": "uncommitted"},
+            {"idx": 4, "cmd": "DROP x4", "state": "conflict"},
+            {"idx": 5, "cmd": "BUG gap=4", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "CI Run #2",
+          "role": "本地加日志重跑",
+          "tone": "green",
+          "icon": "server",
+          "entries": [
+            {"idx": 1, "cmd": "OK p=1,b=1", "state": "committed"},
+            {"idx": 2, "cmd": "OK p=2,b=2", "state": "committed"},
+            {"idx": 3, "cmd": "OK p=3,b=3", "state": "committed"},
+            {"idx": 4, "cmd": "DROP x1", "state": "uncommitted"},
+            {"idx": 5, "cmd": "PASS 绿灯", "state": "committed"}
+          ]
+        },
+        {
+          "label": "CI Run #3",
+          "role": "关闭工单：无法复现",
+          "tone": "slate",
+          "icon": "server",
+          "entries": [
+            {"idx": 1, "cmd": "OK p=1,b=1", "state": "committed"},
+            {"idx": 2, "cmd": "OK p=2,b=2", "state": "committed"},
+            {"idx": 3, "cmd": "REORDER", "state": "uncommitted"},
+            {"idx": 4, "cmd": "OK p=4,b=4", "state": "committed"},
+            {"idx": 5, "cmd": "PASS 绿灯", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "线程调度、网卡抖动与系统时钟每次都不同，加一行 print 日志甚至直接改变时序，让缺陷藏回暗处。"
+    },
+    {
+      "label": "B. 确定性仿真 DST（tools/sim.py dst：seed=42 安全通过，seed=12 两次运行逐事件一致）",
+      "replicas": [
+        {
+          "label": "DST seed=42",
+          "role": "13 事件 · 无触发",
+          "tone": "blue",
+          "icon": "clock",
+          "entries": [
+            {"idx": 1, "cmd": "t=1 REORD", "state": "uncommitted"},
+            {"idx": 4, "cmd": "t=4 REORD", "state": "uncommitted"},
+            {"idx": 5, "cmd": "t=5 gap=2", "state": "uncommitted"},
+            {"idx": 6, "cmd": "t=6 DROP", "state": "ghost"},
+            {"idx": 7, "cmd": "t=7 DROP", "state": "ghost"},
+            {"idx": 9, "cmd": "t=9 DROP", "state": "committed"}
+          ]
+        },
+        {
+          "label": "DST seed=12 #1",
+          "role": "第 1 次执行",
+          "tone": "amber",
+          "icon": "bolt",
+          "entries": [
+            {"idx": 2, "cmd": "t=2 REORD", "state": "uncommitted"},
+            {"idx": 3, "cmd": "t=3 DROP", "state": "ghost"},
+            {"idx": 7, "cmd": "t=7..10 DROP", "state": "ghost"},
+            {"idx": 14, "cmd": "t=14 gap=3", "state": "uncommitted"},
+            {"idx": 18, "cmd": "t=18 REORD", "state": "conflict"},
+            {"idx": 19, "cmd": "t=19 BUG=4", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "DST seed=12 #2",
+          "role": "第 2 次 100% 重放",
+          "tone": "amber",
+          "icon": "bolt",
+          "entries": [
+            {"idx": 2, "cmd": "t=2 REORD", "state": "uncommitted"},
+            {"idx": 3, "cmd": "t=3 DROP", "state": "ghost"},
+            {"idx": 7, "cmd": "t=7..10 DROP", "state": "ghost"},
+            {"idx": 14, "cmd": "t=14 gap=3", "state": "uncommitted"},
+            {"idx": 18, "cmd": "t=18 REORD", "state": "conflict"},
+            {"idx": 19, "cmd": "t=19 BUG=4", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "同一颗种子（--seed 12）永远生成完全相同的 14 条事件轨迹，工程师可以直接挂调试器单步直达 t=19 案发现场。"
+    }
+  ],
+  "note": "面板 B 数据与本章 tools/sim.py dst 真实输出逐字一致（seed=42 记录 13 条事件未触发缺陷；seed=12 记录 14 条事件并在 t=19 触发 gap=4，deterministic_replay_identical=true）。"
+}

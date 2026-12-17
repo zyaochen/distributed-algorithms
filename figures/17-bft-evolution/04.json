@@ -1,0 +1,91 @@
+{
+  "type": "spacetime",
+  "title": "HotStuff 星型拓扑与三阶段流水线：把视图切换砍回线性 O(N)",
+  "subtitle": "所有副本只与当前主节点单线收发，主节点用门限签名把 2f+1 张选票压成定长 QC；借第三阶段解锁安全约束，实现 O(N) 切主",
+  "width": 1100,
+  "lane_height": 84,
+  "nodes": [
+    {
+      "id": "L1",
+      "label": "Leader v",
+      "role": "星型聚合者 (View v)",
+      "icon": "crown",
+      "tone": "blue"
+    },
+    {
+      "id": "L2",
+      "label": "Leader v+1",
+      "role": "流水线接棒主节点",
+      "icon": "crown",
+      "tone": "purple"
+    },
+    {
+      "id": "R1",
+      "label": "Replica 1",
+      "role": "诚实投票副本",
+      "icon": "server",
+      "tone": "green"
+    },
+    {
+      "id": "R2",
+      "label": "Replica 2",
+      "role": "诚实投票副本",
+      "icon": "server",
+      "tone": "teal"
+    },
+    {
+      "id": "R3",
+      "label": "Replica 3",
+      "role": "诚实投票副本",
+      "icon": "server",
+      "tone": "amber"
+    }
+  ],
+  "messages": [
+    {"from": "L1", "to": "R1", "t1": 0.6, "t2": 1.3, "label": "Prepare: B1 + highQC", "tone": "blue", "label_pos": 0.5},
+    {"from": "L1", "to": "R2", "t1": 0.6, "t2": 1.4, "tone": "blue"},
+    {"from": "L1", "to": "R3", "t1": 0.6, "t2": 1.5, "tone": "blue"},
+
+    {"from": "R1", "to": "L1", "t1": 1.7, "t2": 2.4, "label": "部分签名 Vote(B1) O(N)", "tone": "green", "label_pos": 0.52},
+    {"from": "R2", "to": "L1", "t1": 1.8, "t2": 2.5, "tone": "teal"},
+    {"from": "R3", "to": "L1", "t1": 1.9, "t2": 2.6, "tone": "amber"},
+
+    {"from": "L1", "to": "R1", "t1": 3.2, "t2": 3.9, "label": "Pre-Commit: B2 + QC(B1)", "tone": "blue", "label_pos": 0.52},
+    {"from": "L1", "to": "R2", "t1": 3.2, "t2": 4.0, "tone": "blue"},
+    {"from": "L1", "to": "R3", "t1": 3.2, "t2": 4.1, "tone": "blue"},
+
+    {"from": "R1", "to": "L2", "t1": 4.4, "t2": 5.2, "label": "Vote(B2) 直交下任主", "tone": "purple", "label_pos": 0.48},
+    {"from": "R2", "to": "L2", "t1": 4.5, "t2": 5.3, "tone": "purple"},
+    {"from": "R3", "to": "L2", "t1": 4.6, "t2": 5.4, "tone": "purple"},
+
+    {"from": "L2", "to": "R1", "t1": 6.0, "t2": 6.7, "label": "Commit: B3 + QC(B2)", "tone": "purple", "label_pos": 0.52},
+    {"from": "L2", "to": "R2", "t1": 6.0, "t2": 6.8, "tone": "purple"},
+    {"from": "L2", "to": "R3", "t1": 6.0, "t2": 6.9, "tone": "purple"},
+
+    {"from": "R1", "to": "L2", "t1": 7.3, "t2": 8.0, "label": "Vote(B3) -> 锁 B1", "tone": "green", "label_pos": 0.5},
+    {"from": "R2", "to": "L2", "t1": 7.4, "t2": 8.1, "tone": "teal"},
+
+    {"from": "R1", "to": "L2", "t1": 8.8, "t2": 9.5, "label": "New-View(单个 highQC) O(N)", "tone": "amber", "style": "dashed", "label_pos": 0.5},
+    {"from": "R3", "to": "L2", "t1": 8.9, "t2": 9.6, "tone": "amber", "style": "dashed"}
+  ],
+  "events": [
+    {"node": "L1", "t": 2.9, "kind": "event", "label": "聚合成定长 QC(B1)", "tone": "blue", "pos": "above"},
+    {"node": "L2", "t": 5.7, "kind": "event", "label": "聚合成 QC(B2)", "tone": "purple", "pos": "above"},
+    {"node": "L2", "t": 8.4, "kind": "commit", "label": "3-Chain 敲定 B1", "tone": "green", "pos": "above"}
+  ],
+  "callouts": [
+    {
+      "node": "L1",
+      "t": 3.0,
+      "text": "加一轮 Pre-Commit 反而赚了：新主只需挑出最高的单个 highQC 广播即可自证安全，切主从 O(N³) 压回 O(N)。",
+      "tone": "purple"
+    },
+    {
+      "node": "L2",
+      "t": 7.8,
+      "text": "Chained HotStuff 流水线：B2 携带 QC(B1) 同时充当 Pre-Commit 与 Prepare，连续 3 个相连 QC 即可敲定队首区块。",
+      "tone": "green"
+    }
+  ],
+  "note": "基于 Yin et al. (ACM PODC 2019) HotStuff 论文；对比 tools/sim.py bft：当 f=3 (N=10) 时 PBFT 切主复杂度阶为 1000，HotStuff 仅为 10。"
+}

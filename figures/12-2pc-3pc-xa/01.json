@@ -1,0 +1,66 @@
+{
+  "type": "evolution_chain",
+  "title": "原子提交协议五十年演进：从 2PC 阻塞宿命到云原生无阻塞变种",
+  "subtitle": "围绕协调者单点宕机与跨节点提交延迟两大死结，五代协议在安全性、活性与 I/O 成本之间反复权衡",
+  "cols": 3,
+  "steps": [
+    {
+      "era": "1978–1991",
+      "title": "经典 2PC 与 X/Open XA",
+      "problem": "跨库更新缺乏原子边界，半途崩溃留下撕裂数据",
+      "breakthrough": "Prepare 投票叠加协调者决策日志，用两轮通信锁死原子性",
+      "new_pain": "参与者投 YES 后协调者宕机，被迫持锁阻塞在 Uncertain 窗口",
+      "paper": "Gray 1978 / X/Open XA 1991",
+      "tone": "blue"
+    },
+    {
+      "era": "1981",
+      "title": "Skeen 3PC（三阶段提交）",
+      "problem": "2PC 参与者无法分辨是否已有同伴提交，不敢超时自决",
+      "breakthrough": "在投票与提交之间插入 Pre-Commit，配合超时在无分区时消灭阻塞",
+      "new_pain": "异步网络分区下双侧超时产生脑裂（A 侧提交、B 侧回滚），破坏安全性",
+      "paper": "Skeen, ACM SIGMOD 1981",
+      "tone": "red"
+    },
+    {
+      "era": "1986",
+      "title": "R* Presumed Abort / Commit",
+      "problem": "标准 2PC（Presumed Nothing）无论成败都要多次强制刷盘 WAL",
+      "breakthrough": "约定查无记录即回滚，只读与回滚路径省掉协调者刷盘与 ACK",
+      "new_pain": "仅削减稳态磁盘与消息开销，协调者宕机导致的阻塞窗口丝毫未解",
+      "paper": "Mohan, Lindsay & Obermarck, TODS 1986",
+      "tone": "amber"
+    },
+    {
+      "era": "2006",
+      "title": "Paxos Commit",
+      "problem": "单点协调者阻塞与 3PC 分区脑裂看似无解",
+      "breakthrough": "用 Paxos 多数派 Acceptor 替代单点协调者，将 2PC 归约为 F=0 特例",
+      "new_pain": "每个资源管理器单独跑共识实例，经典形态消息扇出偏高",
+      "paper": "Gray & Lamport, ACM TODS 2006",
+      "tone": "purple"
+    },
+    {
+      "era": "2012–2024",
+      "title": "工业复活：共识协调者 + RTT 折叠",
+      "problem": "跨区域 2PC 延迟居高不下，异构 XA 仍难摆脱单点与长锁",
+      "breakthrough": "Spanner 把协调者放进 Paxos 组；CRDB 与 TiDB 流水线化压至 1 RTT",
+      "new_pain": "依赖时钟边界、异步锁清理或主记录状态机，工程复杂度下沉至存储层",
+      "paper": "Spanner 2012 / CRDB 2020 / TiDB 2021",
+      "tone": "green"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "反直觉的淘汰赛",
+      "text": "3PC（1981）问世比 Presumed Abort（1986）还早五年，但工业数据库几乎全员采纳了 1986 年的日志省盘技巧，把 1981 年的 3PC 永久留在了教科书反例里。",
+      "tone": "amber"
+    },
+    {
+      "title": "两位图灵奖得主的联手",
+      "text": "2006 年 Jim Gray 与 Leslie Lamport 合著 Paxos Commit，一语点破天机：2PC 不是独立于共识的怪胎，而是容错数 F=0 的退化 Paxos。",
+      "tone": "teal"
+    }
+  ],
+  "note": "本图梳理原子提交协议核心因果脉络；跨分片分布式事务完整谱系（Percolator、Calvin、Saga 等）详见 DIST-13。"
+}

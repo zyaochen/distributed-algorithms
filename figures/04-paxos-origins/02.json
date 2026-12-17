@@ -1,0 +1,194 @@
+{
+  "type": "spacetime",
+  "title": "Basic Paxos 两阶段交锋与双提案者活锁（Dueling Proposers）",
+  "subtitle": "P1 刚拿到承诺还没来得及发 Accept，P2 用更大编号半路截胡；两个急性子轮番抢号，安全无恙却永不收敛",
+  "width": 1080,
+  "lane_height": 94,
+  "nodes": [
+    {
+      "id": "p1",
+      "label": "Proposer P1",
+      "role": "想提 v1 (奇数号)",
+      "icon": "bolt",
+      "tone": "blue"
+    },
+    {
+      "id": "a1",
+      "label": "Acceptor A1",
+      "role": "多数派成员",
+      "icon": "server",
+      "tone": "slate"
+    },
+    {
+      "id": "a2",
+      "label": "Acceptor A2",
+      "role": "交集核心",
+      "icon": "server",
+      "tone": "teal"
+    },
+    {
+      "id": "p2",
+      "label": "Proposer P2",
+      "role": "想提 v2 (偶数号)",
+      "icon": "bolt",
+      "tone": "red"
+    }
+  ],
+  "messages": [
+    {
+      "from": "p1",
+      "to": "a2",
+      "t1": 0.6,
+      "t2": 1.6,
+      "label": "Prepare(n=1)",
+      "mono": true,
+      "tone": "blue"
+    },
+    {
+      "from": "a2",
+      "to": "p1",
+      "t1": 1.7,
+      "t2": 2.7,
+      "label": "Promise(1, nil)",
+      "mono": true,
+      "tone": "blue"
+    },
+    {
+      "from": "p2",
+      "to": "a2",
+      "t1": 2.1,
+      "t2": 3.2,
+      "label": "Prepare(n=2)",
+      "mono": true,
+      "tone": "red"
+    },
+    {
+      "from": "a2",
+      "to": "p2",
+      "t1": 3.3,
+      "t2": 4.3,
+      "label": "Promise(2, nil)",
+      "mono": true,
+      "tone": "red"
+    },
+    {
+      "from": "p1",
+      "to": "a2",
+      "t1": 3.6,
+      "t2": 4.9,
+      "label": "Accept(1, v1) 被拒",
+      "style": "drop",
+      "mono": true,
+      "tone": "blue"
+    },
+    {
+      "from": "p1",
+      "to": "a1",
+      "t1": 5.4,
+      "t2": 6.4,
+      "label": "Prepare(n=3)",
+      "mono": true,
+      "tone": "blue"
+    },
+    {
+      "from": "p1",
+      "to": "a2",
+      "t1": 5.4,
+      "t2": 6.6,
+      "label": "Prepare(n=3) 截胡P2",
+      "mono": true,
+      "tone": "blue"
+    },
+    {
+      "from": "p2",
+      "to": "a2",
+      "t1": 6.0,
+      "t2": 7.6,
+      "label": "Accept(2, v2) 被拒",
+      "style": "drop",
+      "mono": true,
+      "tone": "red"
+    },
+    {
+      "from": "p2",
+      "to": "a2",
+      "t1": 8.4,
+      "t2": 9.6,
+      "label": "随机退避后 Prepare(4)",
+      "mono": true,
+      "tone": "green"
+    },
+    {
+      "from": "a2",
+      "to": "p2",
+      "t1": 9.7,
+      "t2": 10.6,
+      "label": "Promise(4, nil)",
+      "mono": true,
+      "tone": "green"
+    },
+    {
+      "from": "p2",
+      "to": "a2",
+      "t1": 10.8,
+      "t2": 11.7,
+      "label": "Accept(4, v2) 胜出",
+      "mono": true,
+      "tone": "green"
+    }
+  ],
+  "events": [
+    {
+      "node": "a2",
+      "t": 3.2,
+      "kind": "event",
+      "label": "promised=2",
+      "tone": "red",
+      "pos": "below"
+    },
+    {
+      "node": "a2",
+      "t": 6.6,
+      "kind": "event",
+      "label": "promised=3",
+      "tone": "blue",
+      "pos": "below"
+    },
+    {
+      "node": "p1",
+      "t": 7.5,
+      "kind": "gc_pause",
+      "t2": 10.4,
+      "label": "随机退避避让"
+    },
+    {
+      "node": "a2",
+      "t": 11.8,
+      "kind": "commit",
+      "label": "选定 v2",
+      "tone": "green",
+      "pos": "below"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "p1",
+      "t": 4.2,
+      "text": "P1：刚拿完 1 号门票，还没递交方案就被 2 号插队，立刻掏出 3 号反插回去。",
+      "tone": "blue"
+    },
+    {
+      "node": "a2",
+      "t": 6.8,
+      "text": "Acceptor A2：你们两个别只顾着刷大号，我都承诺到 3 号了，还没见一个提案落地。",
+      "tone": "amber"
+    },
+    {
+      "node": "p2",
+      "t": 10.5,
+      "text": "破局：引入随机退避（或选出稳态主提案者）错开时间窗口，1.51 轮平均即可收口。",
+      "tone": "green"
+    }
+  ],
+  "note": "对应 FLP 定理的活锁推论：Basic Paxos 在完全异步下保证安全性，但活性必须靠随机退避或主提案者打破对称竞争（见 tools/sim.py paxos）。"
+}

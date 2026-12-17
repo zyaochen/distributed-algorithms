@@ -1,0 +1,138 @@
+{
+  "type": "matrix_diff",
+  "title": "十大主流共识与存储系统算法基因总表：同一套理论，十种工业魔改",
+  "subtitle": "对照共识内核、时钟与一致性、分片与事务以及最核心的论文魔改点（上篇：核心存储与消息底座）",
+  "width": 1260,
+  "name_col_width": 172,
+  "name_col_title": "系统",
+  "col_weights": [1.05, 1.0, 1.05, 1.3],
+  "columns": [
+    "共识与复制内核",
+    "时钟与一致性模型",
+    "分片与事务路径",
+    "关键工业魔改点"
+  ],
+  "rows": [
+    {
+      "name": "etcd",
+      "subtitle": "K8s 控制面底座",
+      "badge": "单组 Raft",
+      "tone": "blue",
+      "cells": [
+        "纯状态机 go.etcd.io/raft，默认单共识组",
+        "线性一致读（ReadIndex 批量心跳确认）",
+        "MVCC bbolt 单库微事务（Compare-And-Swap）",
+        "剥离全部 I/O 吐 Ready 结构体；补齐 PreVote、CheckQuorum 与 Joint Consensus"
+      ]
+    },
+    {
+      "name": "TiKV / TiDB",
+      "subtitle": "云原生分布 SQL/KV",
+      "badge": "Multi-Raft",
+      "tone": "green",
+      "cells": [
+        "Rust raft-rs 驱动十万级 Region Multi-Raft",
+        "PD 全局授时 TSO + LeaseRead / Follower Read",
+        "Range 动态分裂 + Percolator 乐观/悲观 2PC",
+        "Region 休眠降噪 95% 心跳；Async Commit + 1PC 压缩跨分片提交 RTT"
+      ]
+    },
+    {
+      "name": "CockroachDB",
+      "subtitle": "全球多活分布 SQL",
+      "badge": "HLC+Raft",
+      "tone": "amber",
+      "cells": [
+        "基于 etcd/raft 的 Multi-Raft（每 Range 64–512MB）",
+        "无原子钟 HLC + 可串行化隔离（读不确定窗口重启）",
+        "Range 租约 Leaseholder + Parallel Commits",
+        "节点级合并心跳 + 租约与 Leader 解耦；Parallel Commits 省去一轮跨区 RTT"
+      ]
+    },
+    {
+      "name": "Google Spanner",
+      "subtitle": "全球外一致数据库",
+      "badge": "TrueTime",
+      "tone": "purple",
+      "cells": [
+        "Multi-Paxos（每 Tablet 独立 Paxos 组，长租约主）",
+        "GPS+原子钟 TrueTime 区间 [earliest, latest] 保外部一致",
+        "Directory 分片 + 2PL 读写锁 + 2PC 原子提交",
+        "Commit Wait 等过 2ε 不确定窗口，把跨洲分布式事务锁进严格可串行化"
+      ]
+    },
+    {
+      "name": "MongoDB",
+      "subtitle": "文档数据库副本集",
+      "badge": "Pull-Raft",
+      "tone": "green",
+      "cells": [
+        "Raft 变种 PV1，Follower 反向拉取 Oplog 复制",
+        "HLC 集群逻辑时钟 + 可调 Read/Write Concern",
+        "Chunk 哈希/范围分片 + 跨片 2PC（4.2+）",
+        "推改拉支持链式二级复制；多副本独立多数派确认位点，经 Jepsen 与 TLA+ 补洞"
+      ]
+    },
+    {
+      "name": "Kafka KRaft",
+      "subtitle": "去 ZK 元数据共识",
+      "badge": "Fetch-Raft",
+      "tone": "blue",
+      "cells": [
+        "KIP-595 Pull-based Raft 管理元数据日志",
+        "Leader Epoch 防截断丢数，高水位推进可见性",
+        "Partition 级 ISR 动态副本集，非全员 Raft",
+        "复用 Fetch 请求同时承载日志拉取、背压与心跳，零拷贝并甩掉 ZooKeeper"
+      ]
+    },
+    {
+      "name": "AWS Aurora",
+      "subtitle": "云原生存算分离",
+      "badge": "4/6 Quorum",
+      "tone": "teal",
+      "cells": [
+        "跨 3 AZ 6 副本 4/6 写、3/6 读法定人数",
+        "计算节点单写多读，存储层异步拼装页面",
+        "按 10GB Protection Group 切分共享日志",
+        "网络只传 Redo 日志不传 8KB 脏页；绕过传统多轮共识，存储节点间 Gossip 补洞"
+      ]
+    },
+    {
+      "name": "Cassandra",
+      "subtitle": "宽列无主数据库",
+      "badge": "Dynamo+Paxos",
+      "tone": "amber",
+      "cells": [
+        "Dynamo 无主可调 R/W Quorum + LWT 轻量 Paxos",
+        "默认最终一致（LWW 物理时间戳）+ Phi Accrual 探测",
+        "一致性哈希虚拟节点 + Hinted Handoff + Merkle 反熵",
+        "常规写入无单主高可用；5.0 引入 Accord 类 EPaxos 协议提速跨分片强一致"
+      ]
+    },
+    {
+      "name": "DynamoDB",
+      "subtitle": "托管云 KV 服务",
+      "badge": "演进至 Paxos",
+      "tone": "red",
+      "cells": [
+        "从 2007 论文无主 Dynamo 演进为 3 AZ Multi-Paxos",
+        "支持最终一致读与强一致 Leader 读",
+        "Partition Key 哈希分片 + 托管式 2PC 事务",
+        "彻底放弃向量时钟与业务侧冲突合并，换取毫秒级可预测延迟与极简数据模型"
+      ]
+    },
+    {
+      "name": "FoundationDB",
+      "subtitle": "解耦式事务 KV",
+      "badge": "DST 鼻祖",
+      "tone": "purple",
+      "cells": [
+        "协调层 Paxos + 无状态 Proxy / Resolver / TLog 解耦",
+        "严格可串行化（OCC 冲突检测 + 中心 Sequencer 定序）",
+        "Range 动态切分 + 确定性单线程仿真引擎 Flow",
+        "日志层与存储引擎解耦；先造出确定性网络/磁盘仿真器再写数据库源码"
+      ]
+    }
+  ],
+  "note": "对比口径统一基于各系统公开论文与官方文档（详见 DIST-01 至 DIST-18 对应章节与文末参考文献）。"
+}

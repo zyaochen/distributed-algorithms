@@ -1,0 +1,75 @@
+{
+  "type": "evolution_chain",
+  "title": "从物理墙钟到因果结构：逻辑时钟四十年的四代演进",
+  "subtitle": "每一步跃迁都不是数学家炫技，而是前一代定序机制在真实网络、漂移与百万客户端面前撞墙后的自救",
+  "width": 1120,
+  "cols": 2,
+  "steps": [
+    {
+      "era": "1975–1978 破冰",
+      "title": "Lamport 标量逻辑时钟",
+      "problem": "RFC 677 用物理时间戳排更新序，节点钟偏导致回复排在提问之前，因果倒置",
+      "breakthrough": "借狭义相对论光锥定义 Happens-Before 偏序，用单调整数 C(e) 锁住因果方向",
+      "new_pain": "只能单向推导 a→b ⇒ C(a)<C(b)；反过来看到 C(a)<C(b) 分不清是因果还是并发",
+      "paper": "Johnson & Thomas RFC 677 · Lamport CACM 1978",
+      "tone": "blue"
+    },
+    {
+      "era": "1983–1988 升维",
+      "title": "版本向量与向量时钟",
+      "problem": "单一整数把多维因果树压扁成一维，无主复制副本无法判断两条写入谁覆盖谁",
+      "breakthrough": "每个进程维护 N 维向量，实现 a→b ⇔ VC(a)<VC(b) 的精准充要等价与并发检测",
+      "new_pain": "Charron-Bost 证明空间下界 Ω(N)，参与者动态增减或按客户端建维时元数据失控",
+      "paper": "Parker TSE 1983 · Fidge 1988 · Mattern 1989",
+      "tone": "green"
+    },
+    {
+      "era": "2007–2010 撞墙",
+      "title": "Amazon Dynamo 的工程碰壁",
+      "problem": "将客户端 ID 塞进向量时钟，百万级调用方让每条 KV 的版本头膨胀到比数据本身还大",
+      "breakthrough": "引入截断阈值（默认 10 条淘汰最旧项）控制体积，冲突交由应用层合并购物车",
+      "new_pain": "截断会抹掉历史祖先关系，造成旧值复活成伪冲突（False Conflict）甚至兄妹爆炸",
+      "paper": "DeCandia et al. Amazon Dynamo SOSP 2007",
+      "tone": "red"
+    },
+    {
+      "era": "2008–2014 进化",
+      "title": "点状版本向量（DVV）与区间树时钟（ITC）",
+      "problem": "既要按服务器数量定界防膨胀，又不能让并发写入在协调节点上互相静默覆盖",
+      "breakthrough": "Riak DVV 拆出「因果上下文 + 单点 Dot」绑定副本 ID；ITC 用二叉树免中心 Fork/Join",
+      "new_pain": "仍需业务或 CRDT 处理并发兄弟；强一致事务库最终转向 TSO 或 HLC 混合定序",
+      "paper": "Almeida OPODIS 2008 · Preguiça 2010 · DAIS 2014",
+      "tone": "purple"
+    }
+  ],
+  "branches": [
+    {
+      "title": "精准因果追踪派",
+      "detail": "Riak DVV 与 Git Merkle DAG 忠实记录偏序分支，把冲突显式交给合并逻辑",
+      "tone": "green"
+    },
+    {
+      "title": "物理时间戳豪赌派",
+      "detail": "Cassandra LWW 放弃因果追踪，靠墙钟大小一刀切覆盖，换取零兄弟开销",
+      "tone": "amber"
+    },
+    {
+      "title": "单调全序 / 混合时钟派",
+      "detail": "TiDB TSO 与 CockroachDB HLC 结合物理时间与逻辑计数，服务分布式 ACID",
+      "tone": "blue"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "论文八卦",
+      "text": "Jim Gray 曾告诉 Lamport：对 1978 年这篇论文业界只有两种评价——要么觉得平庸，要么觉得天才。Lamport 笑答：前者我没法反驳，后者我懒得反驳。",
+      "tone": "amber"
+    },
+    {
+      "title": "下界冷知识",
+      "text": "Charron-Bost 在 1991 年严格证明：要想不丢失 N 个节点间的任意并发关系，逻辑时钟维度至少是 N，想靠精巧编码压到 O(1) 在数学上行不通。",
+      "tone": "teal"
+    }
+  ],
+  "note": "示意图，串联 1975–2014 年分布式逻辑时钟从理论提出、工程碰壁到工业分叉的主干脉络。"
+}

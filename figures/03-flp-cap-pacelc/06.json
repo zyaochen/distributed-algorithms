@@ -1,0 +1,89 @@
+{
+  "type": "matrix_diff",
+  "title": "六大工业系统在 PACELC 与故障模型上的真实坐标",
+  "subtitle": "现实数据库很少是纯黑纯白的 CP 或 AP，而是按分区期与正常期分别落子，甚至按每次请求动态换挡",
+  "width": 1140,
+  "name_col_width": 182,
+  "name_col_title": "工业系统",
+  "columns": [
+    "PACELC 坐标",
+    "分区期 (P) 真实行为",
+    "正常期 (E) 延迟 vs 一致",
+    "故障模型与 FLP 逃生门"
+  ],
+  "rows": [
+    {
+      "name": "etcd / Chubby",
+      "subtitle": "强一致元数据协调",
+      "badge": "PC / EC",
+      "tone": "blue",
+      "cells": [
+        "严格 PC/EC（写与线性读均走多数派）",
+        "少数派拒绝写与线性读，守住锁与租约零脑裂",
+        "正常期仍须跨节点写 WAL 凑多数派，以延迟换强一致",
+        "Crash-Recovery；部分同步 + 随机超时 (etcd Raft / Chubby Paxos)"
+      ]
+    },
+    {
+      "name": "Google Spanner",
+      "subtitle": "全球分布关系数据库",
+      "badge": "PC / EC (外部一致)",
+      "tone": "green",
+      "cells": [
+        "核心 PC/EC，但高可用广域网把实际分区压缩到极低",
+        "Paxos 组少数派停写；只读事务可按安全时间戳读历史快照",
+        "写路径加 TrueTime commit-wait 等时钟不确定性消散",
+        "Crash-Recovery；部分同步 Paxos + 原子钟/GPS 物理时钟界"
+      ]
+    },
+    {
+      "name": "Dynamo / Cassandra",
+      "subtitle": "无主高可用宽列 KV",
+      "badge": "PA / EL (可调)",
+      "tone": "amber",
+      "cells": [
+        "默认 PA/EL；支持按请求设 R + W > N 靠向 PC/EC",
+        "启用 Sloppy Quorum + Hinted Handoff，孤岛照常接写",
+        "默认 ONE/LOCAL_ONE 低延迟返回，后台反熵异步收敛",
+        "Crash-Recovery + Omission；Gossip + Phi Accrual 检测"
+      ]
+    },
+    {
+      "name": "MongoDB",
+      "subtitle": "副本集文档数据库",
+      "badge": "PC / EC ↔ PA / EL",
+      "tone": "purple",
+      "cells": [
+        "默认 PC/EC (w:majority + primary)，可按参数降级",
+        "旧主失联多数派后自降，但写关注 w:1 下曾发生旧主脏写回滚",
+        "读偏好 secondaryPreferred 可绕开主节点换低延迟与读扩展",
+        "Crash-Recovery；类 Raft 协议 (PV1) + 心跳租约降主"
+      ]
+    },
+    {
+      "name": "Apache ZooKeeper",
+      "subtitle": "顺序一致协调服务",
+      "badge": "PC / EL (读弱化)",
+      "tone": "teal",
+      "cells": [
+        "写路径严格 PC/EC；默认本地读呈 EL 特征（顺序一致）",
+        "少数派断开连接停止服务，绝不产生双主写分叉",
+        "普通 getData 直读 Follower 本地内存（低延迟但可能读旧），sync() 补齐",
+        "Crash-Recovery；ZAB 协议 + 会话超时检测"
+      ]
+    },
+    {
+      "name": "Azure Cosmos DB",
+      "subtitle": "五档可调多模云库",
+      "badge": "可编程 PACELC",
+      "tone": "slate",
+      "cells": [
+        "在同一平台上显式暴露 5 档一致性模型供租户按需选择",
+        "Strong 挡位走 PC；Bounded Staleness / Session / Eventual 走 PA",
+        "Session 一致性成为默认甜点：写后读自己可见，避开全球同步延迟",
+        "Crash-Recovery；单区 Paxos 复制 + 跨区异步/同步多模策略"
+      ]
+    }
+  ],
+  "note": "PACELC 由 Daniel Abadi 于 2012 年提出；真实系统常在读/写两条路径上呈现不同坐标，选型切忌只看一个标签。"
+}

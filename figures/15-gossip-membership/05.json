@@ -1,0 +1,80 @@
+{
+  "type": "log_tape",
+  "title": "二元超时 vs Phi Accrual 怀疑度曲线：把非活即死改造成连续概率标尺",
+  "subtitle": "固定超时阈值在云上网络抖动面前进退两难，Phi Accrual 按历史间隔分布输出连续分值交由上层分级动作",
+  "panels": [
+    {
+      "label": "场景 A：传统二元故障检测（固定阈值 T = 3,000 ms，一刀切判生死）",
+      "replicas": [
+        {
+          "label": "稳态机房链路",
+          "role": "μ≈1s, 低抖动",
+          "tone": "blue",
+          "icon": "server",
+          "entries": [
+            { "idx": 1, "cmd": "1002ms OK", "state": "committed" },
+            { "idx": 2, "cmd": "998ms OK", "state": "committed" },
+            { "idx": 3, "cmd": "1015ms OK", "state": "committed" },
+            { "idx": 4, "cmd": "2950ms 活", "state": "ghost" },
+            { "idx": 5, "cmd": "3050ms 死", "state": "conflict" },
+            { "idx": 6, "cmd": "1010ms 误杀", "state": "conflict" },
+            { "idx": 7, "cmd": "重连震荡", "state": "ghost" }
+          ]
+        },
+        {
+          "label": "云上高抖动链路",
+          "role": "GC/拥塞尖刺",
+          "tone": "red",
+          "icon": "bolt",
+          "entries": [
+            { "idx": 1, "cmd": "1200ms OK", "state": "committed" },
+            { "idx": 2, "cmd": "2400ms OK", "state": "uncommitted" },
+            { "idx": 3, "cmd": "3150ms 死", "state": "conflict" },
+            { "idx": 4, "cmd": "1500ms 活", "state": "ghost" },
+            { "idx": 5, "cmd": "3220ms 死", "state": "conflict" },
+            { "idx": 6, "cmd": "1100ms 活", "state": "ghost" },
+            { "idx": 7, "cmd": "路由抖动", "state": "conflict" }
+          ]
+        }
+      ],
+      "callout": "2,950 ms 还是活蹦乱跳的合法节点，多晚 100 ms 到 3,050 ms 就瞬间被踢出集群；阈值调松到 30 s 又让真实宕机拖半分钟才感知。"
+    },
+    {
+      "label": "场景 B：Phi Accrual 连续怀疑度（φ = -log10 P_later(t)，检测器与决策解耦）",
+      "replicas": [
+        {
+          "label": "怀疑度标尺 φ",
+          "role": "采样窗口统计",
+          "tone": "purple",
+          "icon": "clock",
+          "entries": [
+            { "idx": 1, "cmd": "φ=0.2", "state": "committed" },
+            { "idx": 2, "cmd": "φ=0.9", "state": "committed" },
+            { "idx": 3, "cmd": "φ=2.1", "state": "uncommitted" },
+            { "idx": 4, "cmd": "φ=4.5", "state": "ghost" },
+            { "idx": 5, "cmd": "φ=8.0", "state": "conflict" },
+            { "idx": 6, "cmd": "φ=10.0", "state": "conflict" },
+            { "idx": 7, "cmd": "φ=12.0", "state": "conflict" }
+          ]
+        },
+        {
+          "label": "上层分级策略",
+          "role": "按业务风险动作",
+          "tone": "teal",
+          "icon": "server",
+          "entries": [
+            { "idx": 1, "cmd": "满血路由", "state": "committed" },
+            { "idx": 2, "cmd": "记监控指标", "state": "committed" },
+            { "idx": 3, "cmd": "降低读权重", "state": "uncommitted" },
+            { "idx": 4, "cmd": "暂停新写入", "state": "ghost" },
+            { "idx": 5, "cmd": "标记 Down", "state": "conflict" },
+            { "idx": 6, "cmd": "Hinted代写", "state": "conflict" },
+            { "idx": 7, "cmd": "触发迁移", "state": "conflict" }
+          ]
+        }
+      ],
+      "callout": "φ 每升高 1 代表误判概率缩小一个数量级：φ=1 约 10%，φ=2 约 1%，φ=8 约 10^-8；Cassandra 默认阈值 8（云上常用 10–12）。"
+    }
+  ],
+  "note": "依据 Hayashibara et al. SRDS 2004《The φ Accrual Failure Detector》及 Apache Cassandra / Akka Cluster 生产实现整理。"
+}

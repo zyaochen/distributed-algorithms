@@ -1,0 +1,120 @@
+{
+  "type": "spacetime",
+  "title": "Merkle Tree 二叉哈希树反熵协议：53 次哈希比对精准定位 1024 分桶中的 3 处差异",
+  "subtitle": "对应 tools/sim.py merkle (seed=42) 真实仿真轨迹：相同子树瞬间剪枝，只把差异路径钻到叶子分桶 #51、#228 与 #563",
+  "lane_height": 96,
+  "nodes": [
+    {
+      "id": "A",
+      "label": "Replica A",
+      "role": "基准副本 (1024 桶)",
+      "tone": "blue",
+      "icon": "server"
+    },
+    {
+      "id": "B",
+      "label": "Replica B",
+      "role": "滞后副本 (3 桶漂移)",
+      "tone": "amber",
+      "icon": "server"
+    },
+    {
+      "id": "T",
+      "label": "Tree Diff",
+      "role": "剪枝统计器",
+      "tone": "green"
+    }
+  ],
+  "messages": [
+    {
+      "from": "A",
+      "to": "B",
+      "t1": 0.6,
+      "t2": 1.6,
+      "label": "1. 交换 Root (L10)",
+      "tone": "blue"
+    },
+    {
+      "from": "B",
+      "to": "A",
+      "t1": 1.8,
+      "t2": 2.9,
+      "label": "Root 不等 → 拆 L9 左右",
+      "tone": "amber"
+    },
+    {
+      "from": "A",
+      "to": "B",
+      "t1": 3.4,
+      "t2": 4.8,
+      "label": "2. 递归对比 L9..L1 内部哈希",
+      "tone": "blue"
+    },
+    {
+      "from": "B",
+      "to": "T",
+      "t1": 4.9,
+      "t2": 6.0,
+      "label": "相等子树立刻剪枝跳过",
+      "tone": "green"
+    },
+    {
+      "from": "A",
+      "to": "B",
+      "t1": 6.5,
+      "t2": 7.9,
+      "label": "3. 锁定叶子 #51, #228, #563",
+      "tone": "red",
+      "mono": true
+    },
+    {
+      "from": "A",
+      "to": "B",
+      "t1": 8.3,
+      "t2": 9.6,
+      "label": "仅流式同步 3 个分桶数据",
+      "tone": "green"
+    }
+  ],
+  "events": [
+    {
+      "node": "T",
+      "t": 1.6,
+      "kind": "event",
+      "label": "累计比对 1 次",
+      "tone": "blue",
+      "pos": "below"
+    },
+    {
+      "node": "T",
+      "t": 6.0,
+      "kind": "commit",
+      "label": "共 53 次比对 (省 94.82%)",
+      "tone": "green",
+      "pos": "above"
+    },
+    {
+      "node": "B",
+      "t": 9.6,
+      "kind": "commit",
+      "label": "精确收敛",
+      "tone": "green",
+      "pos": "above"
+    }
+  ],
+  "callouts": [
+    {
+      "text": "对数级威力：1024 个桶全量拉取要扫 1024 次；二叉 Merkle 树高度仅 log2(1024)=10，3 处漂移只需 53 次哈希比对即可定位。",
+      "tone": "green",
+      "node": "T",
+      "t": 6.0
+    },
+    {
+      "text": "工程暗礁：若集群扩缩容引发哈希环键区间频繁切分，静态 Merkle 树会整棵失效重建，Cassandra 只能改为按需临建并设深度上限。",
+      "tone": "amber",
+      "node": "B",
+      "t": 8.5
+    }
+  ],
+  "note": "数字直接来自 python3 tools/sim.py merkle（默认 seed=42）：total_buckets=1024，divergent_buckets=[51, 228, 563]，hashes_compared=53，reduction_pct=94.82。"
+}

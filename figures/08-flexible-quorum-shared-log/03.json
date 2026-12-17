@@ -1,0 +1,149 @@
+{
+  "type": "spacetime",
+  "title": "共享日志如何解耦定序与落盘：CORFU 定序与 BookKeeper Ledger 栅栏",
+  "subtitle": "数据面绕开单主直奔存储池；旧主 GC 苏醒想乱写时，被存储层 Fencing 栅栏当场拦下",
+  "width": 1080,
+  "lane_height": 96,
+  "nodes": [
+    {
+      "id": "w1",
+      "label": "旧主 Writer-1",
+      "role": "持 Ledger L 写权",
+      "icon": "crown",
+      "tone": "blue"
+    },
+    {
+      "id": "seq",
+      "label": "定序 / 元数据层",
+      "role": "Sequencer / ZK",
+      "icon": "clock",
+      "tone": "amber"
+    },
+    {
+      "id": "bk",
+      "label": "存储池 Bookies",
+      "role": "条带化闪存/盘阵",
+      "icon": "server",
+      "tone": "green"
+    },
+    {
+      "id": "w2",
+      "label": "新主 Writer-2",
+      "role": "故障接管方",
+      "icon": "bolt",
+      "tone": "purple"
+    }
+  ],
+  "messages": [
+    {
+      "from": "w1",
+      "to": "seq",
+      "t1": 0.6,
+      "t2": 1.6,
+      "label": "取号 token=#42 (仅 8B)",
+      "tone": "amber",
+      "mono": true
+    },
+    {
+      "from": "w1",
+      "to": "bk",
+      "t1": 1.9,
+      "t2": 3.0,
+      "label": "直写 #42 到 Qw 节点",
+      "tone": "blue"
+    },
+    {
+      "from": "bk",
+      "to": "w1",
+      "t1": 3.2,
+      "t2": 4.0,
+      "label": "Qa 确认落盘",
+      "tone": "green",
+      "style": "dashed"
+    },
+    {
+      "from": "w2",
+      "to": "bk",
+      "t1": 5.0,
+      "t2": 6.1,
+      "label": "Fencing 封口 Ledger L",
+      "tone": "purple"
+    },
+    {
+      "from": "bk",
+      "to": "w2",
+      "t1": 6.3,
+      "t2": 7.1,
+      "label": "封存完毕 LAC=#42",
+      "tone": "purple",
+      "style": "dashed"
+    },
+    {
+      "from": "w1",
+      "to": "bk",
+      "t1": 7.3,
+      "t2": 8.4,
+      "label": "迟到写 #43 -> Fenced",
+      "style": "drop",
+      "tone": "red"
+    },
+    {
+      "from": "w2",
+      "to": "seq",
+      "t1": 7.6,
+      "t2": 8.4,
+      "label": "开新段 Ledger L+1",
+      "tone": "amber"
+    },
+    {
+      "from": "w2",
+      "to": "bk",
+      "t1": 8.6,
+      "t2": 9.5,
+      "label": "新段写入 #43 并提交",
+      "tone": "green"
+    }
+  ],
+  "events": [
+    {
+      "node": "w1",
+      "t": 4.3,
+      "t2": 6.9,
+      "kind": "gc_pause",
+      "label": "长时间 GC 停顿",
+      "pos": "above",
+      "tone": "purple"
+    },
+    {
+      "node": "bk",
+      "t": 6.2,
+      "kind": "event",
+      "label": "L 标记为 Fenced",
+      "pos": "above",
+      "tone": "red"
+    },
+    {
+      "node": "w2",
+      "t": 9.6,
+      "kind": "commit",
+      "label": "#43 安全提交",
+      "pos": "below",
+      "tone": "green"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "seq",
+      "t": 1.6,
+      "text": "定序器不碰业务载荷：CORFU 单定序器仅发 64 位整数号段即可撑起 200K appends/s，真正的数据带宽由整个存储池水平分担。",
+      "tone": "amber"
+    },
+    {
+      "node": "bk",
+      "t": 6.2,
+      "text": "BookKeeper Fencing 精髓：新主读恢复时在存储节点把旧 Ledger 置位封锁；哪怕旧主以为自己还是主，迟到写入也会被存储节点直接弹回。",
+      "tone": "purple"
+    }
+  ],
+  "note": "综合呈现 CORFU（NSDI 2012）定序与存储解耦思路及 Apache BookKeeper（Pulsar 底座）的 Ledger Fencing 防脑裂协议。"
+}

@@ -1,0 +1,120 @@
+{
+  "type": "state_machine",
+  "title": "Proposer 与 Acceptor 状态机：单调提案号与三项铁律",
+  "subtitle": "所有复杂证明最终落地成三行本地持久化状态：maxBal（最高承诺号）、maxVBal（最高接受号）与 maxVal（对应值）",
+  "row_height": 170,
+  "states": [
+    {
+      "id": "idle",
+      "label": "Proposer 待命",
+      "sub": "收到客户端写请求，生成全局唯一高编号 n",
+      "icon": "clock",
+      "row": 0,
+      "col": 0,
+      "tone": "slate"
+    },
+    {
+      "id": "p1",
+      "label": "Phase 1a: Prepare",
+      "sub": "广播 Prepare(n)，收集 Acceptor 承诺与旧值",
+      "icon": "bolt",
+      "row": 0,
+      "col": 1,
+      "tone": "blue"
+    },
+    {
+      "id": "adopt",
+      "label": "选值裁决",
+      "sub": "取 maxVBal 对应值；全空才用自身提案值",
+      "icon": "server",
+      "row": 0,
+      "col": 2,
+      "tone": "purple"
+    },
+    {
+      "id": "p2",
+      "label": "Phase 2a: Accept",
+      "sub": "广播 Accept(n, v)，要求 Acceptor 落盘确认",
+      "icon": "server",
+      "row": 1,
+      "col": 2,
+      "tone": "amber"
+    },
+    {
+      "id": "chosen",
+      "label": "Chosen 已选定",
+      "sub": "获多数派 Accepted，通知 Learner 执行状态机",
+      "icon": "crown",
+      "row": 1,
+      "col": 1,
+      "tone": "green"
+    },
+    {
+      "id": "backoff",
+      "label": "遇 Nack 退避",
+      "sub": "发现更高 maxBal，随机休眠后抬高 n 重试",
+      "icon": "crash",
+      "row": 1,
+      "col": 0,
+      "tone": "red"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "idle",
+      "to": "p1",
+      "label": "发起新提案",
+      "curve": -16,
+      "tone": "blue"
+    },
+    {
+      "from": "p1",
+      "to": "adopt",
+      "label": "收齐多数派 Promise",
+      "curve": -16,
+      "tone": "purple"
+    },
+    {
+      "from": "adopt",
+      "to": "p2",
+      "label": "锁定唯一提案值 v",
+      "curve": 18,
+      "tone": "amber"
+    },
+    {
+      "from": "p2",
+      "to": "chosen",
+      "label": "获多数派 Accepted",
+      "curve": 18,
+      "tone": "green"
+    },
+    {
+      "from": "p1",
+      "to": "backoff",
+      "label": "收到 Nack 或超时",
+      "curve": 20,
+      "tone": "red"
+    },
+    {
+      "from": "p2",
+      "to": "backoff",
+      "label": "n < maxBal 被拒",
+      "curve": 36,
+      "style": "dashed",
+      "tone": "red"
+    },
+    {
+      "from": "backoff",
+      "to": "p1",
+      "label": "退避结束且 n 递增",
+      "curve": -22,
+      "tone": "blue"
+    }
+  ],
+  "guards": [
+    "编号全局唯一：通常拼成 (round, server_id)，绝不允许两个 Proposer 撞出相同提案号",
+    "Acceptor 铁律一（Phase 1b）：仅当 n > maxBal 时更新 maxBal = n 并落盘，返回 (maxVBal, maxVal)",
+    "Acceptor 铁律二（Phase 2b）：仅当 n >= maxBal 时接受并落盘 (maxBal=n, maxVBal=n, maxVal=v)，否则拒收"
+  ],
+  "note": "Acceptor 的三元组 (maxBal, maxVBal, maxVal) 必须先 fsync 落盘再回包；若断电丢失承诺记录，重连后可能违背历史 Promise 破坏一致性。"
+}

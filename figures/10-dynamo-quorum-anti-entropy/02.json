@@ -1,0 +1,99 @@
+{
+  "type": "quorum_ring",
+  "mode": "ring",
+  "title": "严格法定人数与宽松法定人数对比：Hinted Handoff 如何拆掉交集保证",
+  "subtitle": "N=3、W=2、R=2 看似满足 W+R>N，但当 B 与 C 遭遇分区时，写路径借道备用节点 D 会令读写集合交集归零",
+  "center_label": "Preference List",
+  "center_sub": "Key K 首选副本：A, B, C",
+  "body_height": 420,
+  "nodes": [
+    {
+      "id": "A",
+      "label": "Node A",
+      "tag": "首选 #1 (在线)",
+      "angle": -90,
+      "tone": "green",
+      "icon": "server"
+    },
+    {
+      "id": "B",
+      "label": "Node B",
+      "tag": "首选 #2 (分区)",
+      "angle": -30,
+      "tone": "red",
+      "icon": "crash"
+    },
+    {
+      "id": "C",
+      "label": "Node C",
+      "tag": "首选 #3 (分区)",
+      "angle": 30,
+      "tone": "red",
+      "icon": "crash"
+    },
+    {
+      "id": "D",
+      "label": "Node D",
+      "tag": "借道存 Hint",
+      "angle": 90,
+      "tone": "amber",
+      "icon": "server"
+    },
+    {
+      "id": "E",
+      "label": "Node E",
+      "tag": "顺时针备选",
+      "angle": 150,
+      "tone": "slate"
+    },
+    {
+      "id": "F",
+      "label": "Node F",
+      "tag": "环上邻居",
+      "angle": -150,
+      "tone": "slate"
+    }
+  ],
+  "keys": [
+    {
+      "label": "cart:42",
+      "angle": -115
+    }
+  ],
+  "groups": [
+    {
+      "members": ["A", "D"],
+      "label": "Sloppy 写 W=2 {A, D}",
+      "tone": "amber",
+      "dashed": true
+    },
+    {
+      "members": ["B", "C"],
+      "label": "分区侧读 R=2 {B, C}",
+      "tone": "blue"
+    }
+  ],
+  "edges": [
+    {
+      "from": "D",
+      "to": "B",
+      "label": "分区恢复后移交 Hint",
+      "tone": "amber",
+      "style": "dashed",
+      "curve": 28
+    }
+  ],
+  "side_notes": [
+    {
+      "title": "严格法定人数（Strict）",
+      "text": "写集合与读集合都必须严格落在 {A, B, C} 这 N=3 个首选副本内。此时 W=2 与 R=2 必有交集（至少 1 个公共节点），但 B 与 C 一旦失联，写请求直接报错拒绝。",
+      "tone": "blue"
+    },
+    {
+      "title": "宽松法定人数（Sloppy）",
+      "text": "为了永不拒绝写购物车，协调者把本该给 B 的副本临时寄存在健康节点 D 上（附带 Hint 标签）。写入成功返回，但 {A, D} 与分区另一侧读集合 {B, C} 交集为空，必然读到旧值。",
+      "tone": "amber"
+    }
+  ],
+  "note": "示意基于 Amazon Dynamo (SOSP 2007) §4.6 Sloppy Quorum 与 Hinted Handoff 机制；真实生产集群还会叠加虚拟节点以分散负载。"
+}

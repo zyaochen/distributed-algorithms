@@ -1,0 +1,118 @@
+{
+  "type": "decision_tree",
+  "title": "分片与路由选型决策树：四步锁定适合业务的数据分布引擎",
+  "subtitle": "别拿哈希环硬撑范围查询，也别给纯内存缓存套上动态 Range 分裂的重型元数据包袱",
+  "width": 1120,
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "是否需要范围扫描、前缀查询\n或有序 SQL 索引？",
+      "tone": "amber"
+    },
+    {
+      "id": "q2_range",
+      "kind": "question",
+      "label": "主键写入是否单调递增\n（如时间序列 / 自增 ID）？",
+      "tone": "blue"
+    },
+    {
+      "id": "q2_hash",
+      "kind": "question",
+      "label": "集群是否需要摘除任意中间节点\n或支持异构权重？",
+      "tone": "purple"
+    },
+    {
+      "id": "c_range",
+      "kind": "choice",
+      "label": "纯 Key-Range 动态分裂",
+      "detail": "TiKV / CockroachDB / Spanner\n配 Epoch 屏障 + 热点自动分裂",
+      "tone": "green"
+    },
+    {
+      "id": "c_hybrid",
+      "kind": "choice",
+      "label": "Hash + Sort 混合分片",
+      "detail": "DynamoDB / 加盐前缀 Range\n打散写热点并保留局部有序",
+      "tone": "teal"
+    },
+    {
+      "id": "c_jump",
+      "kind": "choice",
+      "label": "Jump Consistent Hash",
+      "detail": "桶号严格 0..N-1 的分片库/冷存\n零内存、O(ln N)、方差 1.34%",
+      "tone": "green"
+    },
+    {
+      "id": "q3_layer",
+      "kind": "question",
+      "label": "处于 L4 百万 PPS 转发层\n还是有状态缓存/存储层？",
+      "tone": "amber"
+    },
+    {
+      "id": "c_maglev",
+      "kind": "choice",
+      "label": "Maglev 素数表 / HRW",
+      "detail": "软件 L4 LB 与无状态代理网关\nO(1) 极速查表，保 TCP 长连接",
+      "tone": "purple"
+    },
+    {
+      "id": "c_vnodes",
+      "kind": "choice",
+      "label": "固定 Hash Slots 或低 Vnodes 环",
+      "detail": "Redis 16384 槽 / Cassandra 16 槽\n显式控拓扑，避开 256 Vnodes 陷阱",
+      "tone": "blue"
+    }
+  ],
+  "edges": [
+    {
+      "from": "q1",
+      "to": "q2_range",
+      "label": "是（数据库 / 有序表）",
+      "tone": "blue"
+    },
+    {
+      "from": "q1",
+      "to": "q2_hash",
+      "label": "否（纯点查 / 缓存 / 转发）",
+      "tone": "purple"
+    },
+    {
+      "from": "q2_range",
+      "to": "c_range",
+      "label": "随机或已打散主键",
+      "tone": "green"
+    },
+    {
+      "from": "q2_range",
+      "to": "c_hybrid",
+      "label": "强单调顺序写",
+      "tone": "teal"
+    },
+    {
+      "from": "q2_hash",
+      "to": "c_jump",
+      "label": "否（只尾部追加扩容）",
+      "tone": "green"
+    },
+    {
+      "from": "q2_hash",
+      "to": "q3_layer",
+      "label": "是（任意上下线 / 加权）",
+      "tone": "amber"
+    },
+    {
+      "from": "q3_layer",
+      "to": "c_maglev",
+      "label": "L4 转发 / 边缘网关",
+      "tone": "purple"
+    },
+    {
+      "from": "q3_layer",
+      "to": "c_vnodes",
+      "label": "有状态缓存 / NoSQL",
+      "tone": "blue"
+    }
+  ],
+  "note": "反模式红线：严禁在无缓冲源站的分布式缓存里直接用 hash(k)%N；严禁对无排序需求的纯点查缓存强上 Multi-Raft 动态 Range 路由。"
+}

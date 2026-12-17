@@ -1,0 +1,90 @@
+{
+  "type": "matrix_diff",
+  "title": "工业界原子提交六大流派：从单点 XA 到共识协调者与 RTT 折叠",
+  "subtitle": "教科书 2PC 没有退出历史舞台，而是被工业数据库拆解重组进共识组、并行流水线与异步锁清理机制",
+  "width": 1160,
+  "name_col_width": 196,
+  "name_col_title": "系统 / 协议实现",
+  "col_weights": [1.0, 1.0, 1.0, 1.05],
+  "columns": [
+    "协调者高可用机制",
+    "提交延迟与 WAL 开销",
+    "阻塞窗口与悬挂处理",
+    "核心代价与工程边界"
+  ],
+  "rows": [
+    {
+      "name": "MySQL XA (InnoDB)",
+      "subtitle": "X/Open XA 资源管理器",
+      "badge": "单点 TM 隐患",
+      "tone": "slate",
+      "cells": [
+        "自身仅作 RM，依赖外部应用或 TM 保障协调者高可用",
+        "2 RTT + binlog/redo 内部 2PC 叠加外部 XA 强刷，写放大明显",
+        "5.7.7 前断连直接回滚；现已持久保留但无 TM 时需人工 XA RECOVER",
+        "跨实例无全局快照隔离，读并发可见部分提交（读偏斜）"
+      ]
+    },
+    {
+      "name": "PostgreSQL PREPARE",
+      "subtitle": "两阶段预备事务",
+      "badge": "长锁与 VACUUM 风险",
+      "tone": "blue",
+      "cells": [
+        "仅提供 SQL 级 PREPARE/COMMIT PREPARED 原语，无内置 TM",
+        "2 RTT，Prepared 状态写进 pg_twophase 与 WAL，强制 fsync",
+        "挂起事务永久持锁且阻塞 AUTOVACUUM 推进 xmin，易诱发膨胀",
+        "官方文档明确警告：非外部 TM 严禁手动使用，须配超时巡检"
+      ]
+    },
+    {
+      "name": "Oracle / 传统 XA TM",
+      "subtitle": "Tuxedo / Narayana / Seata",
+      "badge": "启发式兜底",
+      "tone": "amber",
+      "cells": [
+        "依赖共享存储持久化 TM 日志或主备切换恢复协调者状态",
+        "默认 Presumed Abort 省回滚盘，正常提交仍需 2 RTT + 强刷",
+        "超长阻塞允许触发启发式提交/回滚（Heuristic Decision）强行释锁",
+        "启发式自决可能违背原子性，需后台 RECO 进程告警与人工对账"
+      ]
+    },
+    {
+      "name": "Google Spanner",
+      "subtitle": "2PC-over-Paxos",
+      "badge": "高可用协调者",
+      "tone": "green",
+      "cells": [
+        "协调者与参与者本身皆为 Paxos 副本组，单机宕机秒级换主续跑",
+        "2 轮跨组 Paxos 写 + TrueTime Commit Wait（2ε 约 1-7 ms）",
+        "只要协调者 Paxos 组存活多数派，Uncertain 阻塞窗口彻底消失",
+        "仅单 Paxos 组事务走单主免 2PC；跨组事务需硬件时钟护航外部一致"
+      ]
+    },
+    {
+      "name": "CockroachDB",
+      "subtitle": "Parallel Commits",
+      "badge": "1 RTT 流水线",
+      "tone": "purple",
+      "cells": [
+        "事务记录存于主 Range 的 Raft 组，任一节点皆可代查恢复状态",
+        "并发写所有 Intent 与 STAGING 记录，把提交关键路径压到 1 RTT",
+        "遇协调者失联时由读/写冲突方检查所有 Intent，确定性推演提交态",
+        "额外引入 STAGING 中间态与异步清理，高冲突热键仍受锁争用限制"
+      ]
+    },
+    {
+      "name": "TiDB / TiKV",
+      "subtitle": "Percolator + Async / 1PC",
+      "badge": "折叠提交 RTT",
+      "tone": "teal",
+      "cells": [
+        "Primary Lock 落在 TiKV Raft 组内充当去中心化高可用协调者",
+        "Async Commit 借 min_commit_ts 在 Prewrite 后即返回；单 Region 1PC 仅 1 RTT",
+        "锁携带所有 Secondary 指针，冲突方自主扫锁完成确定性恢复",
+        "Async Commit 依赖 PD TSO 与 max_ts 边界，事务键数过大时自动回退 2PC"
+      ]
+    }
+  ],
+  "note": "MySQL XA 历史缺陷见 Bug #12161（5.7.7 修复）；PostgreSQL 约束见官方 PREPARE TRANSACTION 文档；Spanner/CRDB/TiDB 分别对应 OSDI 2012、SIGMOD 2020 与 TiDB 5.0 架构。"
+}

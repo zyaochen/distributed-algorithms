@@ -1,0 +1,76 @@
+{
+  "type": "decision_tree",
+  "title": "故障模型与共识选型决策树：什么时候真的需要付出 BFT 的代价",
+  "subtitle": "先划清信任边界再谈协议名字——超过九成的常规分布式存储与控制面根本不该为拜占庭模型买单",
+  "width": 1220,
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "所有共识节点是否同属单一信任域（统一运维与 IAM 权限）？"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "跨信任域参与者是否准入受控（已知联盟/机构名单）？"
+    },
+    {
+      "id": "q3",
+      "kind": "question",
+      "label": "联盟场景核心诉求是业务合约多方背书，还是极速高吞吐定序？"
+    },
+    {
+      "id": "q4",
+      "kind": "question",
+      "label": "开放无许可网络：要百万级去中心化，还是亚秒至秒级确定性终局？"
+    },
+    {
+      "id": "c_cft",
+      "kind": "choice",
+      "label": "死守 CFT（Raft / Multi-Paxos）",
+      "detail": "2f+1 副本零签名税；用 mTLS + CRC32C 校验和防链路损坏即可"
+    },
+    {
+      "id": "a_bad",
+      "kind": "anti_pattern",
+      "label": "反模式：内部微服务硬塞联盟链",
+      "detail": "白交 3f+1 副本与验签税，根权限在同一人手里仍无真正防内鬼隔离"
+    },
+    {
+      "id": "c_fabric",
+      "kind": "choice",
+      "label": "执行-排序-验证（Hyperledger Fabric）",
+      "detail": "背书策略管跨机构互信，排序层用轻量 Raft 或小规模 BFT"
+    },
+    {
+      "id": "c_bft",
+      "kind": "choice",
+      "label": "现代 BFT（CometBFT / HotStuff / DAG-BFT）",
+      "detail": "数十至数百节点内兼得即时确定性终局与万级以上高吞吐"
+    },
+    {
+      "id": "c_gasper",
+      "kind": "choice",
+      "label": "混合 PoS + 罚没（Ethereum Gasper）",
+      "detail": "委员会抽签 + LMD-GHOST 活性 + Casper FFG 检查点经济终局"
+    },
+    {
+      "id": "c_pos_bft",
+      "kind": "choice",
+      "label": "权益准入委员会 + 线性/DAG BFT",
+      "detail": "质押筛选百级活跃验证者，兼顾开放参与与亚秒级终局体验"
+    }
+  ],
+  "edges": [
+    {"from": "q1", "to": "c_cft", "label": "是（同域可信）", "tone": "green"},
+    {"from": "q1", "to": "a_bad", "label": "是却硬上 BFT", "tone": "red"},
+    {"from": "q1", "to": "q2", "label": "否（多方博弈）", "tone": "blue"},
+    {"from": "q2", "to": "q3", "label": "是（许可联盟）", "tone": "amber"},
+    {"from": "q2", "to": "q4", "label": "否（开放无许可）", "tone": "purple"},
+    {"from": "q3", "to": "c_fabric", "label": "多方背书/隐私通道", "tone": "amber"},
+    {"from": "q3", "to": "c_bft", "label": "高频共识/即时终局", "tone": "blue"},
+    {"from": "q4", "to": "c_gasper", "label": "百万级验证者", "tone": "purple"},
+    {"from": "q4", "to": "c_pos_bft", "label": "亚秒级高吞吐", "tone": "teal"}
+  ],
+  "note": "切记：CFT 加 TLS 与磁盘校验和已经能覆盖绝大多数硬件静默位翻转与网络篡改；只有当节点操作者本身存在经济动机伪造消息时，BFT 的 3f+1 与密码学成本才物有所值。"
+}

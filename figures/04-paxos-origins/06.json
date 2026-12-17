@@ -1,0 +1,89 @@
+{
+  "type": "matrix_diff",
+  "title": "六大工业 Paxos 实现源码级分叉：从 Chubby 到 OceanBase 与 Cassandra LWT",
+  "subtitle": "Lamport 留下的工程空白，被六套顶级系统按各自业务痛点填出了完全不同的形态",
+  "width": 1160,
+  "name_col_width": 180,
+  "name_col_title": "工业实现",
+  "columns": [
+    "协议形态与写延迟",
+    "选主与强一致读路径",
+    "日志压缩 / 空洞 / 成员变更",
+    "核心取舍与典型负载"
+  ],
+  "rows": [
+    {
+      "name": "Google Chubby",
+      "subtitle": "PODC 2007 Paxos Made Live",
+      "badge": "教科书开山",
+      "tone": "blue",
+      "cells": [
+        "经典 Multi-Paxos，稳态单主直走 Phase 2（1 RTT）",
+        "Master Lease 租约护主，租约期内本地 0 RTT 强一致读",
+        "周期快照截断 + Epoch 编号管成员变更 + 专门防磁盘损坏校验",
+        "面向锁服务与元数据协调，高可靠低 QPS，首揭论文与工程鸿沟"
+      ]
+    },
+    {
+      "name": "Google Spanner",
+      "subtitle": "OSDI 2012 Paxos Groups",
+      "badge": "万组+真时钟",
+      "tone": "purple",
+      "cells": [
+        "每 Tablet 一个独立 Paxos 组，流水线并发写日志",
+        "长生命周期 Leader 租约（默认 10s）+ TrueTime 支撑外部一致快照读",
+        "日志存 Colossus 分布式文件，支持跨组分裂/合并与自动补洞",
+        "全球跨洲强一致 SQL，硬件原子钟压平不确定性窗口"
+      ]
+    },
+    {
+      "name": "OceanBase",
+      "subtitle": "PALF Multi-Paxos (PVLDB 2022)",
+      "badge": "金融级关系库",
+      "tone": "red",
+      "cells": [
+        "独立 PALF 日志引擎，单流顺序写 + 乱序接收、按序回调",
+        "Leader Lease + 强弱读分离，支持只读型与日志型副本降本",
+        "支持动态降级（多数派宕机可安全切配置）与无状态追日志",
+        "高并发 TP 数据库与三地五中心容灾，单集群百万级分区"
+      ]
+    },
+    {
+      "name": "WeChat PhxPaxos",
+      "subtitle": "Tencent 开源 C++ 库",
+      "badge": "无强主并行",
+      "tone": "green",
+      "cells": [
+        "不强制单主，支持多组（Multi-Group）与并发槽位批处理",
+        "可选 Master 租约插件，无 Master 时靠 Basic/Multi 混合提案",
+        "CheckPoint 快照机制 + 独立 CatchUp 线程异步拉取空洞日志",
+        "嵌入微信核心后台与 KV/队列，追求高可用、弱中心化与低延迟"
+      ]
+    },
+    {
+      "name": "Apache Cassandra",
+      "subtitle": "LWT / Paxos v1 & CEP-14 v2",
+      "badge": "单键无主 CAS",
+      "tone": "amber",
+      "cells": [
+        "每行独立跑 Basic Paxos：v1 需 4 RTT，CEP-14 v2 压至 2 RTT",
+        "无全局 Leader，SERIAL 读需走一轮 Paxos 决议防读到半提交值",
+        "无持续日志流，依赖定期清理 Paxos 状态表与反熵修复",
+        "在 AP 无主库里按需打补丁做单行 CAS，高冲突热键极易退化"
+      ]
+    },
+    {
+      "name": "Microsoft Vertical",
+      "subtitle": "Vertical Paxos (PODC 2009)",
+      "badge": "外部配置解耦",
+      "tone": "teal",
+      "cells": [
+        "稳态 1 RTT 主备复制，把配置变更彻底剥离出数据面日志",
+        "外部强一致配置主（Configuration Master）授权单主与激活新配置",
+        "配置切换无需走内部日志流水线，支持单副本宕机秒级重构",
+        "支撑云存储与搜索引擎主备复制，也是后续云原生共享日志先声"
+      ]
+    }
+  ],
+  "note": "综合 Chandra et al. (PODC 2007)、Corbett et al. (OSDI 2012)、Yang et al. (PVLDB 2022)、PhxPaxos、Cassandra CEP-14 与 Lamport et al. (PODC 2009)。"
+}
