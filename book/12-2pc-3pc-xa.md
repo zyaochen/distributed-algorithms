@@ -339,26 +339,45 @@ python3 tools/sim.py tpc
 
 ## 参考文献
 
-[1] Jim Gray, Notes on Data Base Operating Systems, Operating Systems: An Advanced Course, LNCS 60, Springer, 1978, pp. 393-481 (https://doi.org/10.1007/3-540-08755-9_9)
-[2] Butler W. Lampson, Howard E. Sturgis, Crash Recovery in a Distributed Data Storage System, Xerox PARC Technical Report, 1979 (https://bwlampson.site/21-CrashRecovery/Abstract.html)
-[3] X/Open (The Open Group), Distributed Transaction Processing: The XA Specification (C193), 1991 (https://pubs.opengroup.org/onlinepubs/009680699/toc.pdf)
-[4] C. Mohan, Bruce G. Lindsay, Ron Obermarck, Transaction Management in the R* Distributed Database Management System, ACM Transactions on Database Systems (TODS) 11(4), 1986, pp. 378-396 (https://doi.org/10.1145/7239.7266)
-[5] Dale Skeen, Nonblocking Commit Protocols, Proceedings of the 1981 ACM SIGMOD International Conference on Management of Data, 1981, pp. 133-142 (https://doi.org/10.1145/582318.582339)
-[6] Dale Skeen, Michael Stonebraker, A Formal Model of Crash Recovery in a Distributed System, IEEE Transactions on Software Engineering SE-9(3), 1983, pp. 219-228 (https://doi.org/10.1109/TSE.1983.236608)
-[7] Rachid Guerraoui, Non-Blocking Atomic Commit in Asynchronous Distributed Systems with Failure Detectors, Distributed Computing 15(1), 2002, pp. 17-25 (https://doi.org/10.1007/s446-002-8027-4)
-[8] Jim Gray, Leslie Lamport, Consensus on Transaction Commit, ACM Transactions on Database Systems (TODS) 31(1), 2006, pp. 133-160 (https://doi.org/10.1145/1132863.1132867)
-[9] James C. Corbett et al., Spanner: Google's Globally-Distributed Database, USENIX OSDI 2012 (https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)
-[10] Rebecca Taft et al., CockroachDB: The Resilient Geo-Distributed SQL Database, ACM SIGMOD 2020 (https://doi.org/10.1145/3318464.3386134)
-[11] Nathan VanBenschoten (Cockroach Labs), Parallel Commits: An Atomic Commit Protocol for Globally Distributed Transactions, 2019 (https://www.cockroachlabs.com/blog/parallel-commits/)
-[12] CockroachDB Documentation, Architecture: Transaction Layer (https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer.html)
-[13] CockroachDB, TLA+ Specification for Parallel Commits (https://github.com/cockroachdb/cockroach/blob/master/docs/tla-plus/ParallelCommits/ParallelCommits.tla)
-[14] Dongxu Huang et al., TiDB: A Raft-based HTAP Database, Proceedings of the VLDB Endowment (PVLDB) 13(12), 2020, pp. 3072-3084 (https://doi.org/10.14778/3415478.3415535)
-[15] Yilin Chen (PingCAP), Async Commit, the Accelerator for Transaction Commit in TiDB 5.0, 2021 (https://www.pingcap.com/blog/async-commit-the-accelerator-for-transaction-commit-in-tidb-5-0/)
-[16] PingCAP TiDB Documentation, System Variables (tidb_enable_async_commit & tidb_enable_1pc) (https://docs.pingcap.com/tidb/stable/system-variables/)
-[17] MySQL 8.4 Reference Manual, XA Transactions (https://dev.mysql.com/doc/refman/8.4/en/xa.html)
-[18] MySQL Bug #12161, XA recovery and client disconnection (2005-2015, fixed in MySQL 5.7.7) (https://bugs.mysql.com/bug.php?id=12161)
-[19] PostgreSQL Documentation, PREPARE TRANSACTION (https://www.postgresql.org/docs/current/sql-prepare-transaction.html)
-[20] Oracle Database 19c Administrator's Guide, Managing Distributed Transactions (https://docs.oracle.com/en/database/oracle/oracle-database/19/admin/managing-distributed-transactions.html)
+[1] Jim Gray, Notes on Data Base Operating Systems, Operating Systems: An Advanced Course, LNCS 60, Springer, 1978, pp. 393-481 [https://doi.org/10.1007/3-540-08755-9_9](https://doi.org/10.1007/3-540-08755-9_9)
+
+[2] Butler W. Lampson, Howard E. Sturgis, Crash Recovery in a Distributed Data Storage System, Xerox PARC Technical Report, 1979 [https://bwlampson.site/21-CrashRecovery/Abstract.html](https://bwlampson.site/21-CrashRecovery/Abstract.html)
+
+[3] X/Open (The Open Group), Distributed Transaction Processing: The XA Specification (C193), 1991 [https://pubs.opengroup.org/onlinepubs/009680699/toc.pdf](https://pubs.opengroup.org/onlinepubs/009680699/toc.pdf)
+
+[4] C. Mohan, Bruce G. Lindsay, Ron Obermarck, Transaction Management in the R* Distributed Database Management System, ACM Transactions on Database Systems (TODS) 11(4), 1986, pp. 378-396 [https://doi.org/10.1145/7239.7266](https://doi.org/10.1145/7239.7266)
+
+[5] Dale Skeen, Nonblocking Commit Protocols, Proceedings of the 1981 ACM SIGMOD International Conference on Management of Data, 1981, pp. 133-142 [https://doi.org/10.1145/582318.582339](https://doi.org/10.1145/582318.582339)
+
+[6] Dale Skeen, Michael Stonebraker, A Formal Model of Crash Recovery in a Distributed System, IEEE Transactions on Software Engineering SE-9(3), 1983, pp. 219-228 [https://doi.org/10.1109/TSE.1983.236608](https://doi.org/10.1109/TSE.1983.236608)
+
+[7] Rachid Guerraoui, Non-Blocking Atomic Commit in Asynchronous Distributed Systems with Failure Detectors, Distributed Computing 15(1), 2002, pp. 17-25 [https://doi.org/10.1007/s446-002-8027-4](https://doi.org/10.1007/s446-002-8027-4)
+
+[8] Jim Gray, Leslie Lamport, Consensus on Transaction Commit, ACM Transactions on Database Systems (TODS) 31(1), 2006, pp. 133-160 [https://doi.org/10.1145/1132863.1132867](https://doi.org/10.1145/1132863.1132867)
+
+[9] James C. Corbett et al., Spanner: Google's Globally-Distributed Database, USENIX OSDI 2012 [https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)
+
+[10] Rebecca Taft et al., CockroachDB: The Resilient Geo-Distributed SQL Database, ACM SIGMOD 2020 [https://doi.org/10.1145/3318464.3386134](https://doi.org/10.1145/3318464.3386134)
+
+[11] Nathan VanBenschoten (Cockroach Labs), Parallel Commits: An Atomic Commit Protocol for Globally Distributed Transactions, 2019 [https://www.cockroachlabs.com/blog/parallel-commits/](https://www.cockroachlabs.com/blog/parallel-commits/)
+
+[12] CockroachDB Documentation, Architecture: Transaction Layer [https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer.html](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer.html)
+
+[13] CockroachDB, TLA+ Specification for Parallel Commits [https://github.com/cockroachdb/cockroach/blob/master/docs/tla-plus/ParallelCommits/ParallelCommits.tla](https://github.com/cockroachdb/cockroach/blob/master/docs/tla-plus/ParallelCommits/ParallelCommits.tla)
+
+[14] Dongxu Huang et al., TiDB: A Raft-based HTAP Database, Proceedings of the VLDB Endowment (PVLDB) 13(12), 2020, pp. 3072-3084 [https://doi.org/10.14778/3415478.3415535](https://doi.org/10.14778/3415478.3415535)
+
+[15] Yilin Chen (PingCAP), Async Commit, the Accelerator for Transaction Commit in TiDB 5.0, 2021 [https://www.pingcap.com/blog/async-commit-the-accelerator-for-transaction-commit-in-tidb-5-0/](https://www.pingcap.com/blog/async-commit-the-accelerator-for-transaction-commit-in-tidb-5-0/)
+
+[16] PingCAP TiDB Documentation, System Variables (tidb_enable_async_commit & tidb_enable_1pc) [https://docs.pingcap.com/tidb/stable/system-variables/](https://docs.pingcap.com/tidb/stable/system-variables/)
+
+[17] MySQL 8.4 Reference Manual, XA Transactions [https://dev.mysql.com/doc/refman/8.4/en/xa.html](https://dev.mysql.com/doc/refman/8.4/en/xa.html)
+
+[18] MySQL Bug #12161, XA recovery and client disconnection (2005-2015, fixed in MySQL 5.7.7) [https://bugs.mysql.com/bug.php?id=12161](https://bugs.mysql.com/bug.php?id=12161)
+
+[19] PostgreSQL Documentation, PREPARE TRANSACTION [https://www.postgresql.org/docs/current/sql-prepare-transaction.html](https://www.postgresql.org/docs/current/sql-prepare-transaction.html)
+
+[20] Oracle Database 19c Administrator's Guide, Managing Distributed Transactions [https://docs.oracle.com/en/database/oracle/oracle-database/19/admin/managing-distributed-transactions.html](https://docs.oracle.com/en/database/oracle/oracle-database/19/admin/managing-distributed-transactions.html)
 
 ---
 

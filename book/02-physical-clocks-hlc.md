@@ -366,28 +366,49 @@ Meta 的视角跳出了单个数据库产品。正如他们在 2022 年博客中
 
 ## 参考文献
 
-[1] Leslie Lamport, Time, Clocks, and the Ordering of Events in a Distributed System (CACM 1978) (https://lamport.azurewebsites.net/pubs/time-clocks.pdf)
-[2] David L. Mills, Jim Martin, Jack Burbank, William Kasch, RFC 5905: Network Time Protocol Version 4: Protocol and Algorithms Specification (https://datatracker.ietf.org/doc/html/rfc5905)
-[3] Jonathan Corbet (LWN.net), Leaping seconds and looping servers (2012) (https://lwn.net/Articles/504744/)
-[4] John Graham-Cumming (Cloudflare), How and why the leap second affected Cloudflare DNS (2017) (https://blog.cloudflare.com/how-and-why-the-leap-second-affected-cloudflare-dns/)
-[5] Google Developers, Leap Smear: Google Public NTP (https://developers.google.com/time/smear)
-[6] BIPM, Resolution 4 of the 27th CGPM (2022): On the use and future development of UTC (https://www.bipm.org/en/cgpm-2022/resolution-4)
-[7] IEEE Standards Association, IEEE Std 1588-2019: Precision Clock Synchronization Protocol for Networked Measurement and Control Systems (https://standards.ieee.org/ieee/1588/6825/)
-[8] Ahmad Byagowi, Oleg Obleukhov (Meta Engineering), Open-sourcing a more precise time appliance (2021) (https://engineering.fb.com/2021/08/11/open-source/time-appliance/)
-[9] Meta Engineering, PTP: Timing accuracy and precision for the future of computing (2022) (https://engineering.fb.com/2022/11/21/production-engineering/future-computing-ptp/)
-[10] Meta, facebook/time: Open-source NTP, PTP, ptp4u, and fbclock timing stack (https://github.com/facebook/time)
-[11] James C. Corbett et al., Spanner: Google's Globally-Distributed Database (OSDI 2012) (https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf)
-[12] Google Cloud Documentation, Spanner: TrueTime and external consistency (https://cloud.google.com/spanner/docs/true-time-external-consistency)
-[13] Eric Brewer (Google Research), Spanner, TrueTime and the CAP Theorem (2017) (https://research.google/pubs/spanner-truetime-and-the-cap-theorem/)
-[14] Sandeep S. Kulkarni, Murat Demirbas, Deepak Madeppa, Bharadwaj Avva, Marcelo Leone, Logical Physical Clocks and Consistent Snapshots in Globally Distributed Databases (UB Tech Report 2014-04 / OPODIS 2014) (https://cse.buffalo.edu/tech-reports/2014-04.pdf)
-[15] Spencer Kimball, Irfan Sharif (Cockroach Labs), Living without atomic clocks: Where CockroachDB and Spanner diverge (https://www.cockroachlabs.com/blog/living-without-atomic-clocks/)
-[16] CockroachDB Documentation, Architecture: Transaction Layer (https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer)
-[17] Josh Levinson, Julien Ridoux (AWS Compute Blog), It's about time: Microsecond-accurate clocks on Amazon EC2 instances (2023) (https://aws.amazon.com/blogs/compute/its-about-time-microsecond-accurate-clocks-on-amazon-ec2-instances/)
-[18] AWS, aws/clock-bound: Daemon and library for bounded timestamps on EC2 (https://github.com/aws/clock-bound)
-[19] Katja-Maja Kroedel (AWS Database Blog), Everything you don't need to know about Amazon Aurora DSQL: Part 5 – How the service uses clocks (2025) (https://aws.amazon.com/blogs/database/everything-you-dont-need-to-know-about-amazon-aurora-dsql-part-5-how-the-service-uses-clocks/)
-[20] YugabyteDB Documentation, DocDB Transactions Overview and Hybrid Logical Clocks (https://docs.yugabyte.com/preview/architecture/transactions/transactions-overview/)
-[21] MongoDB Documentation, Causal Consistency and Read and Write Concerns (https://www.mongodb.com/docs/manual/core/causal-consistency-read-write-concerns/)
-[22] William Schultz, Tess Avitabile, Alyson Cabral, Tunable Consistency in MongoDB (PVLDB 2019) (https://www.vldb.org/pvldb/vol12/p2071-schultz.pdf)
+[1] Leslie Lamport, Time, Clocks, and the Ordering of Events in a Distributed System (CACM 1978) [https://lamport.azurewebsites.net/pubs/time-clocks.pdf](https://lamport.azurewebsites.net/pubs/time-clocks.pdf)
+
+[2] David L. Mills, Jim Martin, Jack Burbank, William Kasch, RFC 5905: Network Time Protocol Version 4: Protocol and Algorithms Specification [https://datatracker.ietf.org/doc/html/rfc5905](https://datatracker.ietf.org/doc/html/rfc5905)
+
+[3] Jonathan Corbet (LWN.net), Leaping seconds and looping servers (2012) [https://lwn.net/Articles/504744/](https://lwn.net/Articles/504744/)
+
+[4] John Graham-Cumming (Cloudflare), How and why the leap second affected Cloudflare DNS (2017) [https://blog.cloudflare.com/how-and-why-the-leap-second-affected-cloudflare-dns/](https://blog.cloudflare.com/how-and-why-the-leap-second-affected-cloudflare-dns/)
+
+[5] Google Developers, Leap Smear: Google Public NTP [https://developers.google.com/time/smear](https://developers.google.com/time/smear)
+
+[6] BIPM, Resolution 4 of the 27th CGPM (2022): On the use and future development of UTC [https://www.bipm.org/en/cgpm-2022/resolution-4](https://www.bipm.org/en/cgpm-2022/resolution-4)
+
+[7] IEEE Standards Association, IEEE Std 1588-2019: Precision Clock Synchronization Protocol for Networked Measurement and Control Systems [https://standards.ieee.org/ieee/1588/6825/](https://standards.ieee.org/ieee/1588/6825/)
+
+[8] Ahmad Byagowi, Oleg Obleukhov (Meta Engineering), Open-sourcing a more precise time appliance (2021) [https://engineering.fb.com/2021/08/11/open-source/time-appliance/](https://engineering.fb.com/2021/08/11/open-source/time-appliance/)
+
+[9] Meta Engineering, PTP: Timing accuracy and precision for the future of computing (2022) [https://engineering.fb.com/2022/11/21/production-engineering/future-computing-ptp/](https://engineering.fb.com/2022/11/21/production-engineering/future-computing-ptp/)
+
+[10] Meta, facebook/time: Open-source NTP, PTP, ptp4u, and fbclock timing stack [https://github.com/facebook/time](https://github.com/facebook/time)
+
+[11] James C. Corbett et al., Spanner: Google's Globally-Distributed Database (OSDI 2012) [https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf](https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf)
+
+[12] Google Cloud Documentation, Spanner: TrueTime and external consistency [https://cloud.google.com/spanner/docs/true-time-external-consistency](https://cloud.google.com/spanner/docs/true-time-external-consistency)
+
+[13] Eric Brewer (Google Research), Spanner, TrueTime and the CAP Theorem (2017) [https://research.google/pubs/spanner-truetime-and-the-cap-theorem/](https://research.google/pubs/spanner-truetime-and-the-cap-theorem/)
+
+[14] Sandeep S. Kulkarni, Murat Demirbas, Deepak Madeppa, Bharadwaj Avva, Marcelo Leone, Logical Physical Clocks and Consistent Snapshots in Globally Distributed Databases (UB Tech Report 2014-04 / OPODIS 2014) [https://cse.buffalo.edu/tech-reports/2014-04.pdf](https://cse.buffalo.edu/tech-reports/2014-04.pdf)
+
+[15] Spencer Kimball, Irfan Sharif (Cockroach Labs), Living without atomic clocks: Where CockroachDB and Spanner diverge [https://www.cockroachlabs.com/blog/living-without-atomic-clocks/](https://www.cockroachlabs.com/blog/living-without-atomic-clocks/)
+
+[16] CockroachDB Documentation, Architecture: Transaction Layer [https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer)
+
+[17] Josh Levinson, Julien Ridoux (AWS Compute Blog), It's about time: Microsecond-accurate clocks on Amazon EC2 instances (2023) [https://aws.amazon.com/blogs/compute/its-about-time-microsecond-accurate-clocks-on-amazon-ec2-instances/](https://aws.amazon.com/blogs/compute/its-about-time-microsecond-accurate-clocks-on-amazon-ec2-instances/)
+
+[18] AWS, aws/clock-bound: Daemon and library for bounded timestamps on EC2 [https://github.com/aws/clock-bound](https://github.com/aws/clock-bound)
+
+[19] Katja-Maja Kroedel (AWS Database Blog), Everything you don't need to know about Amazon Aurora DSQL: Part 5 – How the service uses clocks (2025) [https://aws.amazon.com/blogs/database/everything-you-dont-need-to-know-about-amazon-aurora-dsql-part-5-how-the-service-uses-clocks/](https://aws.amazon.com/blogs/database/everything-you-dont-need-to-know-about-amazon-aurora-dsql-part-5-how-the-service-uses-clocks/)
+
+[20] YugabyteDB Documentation, DocDB Transactions Overview and Hybrid Logical Clocks [https://docs.yugabyte.com/preview/architecture/transactions/transactions-overview/](https://docs.yugabyte.com/preview/architecture/transactions/transactions-overview/)
+
+[21] MongoDB Documentation, Causal Consistency and Read and Write Concerns [https://www.mongodb.com/docs/manual/core/causal-consistency-read-write-concerns/](https://www.mongodb.com/docs/manual/core/causal-consistency-read-write-concerns/)
+
+[22] William Schultz, Tess Avitabile, Alyson Cabral, Tunable Consistency in MongoDB (PVLDB 2019) [https://www.vldb.org/pvldb/vol12/p2071-schultz.pdf](https://www.vldb.org/pvldb/vol12/p2071-schultz.pdf)
 
 ---
 

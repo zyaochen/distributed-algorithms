@@ -366,28 +366,49 @@ python3 tools/sim.py crdt
 
 ## 参考文献
 
-[1] Leslie Lamport, How to Make a Multiprocessor Computer That Correctly Executes Multiprocess Programs, IEEE Transactions on Computers, 1979 (https://lamport.azurewebsites.net/pubs/multi.pdf)
-[2] Maurice P. Herlihy & Jeannette M. Wing, Linearizability: A Correctness Condition for Concurrent Objects, ACM TOPLAS, 1990 (https://cs.brown.edu/~mph/HerlihyW90/p463-herlihy.pdf)
-[3] Douglas B. Terry, Alan J. Demers, Karin Petersen, Mike J. Spreitzer, Marvin M. Theimer & Brent B. Welch, Session Guarantees for Weakly Consistent Replicated Data, PDIS, 1994 (https://dl.acm.org/doi/10.1109/PDIS.1994.331722)
-[4] Mustaque Ahamad, Gil Neiger, James E. Burns, Prince Kohli & Phillip W. Hutto, Causal Memory: Definitions, Implementation, and Programming, Distributed Computing, 1995 (https://link.springer.com/article/10.1007/BF01784241)
-[5] Paolo Viotti & Marko Vukolić, Consistency in Non-Transactional Distributed Storage Systems, ACM Computing Surveys, 2016 (https://arxiv.org/abs/1512.00168)
-[6] Peter Bailis, Alan Fekete, Ali Ghodsi, Joseph M. Hellerstein & Ion Stoica, Coordination Avoidance in Database Systems, VLDB, 2014 (https://arxiv.org/abs/1402.2237)
-[7] Wyatt Lloyd, Michael J. Freedman, Michael Kaminsky & David G. Andersen, Don't Settle for Eventual: Scalable Causal Consistency for Wide-Area Storage with COPS, SOSP, 2011 (https://www.cs.princeton.edu/~wlloyd/papers/cops-sosp11.pdf)
-[8] Jiaqing Du, Calin Iorgulescu, Amitabha Roy & Willy Zwaenepoel, GentleRain: Cheap and Scalable Causal Consistency with Physical Clocks, SoCC, 2014 (https://dl.acm.org/doi/10.1145/2670979.2670983)
-[9] Prince Mahajan, Lorenzo Alvisi & Mike Dahlin, Consistency, Availability, and Convergence, UT Austin Technical Report UTCS TR-11-22, 2011 (https://www.cs.utexas.edu/users/lorenzo/papers/cac-tr.pdf)
-[10] Marc Shapiro, Nuno Preguiça, Carlos Baquero & Marek Zawirski, Conflict-Free Replicated Data Types, SSS, 2011 (https://inria.hal.science/inria-00609399/document)
-[11] Marc Shapiro, Nuno Preguiça, Carlos Baquero & Marek Zawirski, A Comprehensive Study of Convergent and Commutative Replicated Data Types, INRIA Research Report RR-7506, 2011 (https://inria.hal.science/inria-00555588/document)
-[12] Paulo Sérgio Almeida, Ali Shoker & Carlos Baquero, Delta State Replicated Data Types, Journal of Parallel and Distributed Computing, 2018 (https://arxiv.org/abs/1603.01529)
-[13] David A. Nichols, Pavel Curtis, Michael Dixon & John Lamping, High-Latency, Low-Bandwidth Windowing in the Jupiter Collaboration System, UIST, 1995 (https://dl.acm.org/doi/10.1145/215585.215706)
-[14] Petru Nicolaescu, Kevin Jahns, Michael Derntl & Ralf Klamma, Near Real-Time Peer-to-Peer Shared Editing on Extensible Data Types, GROUP, 2016 (https://dl.acm.org/doi/10.1145/2957276.2957310)
-[15] Matthew Weidner, Joseph Gentle & Martin Kleppmann, The Art of the Fugue: Minimizing Interleaving in Collaborative Text Editing, arXiv, 2023 (https://arxiv.org/abs/2305.00583)
-[16] Martin Kleppmann, Victor B. F. Gomes, Dominic P. Mulligan & Alastair R. Beresford, Interleaving Anomalies in Collaborative Text Editors, PaPoC, 2019 (https://dl.acm.org/doi/10.1145/3301419.3323972)
-[17] Redis, Active-Active Geo-Distribution (CRDTs) Documentation (https://redis.io/docs/latest/operate/rs/databases/active-active/)
-[18] Evan Wallace (Figma), How Figma's Multiplayer Technology Works (https://www.figma.com/blog/how-figmas-multiplayer-technology-works/)
-[19] Automerge, Automerge CRDT Library Repository (https://github.com/automerge/automerge)
-[20] Kevin Jahns (Yjs), Yjs Shared Data Types Repository (https://github.com/yjs/yjs)
-[21] Russell Brown, Sean Cribbs, Christopher Meiklejohn & Sam Elliott (Riak), Riak DT Map: A Composable, Convergent Replicated Dictionary, PaPoC, 2014 (https://dl.acm.org/doi/10.1145/2596631.2596633)
-[22] Kyle Kingsbury (Jepsen), Consistency Models Overview (https://jepsen.io/consistency)
+[1] Leslie Lamport, How to Make a Multiprocessor Computer That Correctly Executes Multiprocess Programs, IEEE Transactions on Computers, 1979 [https://lamport.azurewebsites.net/pubs/multi.pdf](https://lamport.azurewebsites.net/pubs/multi.pdf)
+
+[2] Maurice P. Herlihy & Jeannette M. Wing, Linearizability: A Correctness Condition for Concurrent Objects, ACM TOPLAS, 1990 [https://cs.brown.edu/~mph/HerlihyW90/p463-herlihy.pdf](https://cs.brown.edu/~mph/HerlihyW90/p463-herlihy.pdf)
+
+[3] Douglas B. Terry, Alan J. Demers, Karin Petersen, Mike J. Spreitzer, Marvin M. Theimer & Brent B. Welch, Session Guarantees for Weakly Consistent Replicated Data, PDIS, 1994 [https://dl.acm.org/doi/10.1109/PDIS.1994.331722](https://dl.acm.org/doi/10.1109/PDIS.1994.331722)
+
+[4] Mustaque Ahamad, Gil Neiger, James E. Burns, Prince Kohli & Phillip W. Hutto, Causal Memory: Definitions, Implementation, and Programming, Distributed Computing, 1995 [https://link.springer.com/article/10.1007/BF01784241](https://link.springer.com/article/10.1007/BF01784241)
+
+[5] Paolo Viotti & Marko Vukolić, Consistency in Non-Transactional Distributed Storage Systems, ACM Computing Surveys, 2016 [https://arxiv.org/abs/1512.00168](https://arxiv.org/abs/1512.00168)
+
+[6] Peter Bailis, Alan Fekete, Ali Ghodsi, Joseph M. Hellerstein & Ion Stoica, Coordination Avoidance in Database Systems, VLDB, 2014 [https://arxiv.org/abs/1402.2237](https://arxiv.org/abs/1402.2237)
+
+[7] Wyatt Lloyd, Michael J. Freedman, Michael Kaminsky & David G. Andersen, Don't Settle for Eventual: Scalable Causal Consistency for Wide-Area Storage with COPS, SOSP, 2011 [https://www.cs.princeton.edu/~wlloyd/papers/cops-sosp11.pdf](https://www.cs.princeton.edu/~wlloyd/papers/cops-sosp11.pdf)
+
+[8] Jiaqing Du, Calin Iorgulescu, Amitabha Roy & Willy Zwaenepoel, GentleRain: Cheap and Scalable Causal Consistency with Physical Clocks, SoCC, 2014 [https://dl.acm.org/doi/10.1145/2670979.2670983](https://dl.acm.org/doi/10.1145/2670979.2670983)
+
+[9] Prince Mahajan, Lorenzo Alvisi & Mike Dahlin, Consistency, Availability, and Convergence, UT Austin Technical Report UTCS TR-11-22, 2011 [https://www.cs.utexas.edu/users/lorenzo/papers/cac-tr.pdf](https://www.cs.utexas.edu/users/lorenzo/papers/cac-tr.pdf)
+
+[10] Marc Shapiro, Nuno Preguiça, Carlos Baquero & Marek Zawirski, Conflict-Free Replicated Data Types, SSS, 2011 [https://inria.hal.science/inria-00609399/document](https://inria.hal.science/inria-00609399/document)
+
+[11] Marc Shapiro, Nuno Preguiça, Carlos Baquero & Marek Zawirski, A Comprehensive Study of Convergent and Commutative Replicated Data Types, INRIA Research Report RR-7506, 2011 [https://inria.hal.science/inria-00555588/document](https://inria.hal.science/inria-00555588/document)
+
+[12] Paulo Sérgio Almeida, Ali Shoker & Carlos Baquero, Delta State Replicated Data Types, Journal of Parallel and Distributed Computing, 2018 [https://arxiv.org/abs/1603.01529](https://arxiv.org/abs/1603.01529)
+
+[13] David A. Nichols, Pavel Curtis, Michael Dixon & John Lamping, High-Latency, Low-Bandwidth Windowing in the Jupiter Collaboration System, UIST, 1995 [https://dl.acm.org/doi/10.1145/215585.215706](https://dl.acm.org/doi/10.1145/215585.215706)
+
+[14] Petru Nicolaescu, Kevin Jahns, Michael Derntl & Ralf Klamma, Near Real-Time Peer-to-Peer Shared Editing on Extensible Data Types, GROUP, 2016 [https://dl.acm.org/doi/10.1145/2957276.2957310](https://dl.acm.org/doi/10.1145/2957276.2957310)
+
+[15] Matthew Weidner, Joseph Gentle & Martin Kleppmann, The Art of the Fugue: Minimizing Interleaving in Collaborative Text Editing, arXiv, 2023 [https://arxiv.org/abs/2305.00583](https://arxiv.org/abs/2305.00583)
+
+[16] Martin Kleppmann, Victor B. F. Gomes, Dominic P. Mulligan & Alastair R. Beresford, Interleaving Anomalies in Collaborative Text Editors, PaPoC, 2019 [https://dl.acm.org/doi/10.1145/3301419.3323972](https://dl.acm.org/doi/10.1145/3301419.3323972)
+
+[17] Redis, Active-Active Geo-Distribution (CRDTs) Documentation [https://redis.io/docs/latest/operate/rs/databases/active-active/](https://redis.io/docs/latest/operate/rs/databases/active-active/)
+
+[18] Evan Wallace (Figma), How Figma's Multiplayer Technology Works [https://www.figma.com/blog/how-figmas-multiplayer-technology-works/](https://www.figma.com/blog/how-figmas-multiplayer-technology-works/)
+
+[19] Automerge, Automerge CRDT Library Repository [https://github.com/automerge/automerge](https://github.com/automerge/automerge)
+
+[20] Kevin Jahns (Yjs), Yjs Shared Data Types Repository [https://github.com/yjs/yjs](https://github.com/yjs/yjs)
+
+[21] Russell Brown, Sean Cribbs, Christopher Meiklejohn & Sam Elliott (Riak), Riak DT Map: A Composable, Convergent Replicated Dictionary, PaPoC, 2014 [https://dl.acm.org/doi/10.1145/2596631.2596633](https://dl.acm.org/doi/10.1145/2596631.2596633)
+
+[22] Kyle Kingsbury (Jepsen), Consistency Models Overview [https://jepsen.io/consistency](https://jepsen.io/consistency)
 
 ---
 

@@ -369,27 +369,47 @@ Git 的每一个 Commit 对象在底层长什么样？里面除了指向文件�
 
 ## 参考文献
 
-[1] Leslie Lamport, Time, Clocks, and the Ordering of Events in a Distributed System, Communications of the ACM 21(7):558–565, 1978 (https://lamport.azurewebsites.net/pubs/time-clocks.pdf)
-[2] Leslie Lamport, The Writings of Leslie Lamport — Historical Commentary on Time, Clocks, and the Ordering of Events (https://lamport.azurewebsites.net/pubs/pubs.html#time-clocks)
-[3] Paul R. Johnson, Robert H. Thomas, The Maintenance of Duplicate Databases, RFC 677, January 1975 (https://datatracker.ietf.org/doc/html/rfc677)
-[4] D. Stott Parker Jr., Gerald J. Popek, Gerard Rudisin, Allen Stoughton, Bruce J. Walker, Evelyn Walton, Johanna M. Chow, David Edwards, Stephen Kiser, Charles Kline, Detection of Mutual Inconsistency in Distributed Systems, IEEE Transactions on Software Engineering SE-9(3):240–247, 1983 (https://doi.org/10.1109/TSE.1983.236733)
-[5] Friedemann Mattern, Virtual Time and Global States of Distributed Systems, Parallel and Distributed Algorithms, 1989 (https://vs.inf.ethz.ch/publ/papers/VirtTimeGlobStates.pdf)
-[6] Colin J. Fidge, Logical Time in Distributed Computing Systems, IEEE Computer 24(8):28–33, 1991 (https://doi.org/10.1109/2.84874)
-[7] Bernadette Charron-Bost, Concerning the Size of Logical Clocks in Distributed Systems, Information Processing Letters 39(1):11–16, 1991 (https://doi.org/10.1016/0020-0190%2891%2990055-M)
-[8] Reinhard Schwarz, Friedemann Mattern, Detecting Causal Relationships in Distributed Computations: In Search of the Holy Grail, Distributed Computing 7(3):149–174, 1994 (https://doi.org/10.1007/BF02277859)
-[9] Giuseppe DeCandia, Deniz Hastorun, Madan Jampani, Gunavardhan Kakulapati, Avinash Lakshman, Alex Pilchin, Swaminathan Sivasubramanian, Peter Vosshall, Werner Vogels, Dynamo: Amazon's Highly Available Key-value Store, SOSP 2007 (https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)
-[10] Nuno Preguiça, Carlos Baquero, Paulo Sérgio Almeida, Victor Fonte, Ricardo Gonçalves, Dotted Version Vectors: Logical Clocks for Optimistic Replication, arXiv:1011.5808, 2010 (https://arxiv.org/abs/1011.5808)
-[11] Ricardo Gonçalves, Paulo Sérgio Almeida, Carlos Baquero, Victor Fonte, Scalable and Accurate Causality Tracking for Eventually Consistent Stores, DAIS 2014 (https://doi.org/10.1007/978-3-662-43352-2_6)
-[12] Paulo Sérgio Almeida, Carlos Baquero, Victor Fonte, Interval Tree Clocks: A Logical Clock for Dynamic Systems, OPODIS 2008 (https://doi.org/10.1007/978-3-540-92221-6_18)
-[13] Riak KV Documentation, Causal Context: Vector Clocks and Dotted Version Vectors (https://docs.riak.com/riak/kv/latest/learn/concepts/causal-context/index.html)
-[14] Riak KV Documentation, Conflict Resolution and Siblings (https://docs.riak.com/riak/kv/latest/developing/usage/conflict-resolution/index.html)
-[15] Ricardo Gonçalves, ricardobcl/Dotted-Version-Vectors: Erlang Implementation of Dotted Version Vector Sets (https://github.com/ricardobcl/Dotted-Version-Vectors)
-[16] Apache Cassandra Documentation, Guarantees and Last-Write-Wins Semantics (https://cassandra.apache.org/doc/latest/cassandra/architecture/guarantees.html)
-[17] Kyle Kingsbury (Jepsen), Call me maybe: Cassandra (https://aphyr.com/posts/294-call-me-maybe-cassandra)
-[18] Kyle Kingsbury (Jepsen), Call me maybe: Riak (https://aphyr.com/posts/285-call-me-maybe-riak)
-[19] PingCAP Documentation, TimeStamp Oracle (TSO) in TiDB (https://docs.pingcap.com/tidb/stable/tso)
-[20] CockroachDB Documentation, Architecture: Transaction Layer (https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer)
-[21] Scott Chacon, Ben Straub, Pro Git — Git Internals: Git Objects (https://git-scm.com/book/en/v2/Git-Internals-Git-Objects)
+[1] Leslie Lamport, Time, Clocks, and the Ordering of Events in a Distributed System, Communications of the ACM 21(7):558–565, 1978 [https://lamport.azurewebsites.net/pubs/time-clocks.pdf](https://lamport.azurewebsites.net/pubs/time-clocks.pdf)
+
+[2] Leslie Lamport, The Writings of Leslie Lamport — Historical Commentary on Time, Clocks, and the Ordering of Events [https://lamport.azurewebsites.net/pubs/pubs.html#time-clocks](https://lamport.azurewebsites.net/pubs/pubs.html#time-clocks)
+
+[3] Paul R. Johnson, Robert H. Thomas, The Maintenance of Duplicate Databases, RFC 677, January 1975 [https://datatracker.ietf.org/doc/html/rfc677](https://datatracker.ietf.org/doc/html/rfc677)
+
+[4] D. Stott Parker Jr., Gerald J. Popek, Gerard Rudisin, Allen Stoughton, Bruce J. Walker, Evelyn Walton, Johanna M. Chow, David Edwards, Stephen Kiser, Charles Kline, Detection of Mutual Inconsistency in Distributed Systems, IEEE Transactions on Software Engineering SE-9(3):240–247, 1983 [https://doi.org/10.1109/TSE.1983.236733](https://doi.org/10.1109/TSE.1983.236733)
+
+[5] Friedemann Mattern, Virtual Time and Global States of Distributed Systems, Parallel and Distributed Algorithms, 1989 [https://vs.inf.ethz.ch/publ/papers/VirtTimeGlobStates.pdf](https://vs.inf.ethz.ch/publ/papers/VirtTimeGlobStates.pdf)
+
+[6] Colin J. Fidge, Logical Time in Distributed Computing Systems, IEEE Computer 24(8):28–33, 1991 [https://doi.org/10.1109/2.84874](https://doi.org/10.1109/2.84874)
+
+[7] Bernadette Charron-Bost, Concerning the Size of Logical Clocks in Distributed Systems, Information Processing Letters 39(1):11–16, 1991 [https://doi.org/10.1016/0020-0190%2891%2990055-M](https://doi.org/10.1016/0020-0190%2891%2990055-M)
+
+[8] Reinhard Schwarz, Friedemann Mattern, Detecting Causal Relationships in Distributed Computations: In Search of the Holy Grail, Distributed Computing 7(3):149–174, 1994 [https://doi.org/10.1007/BF02277859](https://doi.org/10.1007/BF02277859)
+
+[9] Giuseppe DeCandia, Deniz Hastorun, Madan Jampani, Gunavardhan Kakulapati, Avinash Lakshman, Alex Pilchin, Swaminathan Sivasubramanian, Peter Vosshall, Werner Vogels, Dynamo: Amazon's Highly Available Key-value Store, SOSP 2007 [https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)
+
+[10] Nuno Preguiça, Carlos Baquero, Paulo Sérgio Almeida, Victor Fonte, Ricardo Gonçalves, Dotted Version Vectors: Logical Clocks for Optimistic Replication, arXiv:1011.5808, 2010 [https://arxiv.org/abs/1011.5808](https://arxiv.org/abs/1011.5808)
+
+[11] Ricardo Gonçalves, Paulo Sérgio Almeida, Carlos Baquero, Victor Fonte, Scalable and Accurate Causality Tracking for Eventually Consistent Stores, DAIS 2014 [https://doi.org/10.1007/978-3-662-43352-2_6](https://doi.org/10.1007/978-3-662-43352-2_6)
+
+[12] Paulo Sérgio Almeida, Carlos Baquero, Victor Fonte, Interval Tree Clocks: A Logical Clock for Dynamic Systems, OPODIS 2008 [https://doi.org/10.1007/978-3-540-92221-6_18](https://doi.org/10.1007/978-3-540-92221-6_18)
+
+[13] Riak KV Documentation, Causal Context: Vector Clocks and Dotted Version Vectors [https://docs.riak.com/riak/kv/latest/learn/concepts/causal-context/index.html](https://docs.riak.com/riak/kv/latest/learn/concepts/causal-context/index.html)
+
+[14] Riak KV Documentation, Conflict Resolution and Siblings [https://docs.riak.com/riak/kv/latest/developing/usage/conflict-resolution/index.html](https://docs.riak.com/riak/kv/latest/developing/usage/conflict-resolution/index.html)
+
+[15] Ricardo Gonçalves, ricardobcl/Dotted-Version-Vectors: Erlang Implementation of Dotted Version Vector Sets [https://github.com/ricardobcl/Dotted-Version-Vectors](https://github.com/ricardobcl/Dotted-Version-Vectors)
+
+[16] Apache Cassandra Documentation, Guarantees and Last-Write-Wins Semantics [https://cassandra.apache.org/doc/latest/cassandra/architecture/guarantees.html](https://cassandra.apache.org/doc/latest/cassandra/architecture/guarantees.html)
+
+[17] Kyle Kingsbury (Jepsen), Call me maybe: Cassandra [https://aphyr.com/posts/294-call-me-maybe-cassandra](https://aphyr.com/posts/294-call-me-maybe-cassandra)
+
+[18] Kyle Kingsbury (Jepsen), Call me maybe: Riak [https://aphyr.com/posts/285-call-me-maybe-riak](https://aphyr.com/posts/285-call-me-maybe-riak)
+
+[19] PingCAP Documentation, TimeStamp Oracle (TSO) in TiDB [https://docs.pingcap.com/tidb/stable/tso](https://docs.pingcap.com/tidb/stable/tso)
+
+[20] CockroachDB Documentation, Architecture: Transaction Layer [https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer)
+
+[21] Scott Chacon, Ben Straub, Pro Git — Git Internals: Git Objects [https://git-scm.com/book/en/v2/Git-Internals-Git-Objects](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects)
 
 ---
 

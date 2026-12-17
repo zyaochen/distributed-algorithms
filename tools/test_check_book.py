@@ -65,7 +65,7 @@ class TestCheckBook(unittest.TestCase):
             "## 选型与取舍\n\n"
             "可以运行 `python3 tools/sim.py demo` 复现。\n\n"
             "## 参考文献\n\n"
-            "[1] Paper One (https://example.org/p1)\n\n"
+            "[1] Paper One [https://example.org/p1](https://example.org/p1)\n\n"
             "---\n\n"
             "[目录](./README.md)\n"
         )
@@ -93,6 +93,47 @@ class TestCheckBook(unittest.TestCase):
         p.write_text(self._valid_md(), encoding="utf-8")
         errs, _ = cb.check_article(p)
         self.assertTrue(any("unsafe" in e for e in errs))
+
+    def test_bare_url_reference_fails(self):
+        p = self.root / "book" / "01-demo.md"
+        p.write_text(
+            self._valid_md().replace(
+                "[https://example.org/p1](https://example.org/p1)",
+                "(https://example.org/p1)",
+            ),
+            encoding="utf-8",
+        )
+        errs, _ = cb.check_article(p)
+        self.assertTrue(any("has no entry in ## 参考文献" in e for e in errs))
+
+    def test_adjacent_references_without_blank_line_fails(self):
+        p = self.root / "book" / "01-demo.md"
+        md = (
+            self._valid_md()
+            .replace(
+                "[[1]](https://example.org/p1)",
+                "[[1]](https://example.org/p1) [[2]](https://example.org/p2)",
+            )
+            .replace(
+                "[1] Paper One [https://example.org/p1](https://example.org/p1)\n\n",
+                "[1] Paper One [https://example.org/p1](https://example.org/p1)\n"
+                "[2] Paper Two [https://example.org/p2](https://example.org/p2)\n\n",
+            )
+        )
+        p.write_text(md, encoding="utf-8")
+        errs, _ = cb.check_article(p)
+        self.assertTrue(any("lacks blank line" in e for e in errs))
+
+    def test_external_md_url_not_flagged_as_broken_local_link(self):
+        p = self.root / "book" / "01-demo.md"
+        md = self._valid_md().replace(
+            "https://example.org/p1",
+            "https://github.com/org/repo/blob/main/spec.md",
+        )
+        p.write_text(md, encoding="utf-8")
+        errs, warns = cb.check_article(p)
+        self.assertEqual(errs, [])
+        self.assertEqual(warns, [])
 
 
 if __name__ == "__main__":

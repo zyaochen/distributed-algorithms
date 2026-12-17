@@ -364,24 +364,41 @@ $$\Delta_{\text{drift}} = T_{\text{lease}} \times \rho = 10\,000 \times 2 \times
 
 ## 参考文献
 
-[1] Cary G. Gray, David R. Cheriton, Leases: An Efficient Fault-Tolerant Mechanism for Distributed File Cache Consistency, ACM SOSP 1989 (https://doi.org/10.1145/74850.74870)
-[2] Butler W. Lampson, How to Build a Highly Available System Using Consensus, WDAG 1996 (https://doi.org/10.1007/3-540-61769-8_1)
-[3] Mike Burrows, The Chubby lock service for loosely-coupled distributed systems, USENIX OSDI 2006 (https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)
-[4] Tushar D. Chandra, Robert Griesemer, Joshua Redstone, Paxos Made Live: An Engineering Perspective, ACM PODC 2007 (https://doi.org/10.1145/1281100.1281103)
-[5] Patrick Hunt, Mahadev Konar, Flavio P. Junqueira, Benjamin Reed, ZooKeeper: Wait-free coordination for Internet-scale systems, USENIX ATC 2010 (https://www.usenix.org/conference/usenix-atc-10/zookeeper-wait-free-coordination-internet-scale-systems)
-[6] Flavio P. Junqueira, Benjamin C. Reed, Marco Serafini, Zab: High-performance broadcast for primary-backup systems, IEEE/IFIP DSN 2011 (https://doi.org/10.1109/DSN.2011.5958223)
-[7] Apache ZooKeeper Documentation, ZooKeeper Recipes and Solutions (Locks) (https://zookeeper.apache.org/doc/current/recipes.html)
-[8] Apache ZooKeeper Documentation, ZooKeeper Programmer's Guide: Sessions and Ephemeral Nodes (https://zookeeper.apache.org/doc/current/zookeeperProgrammers.html)
-[9] etcd Documentation, etcd v3 API Learning Guide (Lease, MVCC, Transactions) (https://etcd.io/docs/v3.5/learning/api/)
-[10] etcd Go Client, Package concurrency (Mutex, Session, Election) (https://pkg.go.dev/go.etcd.io/etcd/client/v3/concurrency)
-[11] Martin Kleppmann, How to do distributed locking, 2016-02-08 (https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)
-[12] Salvatore Sanfilippo (antirez), Is Redlock safe?, 2016-02-09 (https://antirez.com/news/101)
-[13] Redis Official Documentation, Distributed Locks with Redis (The Redlock Algorithm) (https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/)
-[14] Kyle Kingsbury (Aphyr), Jepsen: Redis, 2013-05-15 (https://aphyr.com/posts/283-jepsen-redis)
-[15] Kyle Kingsbury (Aphyr), Jepsen: etcd and Consul, 2014-06-09 (https://aphyr.com/posts/316-jepsen-etcd-and-consul)
-[16] PostgreSQL Official Documentation, Explicit Locking (Row-Level Locks and Advisory Locks) (https://www.postgresql.org/docs/current/explicit-locking.html)
-[17] Linux man-pages, clock_gettime(2) (CLOCK_MONOTONIC vs CLOCK_REALTIME) (https://man7.org/linux/man-pages/man2/clock_gettime.2.html)
-[18] Kubernetes Official Documentation, Leases (coordination.k8s.io/v1) (https://kubernetes.io/docs/concepts/architecture/leases/)
+[1] Cary G. Gray, David R. Cheriton, Leases: An Efficient Fault-Tolerant Mechanism for Distributed File Cache Consistency, ACM SOSP 1989 [https://doi.org/10.1145/74850.74870](https://doi.org/10.1145/74850.74870)
+
+[2] Butler W. Lampson, How to Build a Highly Available System Using Consensus, WDAG 1996 [https://doi.org/10.1007/3-540-61769-8_1](https://doi.org/10.1007/3-540-61769-8_1)
+
+[3] Mike Burrows, The Chubby lock service for loosely-coupled distributed systems, USENIX OSDI 2006 [https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)
+
+[4] Tushar D. Chandra, Robert Griesemer, Joshua Redstone, Paxos Made Live: An Engineering Perspective, ACM PODC 2007 [https://doi.org/10.1145/1281100.1281103](https://doi.org/10.1145/1281100.1281103)
+
+[5] Patrick Hunt, Mahadev Konar, Flavio P. Junqueira, Benjamin Reed, ZooKeeper: Wait-free coordination for Internet-scale systems, USENIX ATC 2010 [https://www.usenix.org/conference/usenix-atc-10/zookeeper-wait-free-coordination-internet-scale-systems](https://www.usenix.org/conference/usenix-atc-10/zookeeper-wait-free-coordination-internet-scale-systems)
+
+[6] Flavio P. Junqueira, Benjamin C. Reed, Marco Serafini, Zab: High-performance broadcast for primary-backup systems, IEEE/IFIP DSN 2011 [https://doi.org/10.1109/DSN.2011.5958223](https://doi.org/10.1109/DSN.2011.5958223)
+
+[7] Apache ZooKeeper Documentation, ZooKeeper Recipes and Solutions (Locks) [https://zookeeper.apache.org/doc/current/recipes.html](https://zookeeper.apache.org/doc/current/recipes.html)
+
+[8] Apache ZooKeeper Documentation, ZooKeeper Programmer's Guide: Sessions and Ephemeral Nodes [https://zookeeper.apache.org/doc/current/zookeeperProgrammers.html](https://zookeeper.apache.org/doc/current/zookeeperProgrammers.html)
+
+[9] etcd Documentation, etcd v3 API Learning Guide (Lease, MVCC, Transactions) [https://etcd.io/docs/v3.5/learning/api/](https://etcd.io/docs/v3.5/learning/api/)
+
+[10] etcd Go Client, Package concurrency (Mutex, Session, Election) [https://pkg.go.dev/go.etcd.io/etcd/client/v3/concurrency](https://pkg.go.dev/go.etcd.io/etcd/client/v3/concurrency)
+
+[11] Martin Kleppmann, How to do distributed locking, 2016-02-08 [https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)
+
+[12] Salvatore Sanfilippo (antirez), Is Redlock safe?, 2016-02-09 [https://antirez.com/news/101](https://antirez.com/news/101)
+
+[13] Redis Official Documentation, Distributed Locks with Redis (The Redlock Algorithm) [https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/)
+
+[14] Kyle Kingsbury (Aphyr), Jepsen: Redis, 2013-05-15 [https://aphyr.com/posts/283-jepsen-redis](https://aphyr.com/posts/283-jepsen-redis)
+
+[15] Kyle Kingsbury (Aphyr), Jepsen: etcd and Consul, 2014-06-09 [https://aphyr.com/posts/316-jepsen-etcd-and-consul](https://aphyr.com/posts/316-jepsen-etcd-and-consul)
+
+[16] PostgreSQL Official Documentation, Explicit Locking (Row-Level Locks and Advisory Locks) [https://www.postgresql.org/docs/current/explicit-locking.html](https://www.postgresql.org/docs/current/explicit-locking.html)
+
+[17] Linux man-pages, clock_gettime(2) (CLOCK_MONOTONIC vs CLOCK_REALTIME) [https://man7.org/linux/man-pages/man2/clock_gettime.2.html](https://man7.org/linux/man-pages/man2/clock_gettime.2.html)
+
+[18] Kubernetes Official Documentation, Leases (coordination.k8s.io/v1) [https://kubernetes.io/docs/concepts/architecture/leases/](https://kubernetes.io/docs/concepts/architecture/leases/)
 
 ---
 

@@ -37,7 +37,7 @@ LIMITS = dict(DEFAULTS)
 HEADING = re.compile(r"^$")
 
 CITE = re.compile(r"\[\[(\d+)\]\]\((\S+?)\)")
-REF_LINE = re.compile(r"^\[(\d+)\]\s+.*\((https?://[^)\s]+)\)\s*$")
+REF_LINE = re.compile(r"^\[(\d+)\]\s+.*\[[^\]]+\]\((https?://[^)\s]+)\)\s*$")
 FIG = re.compile(r"!\[([^\]]*)\]\((assets/[^)\s]+)\)")
 LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s#]+\.md)(?:#[^)]*)?\)")
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
@@ -207,13 +207,22 @@ def check_article(path: Path, strict_links: bool = True) -> tuple[list[str], lis
     if not refs_text:
         errors.append("missing ## 参考文献 section")
     refs: dict[int, str] = {}
+    prev_was_ref = False
     for line in refs_text.splitlines():
-        r = REF_LINE.match(line.strip())
+        s = line.strip()
+        r = REF_LINE.match(s)
         if r:
+            if prev_was_ref:
+                errors.append(
+                    f"reference [{r.group(1)}] lacks blank line after previous reference"
+                )
             n = int(r.group(1))
             if n in refs:
                 errors.append(f"reference [{n}] listed twice")
             refs[n] = r.group(2)
+            prev_was_ref = True
+        else:
+            prev_was_ref = False
     cited: dict[int, set[str]] = {}
     for c in CITE.finditer(strip_code(body)):
         n, url = int(c.group(1)), c.group(2)
@@ -284,8 +293,10 @@ def check_article(path: Path, strict_links: bool = True) -> tuple[list[str], lis
                     f"Runbook has {len(items)} items (minimum {LIMITS['min_runbook_items']})"
                 )
 
-    # Links
+    # Links (local relative .md targets only; skip external https://.../*.md URLs)
     for target in LINK.findall(prose):
+        if target.startswith(("http://", "https://")):
+            continue
         if not (path.parent / target).is_file():
             (errors if strict_links else warns).append(f"broken link -> {target}")
     if not any(
@@ -358,6 +369,8 @@ def check_overview(path: Path) -> tuple[list[str], list[str]]:
     fig_errs, _ = figure_checks(prose)
     errors.extend(fig_errs)
     for target in LINK.findall(prose):
+        if target.startswith(("http://", "https://")):
+            continue
         if not (path.parent / target).is_file():
             errors.append(f"overview broken link -> {target}")
     for term in banned_terms():

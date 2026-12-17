@@ -415,25 +415,43 @@ $$\text{CV}_{\text{binomial}} = \frac{\sqrt{K \cdot p(1-p)}}{K \cdot p} = \sqrt{
 
 ## 参考文献
 
-[1] David Karger, Eric Lehman, Tom Leighton, Matthew Levine, Daniel Lewin, Rina Panigrahy, Consistent Hashing and Random Trees: Distributed Caching Protocols for Relieving Hot Spots on the World Wide Web (STOC 1997) (https://dl.acm.org/doi/10.1145/258533.258660)
-[2] Giuseppe DeCandia, Deniz Hastorun, Madan Jampani, Gunavardhan Kakulapati, Avinash Lakshman, Alex Pilchin, Swaminathan Sivasubramanian, Peter Vosshall, Werner Vogels, Dynamo: Amazon's Highly Available Key-value Store (SOSP 2007) (https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)
-[3] David G. Thaler, Chinya V. Ravishankar, Using Name-Based Mappings to Increase Hit Rates (IEEE/ACM Transactions on Networking, 1998) (https://ieeexplore.ieee.org/document/663936)
-[4] John Lamping, Eric Veach, A Fast, Minimal Memory, Consistent Hash Algorithm (Google, 2014) (https://arxiv.org/abs/1406.2294)
-[5] Vahab Mirrokni, Mikkel Thorup, Morteza Zadimoghaddam, Consistent Hashing with Bounded Loads (SODA 2018 / arXiv 2016) (https://arxiv.org/abs/1608.01350)
-[6] Andrew Rodland (Vimeo Engineering), Improving Load Balancing with a New Consistent-Hashing Algorithm (https://medium.com/vimeo-engineering-blog/improving-load-balancing-with-a-new-consistent-hashing-algorithm-9f1bd75709ed)
-[7] Daniel E. Eisenbud, Cheng Yi, Carlo Contavalli, Cody Smith, Roman Kononov, Eric Mann-Hielscher, Ardas Cilingiroglu, Bin Cheyney, Wentao Shang, Jinnah Dylan Hosein, Maglev: A Fast and Reliable Software Network Load Balancer (USENIX NSDI 2016) (https://www.usenix.org/conference/nsdi16/technical-sessions/presentation/eisenbud)
-[8] Salvatore Sanfilippo (antirez), Redis Issue #2576: Why Redis Cluster uses 16384 hash slots (https://github.com/redis/redis/issues/2576)
-[9] Redis Documentation, Redis Cluster Specification (https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)
-[10] Apache Cassandra Documentation, Virtual Nodes (Vnodes) and Token Allocation (https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html)
-[11] Apache Cassandra JIRA, CASSANDRA-7032: Improve vnodes token allocation algorithm (https://issues.apache.org/jira/browse/CASSANDRA-7032)
-[12] Apache Cassandra JIRA, CASSANDRA-13701: Reduce default num_tokens from 256 to 16 (https://issues.apache.org/jira/browse/CASSANDRA-13701)
-[13] Mostafa Elhemali, Niall Gallagher, Nicholas Gordon, Joseph Idziorek, Richard Krog, Colin Lazier, Erben Mo, Akhilesh Mritunjai, Somu Perianayagam, Tim Rath, Sivasubramanian Sivasubramanian, James Sorenson III, Sroaj Sosothikul, Doug Terry, Akshat Vig, Amazon DynamoDB: A Scalable, Predictably Performant, and Fully Managed NoSQL Database Service (USENIX ATC 2022) (https://www.usenix.org/conference/atc22/presentation/elhemali)
-[14] Fay Chang, Jeffrey Dean, Sanjay Ghemawat, Wilson C. Hsieh, Deborah A. Wallach, Mike Burrows, Tushar Chandra, Andrew Fikes, Robert E. Gruber, Bigtable: A Distributed Storage System for Structured Data (OSDI 2006) (https://research.google/pubs/bigtable-a-distributed-storage-system-for-structured-data/)
-[15] James C. Corbett et al., Spanner: Google's Globally-Distributed Database (OSDI 2012) (https://research.google/pubs/spanner-googles-globally-distributed-database/)
-[16] Dongxu Huang, Qi Liu, Qiu Cui, Zhuhe Fang, Xiaoyu Ma, Fei Xu, Li Shen, Liu Tang, Yuxing Zhou, Menglong Huang, Wan Wei, Cong Liu, Jian Zhang, Jianjun Li, Xuelian Wu, Lingyu Song, Ruoxi Sun, Shuaipeng Yu, Lei Zhao, Nicholas Cameron, Liquan Pei, Xin Tang, TiDB: A Raft-based HTAP Database (PVLDB 2020) (https://www.vldb.org/pvldb/vol13/p3072-huang.pdf)
-[17] TiKV Documentation, Deep Dive: Key-Value Layer and Region Split/Merge (https://tikv.org/deep-dive/key-value-engine/overview/)
-[18] CockroachDB Documentation, Architecture: Distribution Layer (Ranges and Meta Ranges) (https://www.cockroachlabs.com/docs/stable/architecture/distribution-layer)
-[19] Martin Kleppmann, Designing Data-Intensive Applications (Chapter 6: Partitioning) (https://dataintensive.net/)
+[1] David Karger, Eric Lehman, Tom Leighton, Matthew Levine, Daniel Lewin, Rina Panigrahy, Consistent Hashing and Random Trees: Distributed Caching Protocols for Relieving Hot Spots on the World Wide Web (STOC 1997) [https://dl.acm.org/doi/10.1145/258533.258660](https://dl.acm.org/doi/10.1145/258533.258660)
+
+[2] Giuseppe DeCandia, Deniz Hastorun, Madan Jampani, Gunavardhan Kakulapati, Avinash Lakshman, Alex Pilchin, Swaminathan Sivasubramanian, Peter Vosshall, Werner Vogels, Dynamo: Amazon's Highly Available Key-value Store (SOSP 2007) [https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)
+
+[3] David G. Thaler, Chinya V. Ravishankar, Using Name-Based Mappings to Increase Hit Rates (IEEE/ACM Transactions on Networking, 1998) [https://ieeexplore.ieee.org/document/663936](https://ieeexplore.ieee.org/document/663936)
+
+[4] John Lamping, Eric Veach, A Fast, Minimal Memory, Consistent Hash Algorithm (Google, 2014) [https://arxiv.org/abs/1406.2294](https://arxiv.org/abs/1406.2294)
+
+[5] Vahab Mirrokni, Mikkel Thorup, Morteza Zadimoghaddam, Consistent Hashing with Bounded Loads (SODA 2018 / arXiv 2016) [https://arxiv.org/abs/1608.01350](https://arxiv.org/abs/1608.01350)
+
+[6] Andrew Rodland (Vimeo Engineering), Improving Load Balancing with a New Consistent-Hashing Algorithm [https://medium.com/vimeo-engineering-blog/improving-load-balancing-with-a-new-consistent-hashing-algorithm-9f1bd75709ed](https://medium.com/vimeo-engineering-blog/improving-load-balancing-with-a-new-consistent-hashing-algorithm-9f1bd75709ed)
+
+[7] Daniel E. Eisenbud, Cheng Yi, Carlo Contavalli, Cody Smith, Roman Kononov, Eric Mann-Hielscher, Ardas Cilingiroglu, Bin Cheyney, Wentao Shang, Jinnah Dylan Hosein, Maglev: A Fast and Reliable Software Network Load Balancer (USENIX NSDI 2016) [https://www.usenix.org/conference/nsdi16/technical-sessions/presentation/eisenbud](https://www.usenix.org/conference/nsdi16/technical-sessions/presentation/eisenbud)
+
+[8] Salvatore Sanfilippo (antirez), Redis Issue #2576: Why Redis Cluster uses 16384 hash slots [https://github.com/redis/redis/issues/2576](https://github.com/redis/redis/issues/2576)
+
+[9] Redis Documentation, Redis Cluster Specification [https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)
+
+[10] Apache Cassandra Documentation, Virtual Nodes (Vnodes) and Token Allocation [https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html](https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html)
+
+[11] Apache Cassandra JIRA, CASSANDRA-7032: Improve vnodes token allocation algorithm [https://issues.apache.org/jira/browse/CASSANDRA-7032](https://issues.apache.org/jira/browse/CASSANDRA-7032)
+
+[12] Apache Cassandra JIRA, CASSANDRA-13701: Reduce default num_tokens from 256 to 16 [https://issues.apache.org/jira/browse/CASSANDRA-13701](https://issues.apache.org/jira/browse/CASSANDRA-13701)
+
+[13] Mostafa Elhemali, Niall Gallagher, Nicholas Gordon, Joseph Idziorek, Richard Krog, Colin Lazier, Erben Mo, Akhilesh Mritunjai, Somu Perianayagam, Tim Rath, Sivasubramanian Sivasubramanian, James Sorenson III, Sroaj Sosothikul, Doug Terry, Akshat Vig, Amazon DynamoDB: A Scalable, Predictably Performant, and Fully Managed NoSQL Database Service (USENIX ATC 2022) [https://www.usenix.org/conference/atc22/presentation/elhemali](https://www.usenix.org/conference/atc22/presentation/elhemali)
+
+[14] Fay Chang, Jeffrey Dean, Sanjay Ghemawat, Wilson C. Hsieh, Deborah A. Wallach, Mike Burrows, Tushar Chandra, Andrew Fikes, Robert E. Gruber, Bigtable: A Distributed Storage System for Structured Data (OSDI 2006) [https://research.google/pubs/bigtable-a-distributed-storage-system-for-structured-data/](https://research.google/pubs/bigtable-a-distributed-storage-system-for-structured-data/)
+
+[15] James C. Corbett et al., Spanner: Google's Globally-Distributed Database (OSDI 2012) [https://research.google/pubs/spanner-googles-globally-distributed-database/](https://research.google/pubs/spanner-googles-globally-distributed-database/)
+
+[16] Dongxu Huang, Qi Liu, Qiu Cui, Zhuhe Fang, Xiaoyu Ma, Fei Xu, Li Shen, Liu Tang, Yuxing Zhou, Menglong Huang, Wan Wei, Cong Liu, Jian Zhang, Jianjun Li, Xuelian Wu, Lingyu Song, Ruoxi Sun, Shuaipeng Yu, Lei Zhao, Nicholas Cameron, Liquan Pei, Xin Tang, TiDB: A Raft-based HTAP Database (PVLDB 2020) [https://www.vldb.org/pvldb/vol13/p3072-huang.pdf](https://www.vldb.org/pvldb/vol13/p3072-huang.pdf)
+
+[17] TiKV Documentation, Deep Dive: Key-Value Layer and Region Split/Merge [https://tikv.org/deep-dive/key-value-engine/overview/](https://tikv.org/deep-dive/key-value-engine/overview/)
+
+[18] CockroachDB Documentation, Architecture: Distribution Layer (Ranges and Meta Ranges) [https://www.cockroachlabs.com/docs/stable/architecture/distribution-layer](https://www.cockroachlabs.com/docs/stable/architecture/distribution-layer)
+
+[19] Martin Kleppmann, Designing Data-Intensive Applications (Chapter 6: Partitioning) [https://dataintensive.net/](https://dataintensive.net/)
 
 ---
 

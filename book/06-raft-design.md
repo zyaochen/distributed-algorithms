@@ -356,26 +356,45 @@ python3 tools/sim.py raft
 
 ## 参考文献
 
-[1] Diego Ongaro, John Ousterhout, In Search of an Understandable Consensus Algorithm, USENIX ATC 2014 (https://www.usenix.org/conference/atc14/technical-sessions/presentation/ongaro)
-[2] Diego Ongaro, John Ousterhout, In Search of an Understandable Consensus Algorithm (Extended Version) (https://raft.github.io/raft.pdf)
-[3] Diego Ongaro, Consensus: Bridging Theory and Practice, Stanford University PhD Dissertation, 2014 (https://purl.stanford.edu/qr033xr6097)
-[4] Diego Ongaro, Dissertation Source, Pre-built PDFs and Errata (https://github.com/ongardie/dissertation)
-[5] Diego Ongaro, Bug in single-server membership changes, raft-dev mailing list, 2015-07-10 (https://groups.google.com/g/raft-dev/c/t4xj6dJTP6E/m/d2D9LrWRza8J)
-[6] Diego Ongaro, Safety of Raft single-server membership changes (https://gist.github.com/ongardie/a11f32b70581e20d6bcd)
-[7] Diego Ongaro, TLA+ Specification for the Raft Consensus Algorithm (https://github.com/ongardie/raft.tla)
-[8] Heidi Howard, Malte Schwarzkopf, Anil Madhavapeddy, Jon Crowcroft, Raft Refloated: Do We Have Consensus?, ACM SIGOPS Operating Systems Review 49(1), 2015 (https://doi.org/10.1145/2723872.2723876)
-[9] Heidi Howard, Richard Mortier, Paxos vs Raft: Have we reached consensus on distributed consensus?, PaPoC 2020 (https://doi.org/10.1145/3380787.3393681)
-[10] James R. Wilcox et al., Verdi: A Framework for Implementing and Formally Verifying Distributed Systems, ACM SIGPLAN PLDI 2015 (https://doi.org/10.1145/2737924.2737958)
-[11] etcd-io/raft, Go Raft Consensus Library (ReadIndex, CheckQuorum, PreVote) (https://github.com/etcd-io/raft)
-[12] etcd-io/raft, ConfChangeV2 and Joint Consensus Implementation (https://github.com/etcd-io/raft/blob/main/confchange/confchange.go)
-[13] etcd Documentation, etcd API Guarantees (Linearizable vs Serializable Reads) (https://etcd.io/docs/v3.5/learning/api_guarantees/)
-[14] HashiCorp Consul Documentation, Consensus Protocol (https://developer.hashicorp.com/consul/docs/architecture/consensus)
-[15] HashiCorp Raft, Cluster Membership and Suffrage Design (https://github.com/hashicorp/raft/blob/main/membership.md)
-[16] HashiCorp Raft, PR #530: Implement Pre-Vote Protocol (https://github.com/hashicorp/raft/pull/530)
-[17] Siddon Tang (TiKV Blog), How TiKV Uses "Lease Read" to Guarantee High Performances, Strong Consistency and Linearizability, 2020 (https://tikv.org/blog/lease-read)
-[18] CockroachDB Documentation, Architecture: Replication Layer (https://www.cockroachlabs.com/docs/stable/architecture/replication-layer.html)
-[19] CockroachDB Documentation, Follower Reads and Closed Timestamps (https://www.cockroachlabs.com/docs/stable/follower-reads.html)
-[20] Kyle Kingsbury (Jepsen), etcd 3.4.3 Analysis, 2020 (https://jepsen.io/analyses/etcd-3.4.3)
+[1] Diego Ongaro, John Ousterhout, In Search of an Understandable Consensus Algorithm, USENIX ATC 2014 [https://www.usenix.org/conference/atc14/technical-sessions/presentation/ongaro](https://www.usenix.org/conference/atc14/technical-sessions/presentation/ongaro)
+
+[2] Diego Ongaro, John Ousterhout, In Search of an Understandable Consensus Algorithm (Extended Version) [https://raft.github.io/raft.pdf](https://raft.github.io/raft.pdf)
+
+[3] Diego Ongaro, Consensus: Bridging Theory and Practice, Stanford University PhD Dissertation, 2014 [https://purl.stanford.edu/qr033xr6097](https://purl.stanford.edu/qr033xr6097)
+
+[4] Diego Ongaro, Dissertation Source, Pre-built PDFs and Errata [https://github.com/ongardie/dissertation](https://github.com/ongardie/dissertation)
+
+[5] Diego Ongaro, Bug in single-server membership changes, raft-dev mailing list, 2015-07-10 [https://groups.google.com/g/raft-dev/c/t4xj6dJTP6E/m/d2D9LrWRza8J](https://groups.google.com/g/raft-dev/c/t4xj6dJTP6E/m/d2D9LrWRza8J)
+
+[6] Diego Ongaro, Safety of Raft single-server membership changes [https://gist.github.com/ongardie/a11f32b70581e20d6bcd](https://gist.github.com/ongardie/a11f32b70581e20d6bcd)
+
+[7] Diego Ongaro, TLA+ Specification for the Raft Consensus Algorithm [https://github.com/ongardie/raft.tla](https://github.com/ongardie/raft.tla)
+
+[8] Heidi Howard, Malte Schwarzkopf, Anil Madhavapeddy, Jon Crowcroft, Raft Refloated: Do We Have Consensus?, ACM SIGOPS Operating Systems Review 49(1), 2015 [https://doi.org/10.1145/2723872.2723876](https://doi.org/10.1145/2723872.2723876)
+
+[9] Heidi Howard, Richard Mortier, Paxos vs Raft: Have we reached consensus on distributed consensus?, PaPoC 2020 [https://doi.org/10.1145/3380787.3393681](https://doi.org/10.1145/3380787.3393681)
+
+[10] James R. Wilcox et al., Verdi: A Framework for Implementing and Formally Verifying Distributed Systems, ACM SIGPLAN PLDI 2015 [https://doi.org/10.1145/2737924.2737958](https://doi.org/10.1145/2737924.2737958)
+
+[11] etcd-io/raft, Go Raft Consensus Library (ReadIndex, CheckQuorum, PreVote) [https://github.com/etcd-io/raft](https://github.com/etcd-io/raft)
+
+[12] etcd-io/raft, ConfChangeV2 and Joint Consensus Implementation [https://github.com/etcd-io/raft/blob/main/confchange/confchange.go](https://github.com/etcd-io/raft/blob/main/confchange/confchange.go)
+
+[13] etcd Documentation, etcd API Guarantees (Linearizable vs Serializable Reads) [https://etcd.io/docs/v3.5/learning/api_guarantees/](https://etcd.io/docs/v3.5/learning/api_guarantees/)
+
+[14] HashiCorp Consul Documentation, Consensus Protocol [https://developer.hashicorp.com/consul/docs/architecture/consensus](https://developer.hashicorp.com/consul/docs/architecture/consensus)
+
+[15] HashiCorp Raft, Cluster Membership and Suffrage Design [https://github.com/hashicorp/raft/blob/main/membership.md](https://github.com/hashicorp/raft/blob/main/membership.md)
+
+[16] HashiCorp Raft, PR #530: Implement Pre-Vote Protocol [https://github.com/hashicorp/raft/pull/530](https://github.com/hashicorp/raft/pull/530)
+
+[17] Siddon Tang (TiKV Blog), How TiKV Uses "Lease Read" to Guarantee High Performances, Strong Consistency and Linearizability, 2020 [https://tikv.org/blog/lease-read](https://tikv.org/blog/lease-read)
+
+[18] CockroachDB Documentation, Architecture: Replication Layer [https://www.cockroachlabs.com/docs/stable/architecture/replication-layer.html](https://www.cockroachlabs.com/docs/stable/architecture/replication-layer.html)
+
+[19] CockroachDB Documentation, Follower Reads and Closed Timestamps [https://www.cockroachlabs.com/docs/stable/follower-reads.html](https://www.cockroachlabs.com/docs/stable/follower-reads.html)
+
+[20] Kyle Kingsbury (Jepsen), etcd 3.4.3 Analysis, 2020 [https://jepsen.io/analyses/etcd-3.4.3](https://jepsen.io/analyses/etcd-3.4.3)
 
 ---
 

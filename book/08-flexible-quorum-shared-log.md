@@ -365,25 +365,43 @@ Socrates 把数据库沿纵向一刀切成了四层独立服务 [[15]](https://d
 
 ## 参考文献
 
-[1] Heidi Howard, Dahlia Malkhi, Alexander Spiegelman, Flexible Paxos: Quorum Intersection Revisited (OPODIS 2016 / LIPIcs Vol. 70, pp. 25:1–25:14) (https://doi.org/10.4230/LIPIcs.OPODIS.2016.25)
-[2] Heidi Howard, Dahlia Malkhi, Alexander Spiegelman, Flexible Paxos: Quorum intersection revisited (arXiv:1608.06696) (https://arxiv.org/abs/1608.06696)
-[3] Leslie Lamport, Paxos Made Simple (ACM SIGACT News, 2001) (https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)
-[4] Shun Yan Cheung, Mostafa H. Ammar, Mustaque Ahamad, The Grid Protocol: A High Performance Scheme for Maintaining Replicated Data (IEEE TKDE Vol. 4, 1992) (https://doi.org/10.1109/69.180609)
-[5] Heidi Howard, Richard Mortier, Paxos vs Raft: Have we reached consensus on distributed consensus? (PaPoC 2020 / arXiv:2004.05074) (https://arxiv.org/abs/2004.05074)
-[6] Mahesh Balakrishnan, Dahlia Malkhi, Vijayan Prabhakaran, Ted Wobber, Michael Wei, John D. Davis, CORFU: A Shared Log Design for Flash Clusters (USENIX NSDI 2012) (https://www.usenix.org/conference/nsdi12/technical-sessions/presentation/balakrishnan)
-[7] Mahesh Balakrishnan et al., Tango: Distributed Data Structures over a Shared Log (ACM SOSP 2013) (https://doi.org/10.1145/2517349.2522732)
-[8] Michael Wei et al., vCorfu: A Cloud-Scale Object Store on a Shared Log (USENIX NSDI 2017) (https://www.usenix.org/conference/nsdi17/technical-sessions/presentation/wei-michael)
-[9] Apache BookKeeper Documentation, BookKeeper Concepts and Architecture (https://bookkeeper.apache.org/docs/getting-started/concepts/)
-[10] Apache BookKeeper, apache/bookkeeper: Scalable, fault-tolerant, and low-latency storage service (https://github.com/apache/bookkeeper)
-[11] Apache Pulsar Documentation, Architecture Overview (https://pulsar.apache.org/docs/concepts-architecture-overview/)
-[12] Alexandre Verbitski et al., Amazon Aurora: Design Considerations for High Throughput Cloud-Native Relational Databases (ACM SIGMOD 2017) (https://doi.org/10.1145/3035918.3056101)
-[13] Alexandre Verbitski et al., Amazon Aurora: On Avoiding Distributed Consensus for I/Os, Commits, and Membership Changes (ACM SIGMOD 2018) (https://doi.org/10.1145/3183713.3196937)
-[14] Wei Cao et al., PolarFS: An Ultra-low Latency and Failure Resilient Distributed File System for Shared Storage Cloud Database (PVLDB Vol. 11, No. 12, 2018) (https://www.vldb.org/pvldb/vol11/p1849-cao.pdf)
-[15] Panagiotis Antonopoulos et al., Socrates: The New SQL Server in the Cloud (ACM SIGMOD 2019) (https://doi.org/10.1145/3299869.3314047)
-[16] Mahesh Balakrishnan et al., Virtual Consensus in Delos (USENIX OSDI 2020, Best Paper) (https://www.usenix.org/conference/osdi20/presentation/balakrishnan)
-[17] Mahesh Balakrishnan et al., Log-structured Protocols in Delos (ACM SOSP 2021) (https://doi.org/10.1145/3477132.3483544)
-[18] Meta / Facebook, facebookincubator/LogDevice: Distributed storage for sequential data (https://github.com/facebookincubator/LogDevice)
-[19] Heidi Howard, Distributed Consensus Revised (University of Cambridge Technical Report UCAM-CL-TR-935, 2019) (https://doi.org/10.17863/CAM.38840)
+[1] Heidi Howard, Dahlia Malkhi, Alexander Spiegelman, Flexible Paxos: Quorum Intersection Revisited (OPODIS 2016 / LIPIcs Vol. 70, pp. 25:1–25:14) [https://doi.org/10.4230/LIPIcs.OPODIS.2016.25](https://doi.org/10.4230/LIPIcs.OPODIS.2016.25)
+
+[2] Heidi Howard, Dahlia Malkhi, Alexander Spiegelman, Flexible Paxos: Quorum intersection revisited (arXiv:1608.06696) [https://arxiv.org/abs/1608.06696](https://arxiv.org/abs/1608.06696)
+
+[3] Leslie Lamport, Paxos Made Simple (ACM SIGACT News, 2001) [https://lamport.azurewebsites.net/pubs/paxos-simple.pdf](https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)
+
+[4] Shun Yan Cheung, Mostafa H. Ammar, Mustaque Ahamad, The Grid Protocol: A High Performance Scheme for Maintaining Replicated Data (IEEE TKDE Vol. 4, 1992) [https://doi.org/10.1109/69.180609](https://doi.org/10.1109/69.180609)
+
+[5] Heidi Howard, Richard Mortier, Paxos vs Raft: Have we reached consensus on distributed consensus? (PaPoC 2020 / arXiv:2004.05074) [https://arxiv.org/abs/2004.05074](https://arxiv.org/abs/2004.05074)
+
+[6] Mahesh Balakrishnan, Dahlia Malkhi, Vijayan Prabhakaran, Ted Wobber, Michael Wei, John D. Davis, CORFU: A Shared Log Design for Flash Clusters (USENIX NSDI 2012) [https://www.usenix.org/conference/nsdi12/technical-sessions/presentation/balakrishnan](https://www.usenix.org/conference/nsdi12/technical-sessions/presentation/balakrishnan)
+
+[7] Mahesh Balakrishnan et al., Tango: Distributed Data Structures over a Shared Log (ACM SOSP 2013) [https://doi.org/10.1145/2517349.2522732](https://doi.org/10.1145/2517349.2522732)
+
+[8] Michael Wei et al., vCorfu: A Cloud-Scale Object Store on a Shared Log (USENIX NSDI 2017) [https://www.usenix.org/conference/nsdi17/technical-sessions/presentation/wei-michael](https://www.usenix.org/conference/nsdi17/technical-sessions/presentation/wei-michael)
+
+[9] Apache BookKeeper Documentation, BookKeeper Concepts and Architecture [https://bookkeeper.apache.org/docs/getting-started/concepts/](https://bookkeeper.apache.org/docs/getting-started/concepts/)
+
+[10] Apache BookKeeper, apache/bookkeeper: Scalable, fault-tolerant, and low-latency storage service [https://github.com/apache/bookkeeper](https://github.com/apache/bookkeeper)
+
+[11] Apache Pulsar Documentation, Architecture Overview [https://pulsar.apache.org/docs/concepts-architecture-overview/](https://pulsar.apache.org/docs/concepts-architecture-overview/)
+
+[12] Alexandre Verbitski et al., Amazon Aurora: Design Considerations for High Throughput Cloud-Native Relational Databases (ACM SIGMOD 2017) [https://doi.org/10.1145/3035918.3056101](https://doi.org/10.1145/3035918.3056101)
+
+[13] Alexandre Verbitski et al., Amazon Aurora: On Avoiding Distributed Consensus for I/Os, Commits, and Membership Changes (ACM SIGMOD 2018) [https://doi.org/10.1145/3183713.3196937](https://doi.org/10.1145/3183713.3196937)
+
+[14] Wei Cao et al., PolarFS: An Ultra-low Latency and Failure Resilient Distributed File System for Shared Storage Cloud Database (PVLDB Vol. 11, No. 12, 2018) [https://www.vldb.org/pvldb/vol11/p1849-cao.pdf](https://www.vldb.org/pvldb/vol11/p1849-cao.pdf)
+
+[15] Panagiotis Antonopoulos et al., Socrates: The New SQL Server in the Cloud (ACM SIGMOD 2019) [https://doi.org/10.1145/3299869.3314047](https://doi.org/10.1145/3299869.3314047)
+
+[16] Mahesh Balakrishnan et al., Virtual Consensus in Delos (USENIX OSDI 2020, Best Paper) [https://www.usenix.org/conference/osdi20/presentation/balakrishnan](https://www.usenix.org/conference/osdi20/presentation/balakrishnan)
+
+[17] Mahesh Balakrishnan et al., Log-structured Protocols in Delos (ACM SOSP 2021) [https://doi.org/10.1145/3477132.3483544](https://doi.org/10.1145/3477132.3483544)
+
+[18] Meta / Facebook, facebookincubator/LogDevice: Distributed storage for sequential data [https://github.com/facebookincubator/LogDevice](https://github.com/facebookincubator/LogDevice)
+
+[19] Heidi Howard, Distributed Consensus Revised (University of Cambridge Technical Report UCAM-CL-TR-935, 2019) [https://doi.org/10.17863/CAM.38840](https://doi.org/10.17863/CAM.38840)
 
 ---
 

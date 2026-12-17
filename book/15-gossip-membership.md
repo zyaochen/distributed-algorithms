@@ -399,24 +399,41 @@ python3 tools/sim.py gossip
 
 ## 参考文献
 
-[1] Alan Demers, Dan Greene, Carl Hauser, Wes Irish, John Larson, Scott Shenker, Howard Sturgis, Dan Swinehart, Doug Terry, Epidemic Algorithms for Replicated Database Maintenance, ACM PODC 1987 (https://dl.acm.org/doi/10.1145/41840.41841)
-[2] Richard Karp, Christian Schindelhauer, Scott Shenker, Berthold Vöcking, Randomized Rumor Spreading, IEEE FOCS 2000 (https://ieeexplore.ieee.org/document/892324)
-[3] Robbert van Renesse, Yaron Minsky, Mark Hayden, A Gossip-Style Failure Detection Service, IFIP/ACM Middleware 1998 (https://link.springer.com/chapter/10.1007/978-1-4471-1283-9_4)
-[4] Abhinandan Das, Indranil Gupta, Ashish Motivala, SWIM: Scalable Weakly-consistent Infection-style Process Group Membership Protocol, IEEE/IFIP DSN 2002 (https://www.cs.cornell.edu/projects/Quicksilver/public_pdfs/SWIM.pdf)
-[5] Armon Dadgar, James Phillips, Jon Currey, Lifeguard: Local Health Awareness for More Accurate Failure Detection, arXiv:1707.00788 / IEEE DSN-W 2018 (https://arxiv.org/abs/1707.00788)
-[6] HashiCorp, memberlist: Golang package for gossip based membership and failure detection (https://github.com/hashicorp/memberlist)
-[7] HashiCorp, Serf Internals — Gossip Protocol Architecture (https://www.serf.io/docs/internals/gossip.html)
-[8] HashiCorp, Consul Architecture and Consensus Protocol Documentation (https://developer.hashicorp.com/consul/docs/architecture)
-[9] Naohiro Hayashibara, Xavier Défago, Rami Yared, Takuya Katayama, The φ Accrual Failure Detector, IEEE SRDS 2004 (https://ieeexplore.ieee.org/document/1353004)
-[10] Robbert van Renesse, Dan Dumitriu, Valient Gough, Chris Thomas, Efficient Reconciliation and Flow Control for Anti-Entropy Protocols, ACM LADIS 2008 (https://dl.acm.org/doi/10.1145/1529974.1529983)
-[11] Avinash Lakshman, Prashant Malik, Cassandra: A Decentralized Structured Storage System, ACM SIGOPS Operating Systems Review 2010 (https://dl.acm.org/doi/10.1145/1773912.1773922)
-[12] Apache Cassandra, CEP-21: Transactional Cluster Metadata (https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-21%3A+Transactional+Cluster+Metadata)
-[13] Redis, Redis Cluster Specification (https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)
-[14] Salvatore Sanfilippo (antirez), Redis GitHub Issue #2576: Why Redis Cluster uses 16384 slots (https://github.com/redis/redis/issues/2576)
-[15] Lightbend / Akka, Akka Cluster Concepts, Phi Accrual and Split Brain Resolver Documentation (https://doc.akka.io/docs/akka/current/typed/cluster-concepts.html)
-[16] Kubernetes, Building Large Clusters and Node Leases Best Practices (https://kubernetes.io/docs/setup/best-practices/cluster-large/)
-[17] Tushar Deepak Chandra, Sam Toueg, Unreliable Failure Detectors for Reliable Distributed Systems, Journal of the ACM 1996 (https://dl.acm.org/doi/10.1145/226643.226647)
-[18] João Leitão, José Pereira, Luís Rodrigues, HyParView: A Membership Protocol for Reliable Gossip-Based Broadcast, IEEE/IFIP DSN 2007 (https://ieeexplore.ieee.org/document/4272973)
+[1] Alan Demers, Dan Greene, Carl Hauser, Wes Irish, John Larson, Scott Shenker, Howard Sturgis, Dan Swinehart, Doug Terry, Epidemic Algorithms for Replicated Database Maintenance, ACM PODC 1987 [https://dl.acm.org/doi/10.1145/41840.41841](https://dl.acm.org/doi/10.1145/41840.41841)
+
+[2] Richard Karp, Christian Schindelhauer, Scott Shenker, Berthold Vöcking, Randomized Rumor Spreading, IEEE FOCS 2000 [https://ieeexplore.ieee.org/document/892324](https://ieeexplore.ieee.org/document/892324)
+
+[3] Robbert van Renesse, Yaron Minsky, Mark Hayden, A Gossip-Style Failure Detection Service, IFIP/ACM Middleware 1998 [https://link.springer.com/chapter/10.1007/978-1-4471-1283-9_4](https://link.springer.com/chapter/10.1007/978-1-4471-1283-9_4)
+
+[4] Abhinandan Das, Indranil Gupta, Ashish Motivala, SWIM: Scalable Weakly-consistent Infection-style Process Group Membership Protocol, IEEE/IFIP DSN 2002 [https://www.cs.cornell.edu/projects/Quicksilver/public_pdfs/SWIM.pdf](https://www.cs.cornell.edu/projects/Quicksilver/public_pdfs/SWIM.pdf)
+
+[5] Armon Dadgar, James Phillips, Jon Currey, Lifeguard: Local Health Awareness for More Accurate Failure Detection, arXiv:1707.00788 / IEEE DSN-W 2018 [https://arxiv.org/abs/1707.00788](https://arxiv.org/abs/1707.00788)
+
+[6] HashiCorp, memberlist: Golang package for gossip based membership and failure detection [https://github.com/hashicorp/memberlist](https://github.com/hashicorp/memberlist)
+
+[7] HashiCorp, Serf Internals — Gossip Protocol Architecture [https://www.serf.io/docs/internals/gossip.html](https://www.serf.io/docs/internals/gossip.html)
+
+[8] HashiCorp, Consul Architecture and Consensus Protocol Documentation [https://developer.hashicorp.com/consul/docs/architecture](https://developer.hashicorp.com/consul/docs/architecture)
+
+[9] Naohiro Hayashibara, Xavier Défago, Rami Yared, Takuya Katayama, The φ Accrual Failure Detector, IEEE SRDS 2004 [https://ieeexplore.ieee.org/document/1353004](https://ieeexplore.ieee.org/document/1353004)
+
+[10] Robbert van Renesse, Dan Dumitriu, Valient Gough, Chris Thomas, Efficient Reconciliation and Flow Control for Anti-Entropy Protocols, ACM LADIS 2008 [https://dl.acm.org/doi/10.1145/1529974.1529983](https://dl.acm.org/doi/10.1145/1529974.1529983)
+
+[11] Avinash Lakshman, Prashant Malik, Cassandra: A Decentralized Structured Storage System, ACM SIGOPS Operating Systems Review 2010 [https://dl.acm.org/doi/10.1145/1773912.1773922](https://dl.acm.org/doi/10.1145/1773912.1773922)
+
+[12] Apache Cassandra, CEP-21: Transactional Cluster Metadata [https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-21%3A+Transactional+Cluster+Metadata](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-21%3A+Transactional+Cluster+Metadata)
+
+[13] Redis, Redis Cluster Specification [https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)
+
+[14] Salvatore Sanfilippo (antirez), Redis GitHub Issue #2576: Why Redis Cluster uses 16384 slots [https://github.com/redis/redis/issues/2576](https://github.com/redis/redis/issues/2576)
+
+[15] Lightbend / Akka, Akka Cluster Concepts, Phi Accrual and Split Brain Resolver Documentation [https://doc.akka.io/docs/akka/current/typed/cluster-concepts.html](https://doc.akka.io/docs/akka/current/typed/cluster-concepts.html)
+
+[16] Kubernetes, Building Large Clusters and Node Leases Best Practices [https://kubernetes.io/docs/setup/best-practices/cluster-large/](https://kubernetes.io/docs/setup/best-practices/cluster-large/)
+
+[17] Tushar Deepak Chandra, Sam Toueg, Unreliable Failure Detectors for Reliable Distributed Systems, Journal of the ACM 1996 [https://dl.acm.org/doi/10.1145/226643.226647](https://dl.acm.org/doi/10.1145/226643.226647)
+
+[18] João Leitão, José Pereira, Luís Rodrigues, HyParView: A Membership Protocol for Reliable Gossip-Based Broadcast, IEEE/IFIP DSN 2007 [https://ieeexplore.ieee.org/document/4272973](https://ieeexplore.ieee.org/document/4272973)
 
 ---
 

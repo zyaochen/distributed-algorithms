@@ -384,26 +384,45 @@ $$E[R] = \frac{1}{p} = \frac{1}{0.64} = 1.5625, \qquad R_{0.95} = \left\lceil \f
 
 ## 参考文献
 
-[1] Leslie Lamport, The Part-Time Parliament, ACM Transactions on Computer Systems (TOCS), 16(2):133–169, May 1998 (https://doi.org/10.1145/279227.279229)
-[2] Leslie Lamport, My Writings: Commentary on The Part-Time Parliament (https://lamport.azurewebsites.net/pubs/pubs.html#lamport-paxos)
-[3] Leslie Lamport, Paxos Made Simple, ACM SIGACT News, 32(4):51–58, December 2001 (https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)
-[4] Butler W. Lampson, How to Build a Highly Available System Using Consensus, Distributed Algorithms (WDAG 1996), LNCS 1151, pp. 1–17 (https://doi.org/10.1007/3-540-61769-8_1)
-[5] Roberto De Prisco, Butler Lampson, Nancy Lynch, Revisiting the Paxos Algorithm, Distributed Algorithms (WDAG 1997), LNCS 1320, pp. 111–125 (https://doi.org/10.1007/BFb0030676)
-[6] Michael J. Fischer, Nancy A. Lynch, Michael S. Paterson, Impossibility of Distributed Consensus with One Faulty Process, Journal of the ACM, 32(2):374–382, April 1985 (https://doi.org/10.1145/3149.214121)
-[7] Mike Burrows, The Chubby Lock Service for Loosely-Coupled Distributed Systems, USENIX OSDI 2006 (https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)
-[8] Tushar D. Chandra, Robert Griesemer, Joshua Redstone, Paxos Made Live: An Engineering Perspective, ACM PODC 2007 (https://doi.org/10.1145/1281100.1281103)
-[9] James C. Corbett et al., Spanner: Google's Globally-Distributed Database, USENIX OSDI 2012 (https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)
-[10] Leslie Lamport, Dahlia Malkhi, Lidong Zhou, Vertical Paxos and Primary-Backup Replication, ACM PODC 2009 (https://doi.org/10.1145/1582716.1582783)
-[11] Leslie Lamport, Dahlia Malkhi, Lidong Zhou, Reconfiguring a State Machine, ACM SIGACT News, 41(1):63–73, March 2010 (https://doi.org/10.1145/1753171.1753191)
-[12] Zhenkun Yang et al., OceanBase: A 707 Million tpmC Distributed Relational Database System, PVLDB, 15(12):3385–3397, 2022 (https://doi.org/10.14778/3554821.3554830)
-[13] OceanBase Official Repository (PALF Multi-Paxos Log Engine) (https://github.com/oceanbase/oceanbase)
-[14] Tencent WeChat Team, PhxPaxos: Open-Source Production-Grade C++ Paxos Library (https://github.com/Tencent/phxpaxos)
-[15] Apache Cassandra Official Repository (Lightweight Transactions / Paxos Implementation) (https://github.com/apache/cassandra)
-[16] Apache Cassandra Wiki, CEP-14: Paxos Improvements (Paxos v2) (https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-14%3A+Paxos+Improvements)
-[17] Robbert Van Renesse, Deniz Altinbuken, Paxos Made Moderately Complex, ACM Computing Surveys, 47(3), Article 42, 2015 (https://doi.org/10.1145/2673577)
-[18] Diego Ongaro, John Ousterhout, In Search of an Understandable Consensus Algorithm, USENIX ATC 2014 (https://www.usenix.org/conference/atc14/technical-sessions/presentation/ongaro)
-[19] Heidi Howard, Richard Mortier, Paxos vs Raft: Have we reached consensus on distributed consensus?, PaPoC 2020 (https://doi.org/10.1145/3380787.3393681)
-[20] Fred B. Schneider, Implementing Fault-Tolerant Services Using the State Machine Approach: A Tutorial, ACM Computing Surveys, 22(4):299–319, December 1990 (https://doi.org/10.1145/98163.98167)
+[1] Leslie Lamport, The Part-Time Parliament, ACM Transactions on Computer Systems (TOCS), 16(2):133–169, May 1998 [https://doi.org/10.1145/279227.279229](https://doi.org/10.1145/279227.279229)
+
+[2] Leslie Lamport, My Writings: Commentary on The Part-Time Parliament [https://lamport.azurewebsites.net/pubs/pubs.html#lamport-paxos](https://lamport.azurewebsites.net/pubs/pubs.html#lamport-paxos)
+
+[3] Leslie Lamport, Paxos Made Simple, ACM SIGACT News, 32(4):51–58, December 2001 [https://lamport.azurewebsites.net/pubs/paxos-simple.pdf](https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)
+
+[4] Butler W. Lampson, How to Build a Highly Available System Using Consensus, Distributed Algorithms (WDAG 1996), LNCS 1151, pp. 1–17 [https://doi.org/10.1007/3-540-61769-8_1](https://doi.org/10.1007/3-540-61769-8_1)
+
+[5] Roberto De Prisco, Butler Lampson, Nancy Lynch, Revisiting the Paxos Algorithm, Distributed Algorithms (WDAG 1997), LNCS 1320, pp. 111–125 [https://doi.org/10.1007/BFb0030676](https://doi.org/10.1007/BFb0030676)
+
+[6] Michael J. Fischer, Nancy A. Lynch, Michael S. Paterson, Impossibility of Distributed Consensus with One Faulty Process, Journal of the ACM, 32(2):374–382, April 1985 [https://doi.org/10.1145/3149.214121](https://doi.org/10.1145/3149.214121)
+
+[7] Mike Burrows, The Chubby Lock Service for Loosely-Coupled Distributed Systems, USENIX OSDI 2006 [https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)
+
+[8] Tushar D. Chandra, Robert Griesemer, Joshua Redstone, Paxos Made Live: An Engineering Perspective, ACM PODC 2007 [https://doi.org/10.1145/1281100.1281103](https://doi.org/10.1145/1281100.1281103)
+
+[9] James C. Corbett et al., Spanner: Google's Globally-Distributed Database, USENIX OSDI 2012 [https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)
+
+[10] Leslie Lamport, Dahlia Malkhi, Lidong Zhou, Vertical Paxos and Primary-Backup Replication, ACM PODC 2009 [https://doi.org/10.1145/1582716.1582783](https://doi.org/10.1145/1582716.1582783)
+
+[11] Leslie Lamport, Dahlia Malkhi, Lidong Zhou, Reconfiguring a State Machine, ACM SIGACT News, 41(1):63–73, March 2010 [https://doi.org/10.1145/1753171.1753191](https://doi.org/10.1145/1753171.1753191)
+
+[12] Zhenkun Yang et al., OceanBase: A 707 Million tpmC Distributed Relational Database System, PVLDB, 15(12):3385–3397, 2022 [https://doi.org/10.14778/3554821.3554830](https://doi.org/10.14778/3554821.3554830)
+
+[13] OceanBase Official Repository (PALF Multi-Paxos Log Engine) [https://github.com/oceanbase/oceanbase](https://github.com/oceanbase/oceanbase)
+
+[14] Tencent WeChat Team, PhxPaxos: Open-Source Production-Grade C++ Paxos Library [https://github.com/Tencent/phxpaxos](https://github.com/Tencent/phxpaxos)
+
+[15] Apache Cassandra Official Repository (Lightweight Transactions / Paxos Implementation) [https://github.com/apache/cassandra](https://github.com/apache/cassandra)
+
+[16] Apache Cassandra Wiki, CEP-14: Paxos Improvements (Paxos v2) [https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-14%3A+Paxos+Improvements](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-14%3A+Paxos+Improvements)
+
+[17] Robbert Van Renesse, Deniz Altinbuken, Paxos Made Moderately Complex, ACM Computing Surveys, 47(3), Article 42, 2015 [https://doi.org/10.1145/2673577](https://doi.org/10.1145/2673577)
+
+[18] Diego Ongaro, John Ousterhout, In Search of an Understandable Consensus Algorithm, USENIX ATC 2014 [https://www.usenix.org/conference/atc14/technical-sessions/presentation/ongaro](https://www.usenix.org/conference/atc14/technical-sessions/presentation/ongaro)
+
+[19] Heidi Howard, Richard Mortier, Paxos vs Raft: Have we reached consensus on distributed consensus?, PaPoC 2020 [https://doi.org/10.1145/3380787.3393681](https://doi.org/10.1145/3380787.3393681)
+
+[20] Fred B. Schneider, Implementing Fault-Tolerant Services Using the State Machine Approach: A Tutorial, ACM Computing Surveys, 22(4):299–319, December 1990 [https://doi.org/10.1145/98163.98167](https://doi.org/10.1145/98163.98167)
 
 ---
 

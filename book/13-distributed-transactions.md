@@ -350,26 +350,45 @@ python3 tools/sim.py txn
 
 ## 参考文献
 
-[1] Daniel Peng, Frank Dabek, Large-scale Incremental Processing Using Distributed Transactions and Notifications (USENIX OSDI 2010) (https://www.usenix.org/conference/osdi10/large-scale-incremental-processing-using-distributed-transactions-and-notifications)
-[2] Dongxu Huang et al., TiDB: A Raft-based HTAP Database (PVLDB 2020) (https://www.vldb.org/pvldb/vol13/p3072-huang.pdf)
-[3] PingCAP Documentation, TiDB Pessimistic Transaction Mode (https://docs.pingcap.com/tidb/stable/pessimistic-transaction)
-[4] PingCAP Documentation, TiDB Transaction Overview: Async Commit and 1PC (https://docs.pingcap.com/tidb/stable/transaction-overview)
-[5] James C. Corbett et al., Spanner: Google's Globally-Distributed Database (USENIX OSDI 2012) (https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf)
-[6] David F. Bacon et al., Spanner: Becoming a SQL System (ACM SIGMOD 2017) (https://research.google/pubs/spanner-becoming-a-sql-system/)
-[7] Rebecca Taft et al., CockroachDB: The Resilient Geo-Distributed SQL Database (ACM SIGMOD 2020) (https://dl.acm.org/doi/10.1145/3318464.3386134)
-[8] Nathan VanBenschoten (Cockroach Labs), Parallel Commits: An Atomic Commit Protocol for Globally Distributed Transactions (https://www.cockroachlabs.com/blog/parallel-commits/)
-[9] Alexander Thomson et al., Calvin: Fast Distributed Transactions for Partitioned Database Systems (ACM SIGMOD 2012) (https://dl.acm.org/doi/10.1145/2213836.2213838)
-[10] Daniel J. Abadi, Jose M. Faleiro, An Overview of Deterministic Database Systems (CACM 2018) (https://dl.acm.org/doi/10.1145/3181853)
-[11] Jingyu Zhou et al., FoundationDB: A Distributed Unbundled Transactional Key Value Store (ACM SIGMOD 2021) (https://dl.acm.org/doi/10.1145/3448016.3457559)
-[12] Hector Garcia-Molina, Kenneth Salem, Sagas (ACM SIGMOD 1987) (https://dl.acm.org/doi/10.1145/38713.38742)
-[13] Pat Helland, Life beyond Distributed Transactions: an Apostate's Opinion (ACM Queue / CIDR 2007) (https://queue.acm.org/detail.cfm?id=3025012)
-[14] Temporal Documentation, Why Temporal: Durable Execution and Saga Workflows (https://docs.temporal.io/evaluate/why-temporal)
-[15] Apache Seata Documentation, TCC Mode and Fence Log for Empty Rollback and Hanging Prevention (https://seata.apache.org/docs/dev/mode/tcc-mode/)
-[16] Kyle Kingsbury (Jepsen), CockroachDB Beta-20160829 Analysis (https://jepsen.io/analyses/cockroachdb-beta-20160829)
-[17] Kyle Kingsbury (Jepsen), FaunaDB 2.5.4 Analysis (https://jepsen.io/analyses/faunadb-2.5.4)
-[18] Kyle Kingsbury (Jepsen), TiDB 2.1.7 Analysis (https://jepsen.io/analyses/tidb-2.1.7)
-[19] Jim Gray, Leslie Lamport, Consensus on Transaction Commit (ACM TODS 2006) (https://lamport.azurewebsites.net/pubs/paxos-commit.pdf)
-[20] Hal Berenson et al., A Critique of ANSI SQL Isolation Levels (ACM SIGMOD 1995) (https://dl.acm.org/doi/10.1145/223784.223785)
+[1] Daniel Peng, Frank Dabek, Large-scale Incremental Processing Using Distributed Transactions and Notifications (USENIX OSDI 2010) [https://www.usenix.org/conference/osdi10/large-scale-incremental-processing-using-distributed-transactions-and-notifications](https://www.usenix.org/conference/osdi10/large-scale-incremental-processing-using-distributed-transactions-and-notifications)
+
+[2] Dongxu Huang et al., TiDB: A Raft-based HTAP Database (PVLDB 2020) [https://www.vldb.org/pvldb/vol13/p3072-huang.pdf](https://www.vldb.org/pvldb/vol13/p3072-huang.pdf)
+
+[3] PingCAP Documentation, TiDB Pessimistic Transaction Mode [https://docs.pingcap.com/tidb/stable/pessimistic-transaction](https://docs.pingcap.com/tidb/stable/pessimistic-transaction)
+
+[4] PingCAP Documentation, TiDB Transaction Overview: Async Commit and 1PC [https://docs.pingcap.com/tidb/stable/transaction-overview](https://docs.pingcap.com/tidb/stable/transaction-overview)
+
+[5] James C. Corbett et al., Spanner: Google's Globally-Distributed Database (USENIX OSDI 2012) [https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf](https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf)
+
+[6] David F. Bacon et al., Spanner: Becoming a SQL System (ACM SIGMOD 2017) [https://research.google/pubs/spanner-becoming-a-sql-system/](https://research.google/pubs/spanner-becoming-a-sql-system/)
+
+[7] Rebecca Taft et al., CockroachDB: The Resilient Geo-Distributed SQL Database (ACM SIGMOD 2020) [https://dl.acm.org/doi/10.1145/3318464.3386134](https://dl.acm.org/doi/10.1145/3318464.3386134)
+
+[8] Nathan VanBenschoten (Cockroach Labs), Parallel Commits: An Atomic Commit Protocol for Globally Distributed Transactions [https://www.cockroachlabs.com/blog/parallel-commits/](https://www.cockroachlabs.com/blog/parallel-commits/)
+
+[9] Alexander Thomson et al., Calvin: Fast Distributed Transactions for Partitioned Database Systems (ACM SIGMOD 2012) [https://dl.acm.org/doi/10.1145/2213836.2213838](https://dl.acm.org/doi/10.1145/2213836.2213838)
+
+[10] Daniel J. Abadi, Jose M. Faleiro, An Overview of Deterministic Database Systems (CACM 2018) [https://dl.acm.org/doi/10.1145/3181853](https://dl.acm.org/doi/10.1145/3181853)
+
+[11] Jingyu Zhou et al., FoundationDB: A Distributed Unbundled Transactional Key Value Store (ACM SIGMOD 2021) [https://dl.acm.org/doi/10.1145/3448016.3457559](https://dl.acm.org/doi/10.1145/3448016.3457559)
+
+[12] Hector Garcia-Molina, Kenneth Salem, Sagas (ACM SIGMOD 1987) [https://dl.acm.org/doi/10.1145/38713.38742](https://dl.acm.org/doi/10.1145/38713.38742)
+
+[13] Pat Helland, Life beyond Distributed Transactions: an Apostate's Opinion (ACM Queue / CIDR 2007) [https://queue.acm.org/detail.cfm?id=3025012](https://queue.acm.org/detail.cfm?id=3025012)
+
+[14] Temporal Documentation, Why Temporal: Durable Execution and Saga Workflows [https://docs.temporal.io/evaluate/why-temporal](https://docs.temporal.io/evaluate/why-temporal)
+
+[15] Apache Seata Documentation, TCC Mode and Fence Log for Empty Rollback and Hanging Prevention [https://seata.apache.org/docs/dev/mode/tcc-mode/](https://seata.apache.org/docs/dev/mode/tcc-mode/)
+
+[16] Kyle Kingsbury (Jepsen), CockroachDB Beta-20160829 Analysis [https://jepsen.io/analyses/cockroachdb-beta-20160829](https://jepsen.io/analyses/cockroachdb-beta-20160829)
+
+[17] Kyle Kingsbury (Jepsen), FaunaDB 2.5.4 Analysis [https://jepsen.io/analyses/faunadb-2.5.4](https://jepsen.io/analyses/faunadb-2.5.4)
+
+[18] Kyle Kingsbury (Jepsen), TiDB 2.1.7 Analysis [https://jepsen.io/analyses/tidb-2.1.7](https://jepsen.io/analyses/tidb-2.1.7)
+
+[19] Jim Gray, Leslie Lamport, Consensus on Transaction Commit (ACM TODS 2006) [https://lamport.azurewebsites.net/pubs/paxos-commit.pdf](https://lamport.azurewebsites.net/pubs/paxos-commit.pdf)
+
+[20] Hal Berenson et al., A Critique of ANSI SQL Isolation Levels (ACM SIGMOD 1995) [https://dl.acm.org/doi/10.1145/223784.223785](https://dl.acm.org/doi/10.1145/223784.223785)
 
 ---
 
