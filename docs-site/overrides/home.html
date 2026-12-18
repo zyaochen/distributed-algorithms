@@ -158,6 +158,81 @@
       </a>
     </section>
 
+    <!-- 今日推荐实验（零后端，按日期确定性轮换） -->
+    <aside id="pg-daily-pick" class="pg-daily-pick" hidden aria-label="今日推荐实验">
+      <div class="pg-daily-left">
+        <span class="pg-daily-tag">今日推荐</span>
+        <div class="pg-daily-main">
+          <a id="pg-daily-link" class="pg-daily-link" href="{{ 'playground/' | url }}">
+            <span id="pg-daily-icon" class="pg-daily-icon" aria-hidden="true">🧪</span>
+            <span class="pg-daily-text">
+              <span id="pg-daily-title" class="pg-daily-title">…</span>
+              <span id="pg-daily-hook" class="pg-daily-hook">…</span>
+            </span>
+          </a>
+        </div>
+      </div>
+      <div id="pg-daily-meta" class="pg-daily-meta">第 <span id="pg-daily-idx">–</span> / 24 实验 · 明天再换</div>
+    </aside>
+
+    <script>
+      (function () {
+        "use strict";
+        var PICKS = [
+          { tab: 0, icon: "🏰", title: "拜占庭将军沙盘", hook: "把叛徒数 f 拨到 1，看 N=3 为什么扛不住、N=4 又凭什么刚好够（3f+1）。" },
+          { tab: 1, icon: "⏱", title: "Lamport vs 向量时钟", hook: "点击并发事件，看标量时钟为什么分辨不出「因果」、向量时钟却可以。" },
+          { tab: 2, icon: "⚡", title: "CAP / PACELC 三角", hook: "勾住 C+A 再注入分区，看必须塌掉哪一个。" },
+          { tab: 3, icon: "📖", title: "Dynamo NWR 滑块", hook: "把 W+R 拨到 ≤N，让一个读请求错开所有写入副本。" },
+          { tab: 4, icon: "⚔", title: "Paxos 决斗与活锁", hook: "让两个提议者互相打断，看为什么需要稳定单主。" },
+          { tab: 5, icon: "🦠", title: "Gossip 与 SWIM 检测", hook: "点「扩散一轮」，看一条消息如何在 O(log N) 轮传遍全网。" },
+          { tab: 6, icon: "🤝", title: "CRDT 无冲突合并", hook: "让两个离线副本各自改，一键合并成同一个收敛结果。" },
+          { tab: 7, icon: "✂", title: "Chandy-Lamport 快照", hook: "看一支 Marker 顺 FIFO 通道「染色」全图，切出不停机的全局一致切面。" },
+          { tab: 11, icon: "🧠", title: "2PC 阻塞 vs 3PC 脑裂", hook: "注入网络分区，看 3PC 双侧各自提交形成脑裂。" },
+          { tab: 12, icon: "🎯", title: "一致性哈希与 Jump Hash", hook: "加减节点，比对取模雪崩 vs Jump Hash 的最优迁移率。" },
+          { tab: 16, icon: "🕰", title: "演进长河时间剧场", hook: "从 1978 的 Lamport 到 2026 的 TLC 验钞，12 个里程碑可点即玩。" },
+          { tab: 17, icon: "🔀", title: "分布式事务四岔路", hook: "切 Percolator/Spanner/Calvin/Saga，看每条哲学标价的延迟账单。" },
+          { tab: 18, icon: "🔥", title: "亚稳态故障雪崩", hook: "看一次小抖动如何锁死集群，以及带护栏的同款如何自愈。" },
+          { tab: 19, icon: "🕑", title: "物理时钟与 TrueTime", hook: "拨不确定性 ε，看 Spanner 用多少等待才换回全局一致。" },
+          { tab: 20, icon: "📐", title: "Flexible Paxos 法定组", hook: "把 Phase2 法定组拨到 1，理解「读写成本可以不对称」。" },
+          { tab: 21, icon: "⚖", title: "DRF 主资源公平", hook: "训练吃 GPU、预处理吃 CPU，看 DRF 如何把最重资源的占比拉平。" },
+          { tab: 22, icon: "🔗", title: "ZAB vs EPaxos", hook: "拨冲突率越过 30%，看 EPaxos 尾延迟如何反超 Multi-Paxos。" },
+          { tab: 23, icon: "🔁", title: "Ring vs 双树 AllReduce", hook: "4096 卡上 16 MB 张量，看带宽下界与跳数延迟的此消彼长。" },
+          { tab: 8, icon: "👻", title: "Raft Fig.8 幽灵覆盖", hook: "关掉 §5.4.2，看一条已提交的日志如何被新主覆写。" },
+          { tab: 9, icon: "🌪", title: "Pre-Vote 孤岛选主风暴", hook: "剪断一根网线快进超时，看孤岛如何掀起全集群重选。" },
+          { tab: 10, icon: "🔒", title: "Redlock GC 与 Fencing", hook: "拖长 Full GC 停顿，让过期的迟写包撞上 Fencing Token。" },
+          { tab: 13, icon: "💾", title: "S3 无盘共识账本", hook: "拖 QPS 和跨 AZ 单价，对比 3-AZ 传统 Kafka 与 S3 条件写成本差。" },
+          { tab: 14, icon: "🧯", title: "Mini-DST 混沌猎雷台", hook: "在浏览器里跑确定性仿真，复现 ClickHouse #134150 那条 stale-matched-idx。" },
+          { tab: 15, icon: "🧾", title: "TLA+ 工业魔改反例", hook: "回放真实 TLC 反例，逐行看 TiKV Hibernated Regions 的安全是怎么击穿的。" }
+        ];
+        function pick() {
+          var d = new Date();
+          var key = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+          var a = key >>> 0;
+          a ^= a << 13; a >>>= 0; a ^= a >> 17; a >>>= 0; a ^= a << 5; a >>>= 0;
+          return a % PICKS.length;
+        }
+        function mount() {
+          var host = document.getElementById("pg-daily-pick");
+          if (!host) return;
+          var i = pick();
+          var p = PICKS[i];
+          var link = host.querySelector("#pg-daily-link");
+          var icon = host.querySelector("#pg-daily-icon");
+          var title = host.querySelector("#pg-daily-title");
+          var hook = host.querySelector("#pg-daily-hook");
+          var idx = host.querySelector("#pg-daily-idx");
+          if (icon) icon.textContent = p.icon;
+          if (title) title.textContent = p.title;
+          if (hook) hook.textContent = p.hook;
+          if (idx) idx.textContent = String(i + 1);
+          if (link) link.setAttribute("href", link.getAttribute("href") + "?tab=" + p.tab);
+          host.hidden = false;
+        }
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
+        else mount();
+      })();
+    </script>
+
     <article class="md-content__inner md-typeset">
       {% block content %}
         {% include "partials/content.html" %}
