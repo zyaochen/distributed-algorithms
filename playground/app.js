@@ -1,6 +1,6 @@
 /* ==========================================================================
    《分布式算法演进录》手绘交互游乐场 · Core App (Zero-CDN Pure ES6 + Sketch SVG)
-   16 Interactive Modules:
+   17 Interactive Modules:
      01. 拜占庭将军故事 → 为什么需要 Raft (DIST-17/06)
      02. Lamport 标量时钟 vs 向量时钟 (DIST-01)
      03. CAP / PACELC 三角：分区下必塌一个 (DIST-03)
@@ -17,6 +17,7 @@
      14. S3 原生 CAS 无盘共识 vs Multi-Raft 账本实验室 (DIST-20)
      15. Mini-DST 浏览器混沌猎雷台 + Python 实测轨迹回放 (DIST-06/07/18)
      16. TLA+ 工业魔改反例播放器 · 真实 OpenJDK TLC 轨迹 (DIST-07/13/18)
+     17. 演进长河时间剧场（1978-2026 里程碑可跳实验导航）
    ========================================================================== */
 (function () {
   "use strict";
@@ -335,6 +336,118 @@
     el.classList.toggle("alert", !!isAlert);
     el.textContent = text;
   }
+
+  /* ========================================================================
+     TAB 0: 演进长河（历史时间剧场）——把全书主线串成可拖时间河
+     ======================================================================== */
+
+  const tabTimeline = {
+    milestones: [
+      { year: 1978, name: "Lamport 时钟", desc: "偏序与因果", tab: 1, tone: "teal" },
+      { year: 1982, name: "拜占庭将军", desc: "会撒谎的节点 3f+1", tab: 0, tone: "amber" },
+      { year: 1985, name: "Chandy-Lamport", desc: "全局快照", tab: 7, tone: "blue" },
+      { year: 1989, name: "Paxos", desc: "两阶段共识", tab: 4, tone: "purple" },
+      { year: 2000, name: "CAP 猜想", desc: "分区下必塌一个", tab: 2, tone: "red" },
+      { year: 2007, name: "Dynamo", desc: "NWR 无主复制", tab: 3, tone: "green" },
+      { year: 2008, name: "Gossip/SWIM", desc: "流行病花名册", tab: 5, tone: "red" },
+      { year: 2011, name: "CRDT", desc: "无冲突收敛", tab: 6, tone: "purple" },
+      { year: 2014, name: "Raft", desc: "可理解性革命", tab: 8, tone: "blue" },
+      { year: 2016, name: "Redlock 论战", desc: "分布式锁与 Fencing", tab: 10, tone: "purple" },
+      { year: 2023, name: "Zero-Disk/S3 CAS", desc: "对象存储原生共识", tab: 13, tone: "slate" },
+      { year: 2026, name: "TLA+/Mini-DST 验钞", desc: "反例驱动", tab: 15, tone: "blue" },
+    ],
+    sel: 8,
+
+    render() {
+      const W = 780, H = 470;
+      const m = this.milestones[this.sel];
+      let svg = "";
+      // timeline axis
+      const x0 = 60, x1 = W - 40, y0 = 150;
+      svg += sketchLine(x0, y0, x1, y0, { seed: "tl-axis", stroke: "var(--ink)", width: 2.4, single: true });
+      svg += sketchArrow(x1 - 30, y0, x1, y0, { seed: "tl-axis-arrow", stroke: "var(--ink)", width: 2, single: true });
+
+      const yrMin = this.milestones[0].year, yrMax = this.milestones[this.milestones.length - 1].year;
+      const toX = (yr) => x0 + ((yr - yrMin) / (yrMax - yrMin)) * (x1 - x0);
+
+      this.milestones.forEach((mi, i) => {
+        const x = toX(mi.year);
+        const up = i % 2 === 0;
+        const y = up ? y0 - 46 : y0 + 46;
+        const active = i === this.sel;
+        svg += sketchLine(x, y0, x, y + (up ? 12 : -12), { seed: `tl-tick-${i}`, stroke: active ? toneVar(mi.tone, "stroke") : "var(--paper-border)", width: active ? 2.6 : 1.6 });
+        svg += sketchCircle(x, y, active ? 15 : 11, {
+          seed: `tl-m-${i}`,
+          fill: active ? toneVar(mi.tone, "fill") : "var(--paper-card)",
+          stroke: toneVar(mi.tone, "stroke"),
+          width: active ? 2.8 : 2,
+          shadow: active,
+        });
+        svg += `<g class="tl-hit" data-tl="${i}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="20" fill="transparent"/></g>`;
+        svg += svgText(x, y + 3.5, String(mi.year).slice(2), { size: 9, mono: true, weight: 800, fill: active ? toneVar(mi.tone, "text") : "var(--ink-muted)" });
+        svg += svgText(x, y + (up ? -22 : 24), mi.name, { size: 10.5, weight: 700, fill: active ? toneVar(mi.tone, "text") : "var(--ink-muted)" });
+        svg += svgText(x, y0 + (up ? 22 : -22), String(mi.year), { size: 9.5, mono: true, fill: "var(--ink-muted)" });
+      });
+
+      // detail card for selected
+      svg += sketchRect(90, 250, W - 180, 150, { seed: "tl-card", fill: toneVar(m.tone, "fill"), stroke: toneVar(m.tone, "stroke"), width: 2.4, shadow: true });
+      svg += svgText(W / 2, 292, `${m.year} · ${m.name}`, { size: 20, hand: true, weight: 800, fill: toneVar(m.tone, "text") });
+      svg += svgText(W / 2, 326, m.desc, { size: 13, fill: "var(--ink-muted)" });
+      svg += svgText(W / 2, 360, "点击下方按钮跳到对应的可交互实验", { size: 11.5, mono: true, fill: toneVar(m.tone, "stroke") });
+
+      svg += `<g><rect x="${W / 2 - 200}" y="${H - 42}" width="400" height="30" rx="8" fill="var(--paper-card)" stroke="${toneVar(m.tone, "stroke")}" stroke-width="2"/>`;
+      svg += svgText(W / 2, H - 22, "分布式算法的 48 年：每个里程碑都能点进去亲手玩", { size: 12, weight: 700, fill: "var(--ink)" });
+      svg += `</g>`;
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(`从 1978 年 Lamport 给「时间」下定义，到 2026 年用 TLA+ 和确定性仿真给工业魔改验钞——点任意里程碑，跳到那年对应的可玩实验。当前选中 ${m.year} ${m.name}。`, false);
+      setPlaybackUI(0, 0, false);
+      $("stage-title").textContent = "《分布式算法演进录》时间剧场";
+      $("stage-subtitle").textContent = "一条可点的演进长河：从时间、不可能三角、共识之争，到万卡时代的验证武器";
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:${toneVar(m.tone, "stroke")}">${m.year} ${esc(m.name)}</span>`;
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        "ok",
+        "演进主线",
+        "12 个里程碑",
+        [
+          { label: "选中里程碑", val: `${m.year} ${m.name}`, cls: m.tone },
+          { label: "对应章节实验", val: `Tab ${m.tab + 1}`, cls: "blue" },
+          { label: "主线", val: m.desc, cls: "" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>跳到对应实验</span></div>
+        <div class="ctrl-group">
+          <div class="btn-row">
+            <button class="action-btn" data-tl-go="${m.tab}" type="button">进入「${esc(m.name)}」实验 →</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>也可以直接点上方时间河上的任一里程碑圆点</span></div>
+        </div>
+      `;
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "这条长河在讲一个什么故事？",
+        `<p>分布式算法不是一堆散点名词，而是一条清晰的「撞墙 → 破局」演进链：先有人给时间和因果下定义（Lamport），接着发现「会撒谎的节点」难缠到要 3f+1（拜占庭），再发现就算没人撒谎、光断网就足以让一致和可用二选一（CAP），然后 Paxos/Raft 把「如何达成共识」一步步做到人能写对，最后工业界用 TLA+ 和确定性仿真给魔改验钞。每个阶段的痛，都长出了下一个阶段的解决方案。</p>`,
+        "../README/",
+        "DIST-00 全书地图与阅读路径"
+      );
+
+      $("controls-panel").querySelectorAll("[data-tl-go]").forEach((b) => {
+        b.onclick = () => { switchTab(Number(b.dataset.tlGo)); };
+      });
+      $("stage-host").querySelectorAll("[data-tl]").forEach((g) => {
+        g.onclick = () => { this.sel = Number(g.dataset.tl); this.render(); };
+      });
+    },
+    next() { this.sel = (this.sel + 1) % this.milestones.length; this.render(); },
+    prev() { this.sel = (this.sel - 1 + this.milestones.length) % this.milestones.length; this.render(); },
+    seek(i) { this.sel = i % this.milestones.length; this.render(); },
+    reset() { stopPlayback(); this.sel = 8; this.render(); },
+  };
 
   /* ========================================================================
      TAB 1: 拜占庭将军故事 → 为什么需要 Raft（共识从哪来）
@@ -4381,7 +4494,7 @@ const tab3 = {
     },
   };
 
-  const TABS = [tabStory, tabClock, tabCap, tabNwr, tabPaxos, tabGossip, tabCrdt, tabSnapshot, tab0, tab1, tab2, tab3, tab4, tab5, tab6, tab7];
+  const TABS = [tabStory, tabClock, tabCap, tabNwr, tabPaxos, tabGossip, tabCrdt, tabSnapshot, tab0, tab1, tab2, tab3, tab4, tab5, tab6, tab7, tabTimeline];
 
   function currentTab() {
     return TABS[appState.tab];
@@ -4479,6 +4592,82 @@ const tab3 = {
     }
   }
 
+  /* -- Shareable deep-state: snapshot & restore each tab's key fields ----- */
+
+  const TAB_STATE_FIELDS = {
+    0: ["scene", "proto", "n", "f", "demon"],
+    1: ["mode", "sel"],
+    2: ["pick", "partitionOn"],
+    3: ["N", "W", "R"],
+    4: ["scenario", "step"],
+    5: ["N", "fanout"],
+    6: ["kind", "aOps", "bOps", "merged"],
+    7: ["step"],
+    8: ["mode", "step"],
+    9: ["preVote", "tick"],
+    10: ["gcSec", "step"],
+    11: ["protocol", "step"],
+    12: ["algo", "nNodes", "vnodes"],
+    13: ["ingestMb", "retainDays", "crossAzPrice", "flushMs", "writers"],
+    14: ["bug", "seed", "dropRate"],
+    15: ["specKey", "mode", "step"],
+    16: ["sel"],
+  };
+
+  function serializeTab(idx, tab) {
+    const fields = TAB_STATE_FIELDS[idx] || [];
+    const p = new URLSearchParams();
+    p.set("tab", String(idx));
+    fields.forEach((k) => {
+      let v = tab[k];
+      if (v === undefined || v === null) return;
+      if (k === "sel" && Array.isArray(v)) v = v.join(",");
+      if (k === "pick" && Array.isArray(v)) v = v.join("");
+      p.set(k, typeof v === "boolean" ? (v ? "1" : "0") : String(v));
+    });
+    return p.toString();
+  }
+
+  function applyDeepState() {
+    const q = window.__pgQuery;
+    if (!q) return;
+    const idx = appState.tab;
+    const tab = currentTab();
+    const fields = TAB_STATE_FIELDS[idx] || [];
+    let touched = false;
+    fields.forEach((k) => {
+      const raw = q.get(k);
+      if (raw == null) return;
+      const cur = tab[k];
+      let v = raw;
+      if (typeof cur === "number") v = Number(raw);
+      else if (typeof cur === "boolean") v = raw === "1" || raw === "true";
+      else if (k === "sel" && raw.includes(",")) v = raw.split(",").map(Number);
+      else if (k === "pick") v = raw.split("");
+      tab[k] = v;
+      touched = true;
+    });
+    if (touched && typeof tab.render === "function") tab.render();
+  }
+
+  function initShareButton() {
+    const btn = $("share-link-btn");
+    if (!btn) return;
+    btn.onclick = async () => {
+      const idx = appState.tab;
+      const qs = serializeTab(idx, currentTab());
+      const url = `${window.location.origin}${window.location.pathname}?${qs}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        btn.textContent = "已复制！";
+      } catch (_e) {
+        window.prompt("复制当前现场链接：", url);
+        btn.textContent = "已生成";
+      }
+      setTimeout(() => { btn.innerHTML = "&#128279; 分享现场"; }, 1600);
+    };
+  }
+
   function boot() {
     initTheme();
     initPlayback();
@@ -4495,6 +4684,8 @@ const tab3 = {
     const tabParam = params.get("tab");
     const initIdx = tabParam != null && !Number.isNaN(Number(tabParam)) ? Number(tabParam) : 0;
     switchTab(initIdx);
+    applyDeepState();
+    initShareButton();
     loadTraces();
   }
 
