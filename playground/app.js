@@ -457,7 +457,7 @@
       svg += svgText(W / 2, 360, "点击下方按钮跳到对应的可交互实验", { size: 11.5, mono: true, fill: toneVar(m.tone, "stroke") });
 
       svg += `<g><rect x="${W / 2 - 200}" y="${H - 42}" width="400" height="30" rx="8" fill="var(--paper-card)" stroke="${toneVar(m.tone, "stroke")}" stroke-width="2"/>`;
-      svg += svgText(W / 2, H - 22, "分布式算法的 48 年：每个里程碑都能点进去亲手玩", { size: 12, weight: 700, fill: "var(--ink)" });
+      svg += svgText(W / 2, H - 22, "1978–2026：点任一里程碑，跳到对应的可交互实验", { size: 12, weight: 700, fill: "var(--ink)" });
       svg += `</g>`;
 
       $("stage-host").innerHTML = wrapSvg(W, H, svg);
@@ -683,7 +683,7 @@
           ? confused
             ? "口信模式 + 主帅是叛徒：将军 2 收到『进攻』，将军 3 收到『撤退』——忠诚将军互相转发后各执一词，无法达成一致。"
             : "口信模式 + 主帅忠诚：只要叛徒不超过容忍数，多数派口径一致即可齐攻。"
-          : "签名模式：每条命令带不可伪造签名，叛徒改不了内容、也造不出第二条——可容忍叛徒数大幅下降。",
+          : "签名模式：每条命令带不可伪造签名，叛徒改不了内容、也造不出第二条——可容忍叛徒数从 3f+1 降到 f+2。",
         !ok
       );
       setPlaybackUI(0, 0, false);
@@ -1328,7 +1328,7 @@
             }
           });
           this.leader = "S1";
-          this.lastMsg = `风暴引爆！孤岛 ${n} 携带高任期 T${nt} 回归，迫使健康主 S0 立刻退位并触发全集群重选（新主 S1 @ T${nt}）！`;
+          this.lastMsg = `孤岛 ${n} 携带更高任期 T${nt} 重新连入集群，当前主 S0 退位并触发新一轮选主（新主 S1 @ T${nt}）。`;
         } else {
           this.nodes[n].role = "Follower";
           this.nodes[n].term = this.clusterTerm;
@@ -1912,7 +1912,7 @@ const tab3 = {
           partition: true,
           status: "warn",
           badge: "PARTITIONED",
-          caption: "致命网络分区！协调者只来得及把 PreCommit 发给左侧 P1，与右侧 P2/P3 彻底断联。",
+          caption: "注入网络分区后，协调者只来得及把 PreCommit 发给左侧 P1，与右侧 P2/P3 断联。",
         },
         {
           phase: "3PC 超时自动推进 → 双边脑裂！",
@@ -2151,7 +2151,7 @@ const tab3 = {
         </div>
         <div class="ctrl-group">
           <div class="btn-row">
-            <button id="tpc-fault" class="action-btn danger" type="button">${this.protocol === "2pc" ? "一键击杀协调者" : "一键撕裂分区看脑裂"}</button>
+            <button id="tpc-fault" class="action-btn danger" type="button">${this.protocol === "2pc" ? "击杀协调者" : "注入网络分区看脑裂"}</button>
           </div>
         </div>
       `;
@@ -3299,7 +3299,7 @@ const tab3 = {
          <ul>
            <li><strong>Push-Pull 推拉结合</strong>：前期靠 Push 指数爆发，后期靠 Pull 双指数扫尾，Karp/Shenker 证明 log₃N 轮高概率全覆盖。</li>
            <li><strong>SWIM 把探活和传谣言解耦</strong>：恒定 O(1) 探活负载，间接 ping-req 绕过不对称闪断，捎带免广播风暴。</li>
-           <li><strong>Lifeguard / Phi</strong>：CPU/GC 卡顿不再误杀邻居；φ 怀疑度让「降权、暂停写、驱逐」分级响应。代价：Gossip 管不了强一致拓扑——现代系统是「3–5 节点共识管真相 + Gossip 管发现」的双层架构。</li>
+           <li><strong>Lifeguard / Phi</strong>：CPU/GC 卡顿不再误杀邻居；φ 怀疑度让「降权、暂停写、驱逐」分级响应。边界：Gossip 管不了强一致拓扑——现代系统是「3–5 节点共识管真相 + Gossip 管发现」的双层架构。</li>
          </ul>`,
         "../15-gossip-membership/",
         "DIST-15 Gossip、SWIM 与 Phi Accrual"
@@ -4120,7 +4120,7 @@ const tab3 = {
       if (tr?.violated) awardBadge("tlc_slayer");
 
       $("controls-panel").innerHTML = `
-        <div class="panel-heading"><span>1. 一键载入 Python 实测轨迹</span></div>
+        <div class="panel-heading"><span>1. 载入 Python 实测轨迹</span></div>
         <div class="ctrl-group">
           <div class="btn-row">
             <button class="action-btn danger" data-dst-py="no-current-term-commit" type="button">Fig.8 漏洞 (seed=4)</button>
@@ -4581,7 +4581,7 @@ const tab3 = {
           sub: "单行原子写消灭有状态协调者（TSO + Primary Lock）",
           tone: "blue",
           flow: ["客户端取 start_ts (TSO)", "Prewrite 所有键（并行预写）", "Primary 单行 Commit 落盘 → 即判定生死", "Secondary 懒清理"],
-          painTitle: "痛点：跨区 2 轮 WAN RTT + 写偏斜",
+          painTitle: "跨区 2 轮 WAN RTT，并保留写偏斜风险",
           pain: "标准 Percolator 串行『Prewrite→取 commit_ts→Primary Commit』，跨区硬吃 2 轮 WAN RTT（约 2× WAN）；且快照隔离只做写写冲突检测，会漏写偏斜（两个医生同时请假双双放行）。TiDB 用悲观锁 + Async Commit（max(min_commit_ts)）把提交压到 ≈1 轮 WAN。",
           latencyFactor: 2,
           latencyNote: "Async Commit 优化后 ≈ 1× WAN",
@@ -4591,7 +4591,7 @@ const tab3 = {
           sub: "共识组托底 2PC + 时钟决定延迟上限",
           tone: "purple",
           flow: ["读写各分片（Paxos 组永不分区）", "协调者选 commit_ts", "Commit-Wait：睡到 TT.after(commit_ts)", "对外可见 → 全局无锁快照读"],
-          painTitle: "痛点：拿等待换确定性（Commit-Wait ≈ 7ms）",
+          painTitle: "用约 7ms 的 Commit-Wait 换外部一致性",
           pain: "Spanner 用原子钟 TrueTime 的不确定性区间（典型 ~7ms）换取『外部一致性』：提交后必须先睡到确定这个时刻已成为过去，才对外可见——跨区读写事务约 127ms。CockroachDB 用 HLC + Parallel Commits 把 60ms WAN 下跨区写压到 61ms。",
           latencyFactor: 1,
           latencyNote: "+ Commit-Wait ~7ms",
@@ -4601,17 +4601,17 @@ const tab3 = {
           sub: "先定序消灭 2PC（或减少锁竞争）",
           tone: "green",
           flow: ["Sequencer 1 轮共识定死事务输入序", "各分片按同一序确定性执行", "无 2PC 投票、无死锁", "输出结果"],
-          painTitle: "痛点：必须提前声明读写集（或限制事务时长）",
-          pain: "Calvin 把 2PC 那一轮跨区投票省掉，只用 1 轮共识定序（≈65ms），各分片照着同一全序确定性重放，天然无死锁。代价：事务必须『先知』自己要读写哪些 key。FoundationDB 则把冲突检测剥离成纯内存 Resolver，换取单域内极速、但硬限事务活不过 5 秒。",
+          painTitle: "事务需预先声明读写集（或限制存活时长）",
+          pain: "Calvin 把 2PC 那一轮跨区投票省掉，只用 1 轮共识定序（≈65ms），各分片照着同一全序确定性重放，天然无死锁。边界：事务必须『先知』自己要读写哪些 key。FoundationDB 则把冲突检测剥离成纯内存 Resolver，换取单域内极速、但硬限事务活不过 5 秒。",
           latencyFactor: 1,
           latencyNote: "1 轮共识定序 ≈ 65ms，之后零 2PC",
         },
         saga: {
           title: "岔路四 · Saga / TCC",
-          sub: "跨异构服务放弃隔离性，用补偿兜底",
+          sub: "跨异构服务放弃隔离性，用补偿回滚",
           tone: "amber",
           flow: ["正向短事务 T1: 下单", "T2: 扣库存", "T3: 调第三方支付", "失败 → 逆向补偿 C2: 回补库存"],
-          painTitle: "痛点：彻底交出 ACID 的『I』，补偿要业务自己写",
+          painTitle: "放弃 ACID 中的『I』，由业务自己写补偿回滚",
           pain: "跨越支付、库存、航旅等外部服务的长链门锁不住，只能拆成一串本地短事务，失败时反向补偿（Saga）或先做资源预留（TCC）。隔离性没了，业务必须自己补『语义锁、全局幂等表、空回滚占位、防悬挂闸门』——脏写脏读要靠你兜住。",
           latencyFactor: 1.5,
           latencyNote: "每步本地提交，但回滚链长",
@@ -4700,7 +4700,7 @@ const tab3 = {
          <ul>
            <li><strong>Percolator</strong>：把提交生死折叠进 Primary Key 一行原子写，干掉有状态协调者——偏「去中心提交」。</li>
            <li><strong>Spanner</strong>：保留 2PC 骨架但把参与者换成 Paxos 组，再用原子钟时间换无锁读与外部一致——偏「时钟换确定」。</li>
-           <li><strong>Calvin</strong>：先用 1 轮共识定死输入序再确定性执行，直接掀翻 2PC——偏「先定序」。</li>
+           <li><strong>Calvin</strong>：先用 1 轮共识定死输入序再确定性执行，直接避开 2PC——偏「先定序」。</li>
            <li><strong>Saga</strong>：承认跨系统锁不住，干脆放弃隔离性换可用，用补偿状态机兜最终一致——偏「放手」。</li>
          </ul>`,
         "../13-distributed-transactions/",
@@ -5219,7 +5219,7 @@ const tab3 = {
         ? "ZAB 保序但绑定单主：稳态之美在 epoch/counter 铁链 + TCP FIFO 自然保序"
         : this.conflictRate >= 30
         ? `⚠ EPaxos 在 ${this.conflictRate}% 冲突下依赖图级联，尾延迟反噬，运维极难写对`
-        : "EPaxos 无冲突时 1 RTT 很香，但别以为白给——试拨高冲突率看尾延迟反噬";
+        : "EPaxos 无冲突时 1 RTT 提交很可观——试把冲突率拨高，看依赖链如何把尾延迟抬高";
       svg += `<g><rect x="${W / 2 - 340}" y="${H - 46}" width="680" height="34" rx="9" fill="${toneVar(verdictTone, "fill")}" stroke="${toneVar(verdictTone, "stroke")}" stroke-width="2.2"/>`;
       svg += svgText(W / 2, H - 24, verdict, { size: 11.5, weight: 700, fill: toneVar(verdictTone, "text") });
       svg += `</g>`;
@@ -5227,7 +5227,7 @@ const tab3 = {
       $("stage-host").innerHTML = wrapSvg(W, H, svg);
       setCaption(
         isZab
-          ? "ZAB 是为 ZooKeeper 量身的主序原子广播：64 位 zxid=(epoch<<32)|counter 把『同一纪元严格按序提交』锁成铁律；前一条没收到多数派 ACK 前，后一条绝不提交——增量状态（先建父目录 /app，再建子节点）才不会乱。代价：绑定单主、写入要过主。"
+          ? "ZAB 是为 ZooKeeper 量身的主序原子广播：64 位 zxid=(epoch<<32)|counter 把『同一纪元严格按序提交』锁成铁律；前一条没收到多数派 ACK 前，后一条绝不提交——增量状态（先建父目录 /app，再建子节点）才不会乱。边界：绑定单主、写入都要经过主。"
           : "EPaxos 让任意副本就近 1 WAN RTT 提交无冲突命令（用依赖图 + Tarjan SCC 排序）。但 2021 年 NSDI《EPaxos Revisited》实测：广域网冲突稍一抬头，依赖链级联阻塞把尾延迟推高到 Multi-Paxos 4 倍以上。同城选主备（ZAB/Raft），只有跨洲低冲突多活才值得无主的复杂度。",
         !isZab && this.conflictRate >= 30
       );
@@ -5273,7 +5273,7 @@ const tab3 = {
         "为什么 Paxos 两侧会走出 ZAB 和 EPaxos 两条暗线？",
         `<p>主流工程教科书讲 Raft 与 Multi-Paxos，但工业界还有两条不太被讲的路：一条比 Paxos 更早把主备复制做扎实（VR→ZAB），另一条想突破跨洲单主的 2 WAN RTT 物理天花板（EPaxos 等无主协议）。</p>
          <ul>
-           <li><strong>ZAB 的独门</strong>：不等价于 Paxos——它专为「依赖前置状态的增量事务」加一道主序铁链（epoch/counter + TCP FIFO + 三阶段恢复），先建父再建子才不会乱。</li>
+           <li><strong>ZAB 的特点</strong>：不等价于 Paxos——它专为「依赖前置状态的增量事务」加一道主序铁链（epoch/counter + TCP FIFO + 三阶段恢复），先建父再建子才不会乱。</li>
            <li><strong>EPaxos 的幻术与回火</strong>：无冲突时漂亮（就近 1 RTT），高冲突时依赖链级联阻塞，尾延迟是 Multi-Paxos 数倍，且恢复状态机极难写对、2020 年还出过形式化缺陷披露。</li>
            <li><strong>选型分水岭</strong>：数据有地域归属（CockroachDB REGIONAL BY ROW）就用主备保局部性；只有真无归属、跨洲高频读写且键冲突率长期 <5% 才轮到 EPaxos/Accord。</li>
          </ul>`,
@@ -5424,7 +5424,7 @@ const tab3 = {
         "万卡训练的 AllReduce 为什么要两种拓扑换着用？",
         `<p>AI 集群每步要把 N 张卡的梯度同步成同一份全局梯度（AllReduce）。通信量是固定的，差别全在拓扑的<strong>带宽利用率</strong>与<strong>跳数延迟</strong>如何分配。</p>
          <ul>
-           <li><strong>Ring</strong>：绕环两圈接力，带宽系数 2(N-1)/N 是理论下界，大张量带宽几乎吃满；但 2(N-1) 跳让中小张量被延迟项卡死。</li>
+           <li><strong>Ring</strong>：绕环两圈接力，带宽系数 2(N-1)/N 是理论下界，大张量带宽几乎吃满；但 2(N-1) 跳让中小张量被延迟项拖住。</li>
            <li><strong>双二叉树</strong>：两棵互补树把延迟砍到 2·log₂N，叶子与内部节点互相填带宽空档——NCCL 在千卡中小张量上比 Ring 快 112 倍。</li>
            <li><strong>工程实践</strong>：NCCL 按张量桶大小在 Ring 与 Tree 间自动切换；ZeRO/FSDP 再把 AllReduce 拆成前向 AllGather + 反向 ReduceScatter，把跨机通信尽量与计算重叠。</li>
          </ul>`,
