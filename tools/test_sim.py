@@ -6,8 +6,8 @@ from tools import sim
 
 
 class TestSim(unittest.TestCase):
-    def test_all_18_subcommands_run_deterministically(self):
-        self.assertEqual(len(sim.SIMS), 18)
+    def test_all_23_subcommands_run_deterministically(self):
+        self.assertEqual(len(sim.SIMS), 23)
         for name, spec in sim.SIMS.items():
             r1 = spec.fn(42)
             r2 = spec.fn(42)
@@ -37,6 +37,40 @@ class TestSim(unittest.TestCase):
         self.assertTrue(sim.sim_dst(42)["deterministic_replay_identical"])
         for row in sim.sim_bft(42)["bft_bounds"]:
             self.assertEqual(row["guaranteed_honest_witnesses"], 1)
+
+        zd = sim.sim_zero_disk(42)
+        self.assertLess(
+            zd["zero_disk_flush_tradeoffs"][-1]["monthly_total_s3_usd"],
+            zd["classic_3az_total_usd"],
+        )
+        rdma = sim.sim_rdma_consensus(42)
+        self.assertLess(
+            rdma["rdma_one_sided_mu"]["p99_us"], rdma["tcp_rpc_raft"]["p50_us"]
+        )
+        sched = sim.sim_scheduling(42)
+        self.assertLess(
+            sched["placement_tail_200_machines_2000_tasks"]["power_of_two_d2"][
+                "max_queue_depth"
+            ],
+            sched["placement_tail_200_machines_2000_tasks"]["random_d1"][
+                "max_queue_depth"
+            ],
+        )
+        self.assertEqual(
+            sched["multi_az_3replica_500_trials"]["az_constrained_collision_pct"], 0.0
+        )
+        meta = sim.sim_metastable(42)
+        self.assertTrue(
+            meta["without_protection_retry_storm"]["trapped_in_metastable_state"]
+        )
+        self.assertFalse(
+            meta["with_adaptive_limit_and_retry_budget"]["trapped_in_metastable_state"]
+        )
+        ai = sim.sim_ai_cluster(42)
+        self.assertGreater(
+            ai["prefix_cache_routing_16_workers"]["prefix_affinity_hit_rate_pct"],
+            ai["prefix_cache_routing_16_workers"]["round_robin_hit_rate_pct"],
+        )
 
 
 if __name__ == "__main__":

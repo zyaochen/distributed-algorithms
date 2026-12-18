@@ -1,0 +1,75 @@
+{
+  "type": "evolution_chain",
+  "title": "万卡 AI 集群分布式算法四重演进：从参数服务器到集合通信、跨机房联邦与 Prefix 路由",
+  "subtitle": "当同步对象从 KB 级状态机日志变成数百 GB 稠密张量与 TB 级 KV-Cache，传统分布式协议在带宽、尾延迟与供电边界上连撞四堵墙",
+  "width": 1140,
+  "cols": 2,
+  "steps": [
+    {
+      "era": "2012–2016 中心瓶颈期",
+      "title": "参数服务器与异步 SGD（DistBelief / PS）",
+      "problem": "百卡级深度网络梯度同步需要集中聚合，传统强一致共识协议根本扛不住百 MB 级高频参数吞吐",
+      "breakthrough": "Worker 与 Parameter Server 角色拆分，允许有界陈旧（SSP）异步拉推权重，绕开全员等待",
+      "new_pain": "中心 PS 网卡迅速打满，梯度陈旧度放大后模型收敛震荡甚至发散，无法支撑千亿参数大模型",
+      "paper": "Dean et al. NeurIPS 2012 · Li et al. OSDI 2014",
+      "tone": "slate"
+    },
+    {
+      "era": "2017–2022 集合通信与 3D 并行期",
+      "title": "Ring → Double Binary Tree 与 ZeRO / FSDP",
+      "problem": "中心 PS 带宽撞墙；去中心 Ring AllReduce 虽带宽最优，但在千卡中小张量上 2(N-1)α 延迟项线性爆炸",
+      "breakthrough": "NCCL 2.4+ 用双二叉树将延迟压至 O(log N)；ZeRO/FSDP 拆解为 ReduceScatter + AllGather 叠加计算通信重叠",
+      "new_pain": "全员同步屏障（BSP）下 0.2% 单卡抖动在 4,096 卡吞掉 44.8% 步时，单卡硬件故障即拖垮整批训练",
+      "paper": "Patarasuk & Yuan 2009 · NCCL 2.4 · Rajbhandari et al. SC 2020",
+      "tone": "blue"
+    },
+    {
+      "era": "2023–2025 弹性容错与破墙期",
+      "title": "异步分层快照与跨机房 DiLoCo",
+      "problem": "单机房百兆瓦供电封顶，且同步 Checkpointing 写对象存储令万卡集体空转数分钟，故障恢复雪上加霜",
+      "breakthrough": "显存→主机 DRAM→并行存储异步三级刷盘；DiLoCo 让孤岛内跑 H=500 步 AdamW，外层 Nesterov 聚合压降 500x WAN 流量",
+      "new_pain": "跨地域模型副本漂移需外层动量矫正，控制面仍须靠 Raft/etcd 守住 Rendezvous 与快照元数据唯一真相",
+      "paper": "Douillard et al. DiLoCo 2023 · Meta Llama 3 2024 · MegaScale NSDI 2024",
+      "tone": "green"
+    },
+    {
+      "era": "2024–2026 推理状态路由期",
+      "title": "PD 分离与 Prefix-Cache 亲和路由",
+      "problem": "在线大模型推理若走无状态轮询，共享长 System Prompt 与多轮对话的 KV-Cache 在节点间反复重算，命中率仅约 44%",
+      "breakthrough": "SGLang RadixAttention / Mooncake 维护全局近似前缀路由表，配合 Prefill-Decode 分离与过载 P2C 回退",
+      "new_pain": "弱一致前缀表存在陈旧错配，热门 Prompt 易打爆单机排队队列，必须在缓存命中率与尾延迟间动态走钢丝",
+      "paper": "Zheng et al. SGLang NeurIPS 2024 · Qin et al. Mooncake FAST 2025",
+      "tone": "purple"
+    }
+  ],
+  "branches": [
+    {
+      "title": "强同步数据面（机内 NVLink + 机间 RDMA）",
+      "detail": "NCCL Tree/Ring/NVLS 榨干微秒级互联带宽，3D 并行按通信密度分层映射物理拓扑",
+      "tone": "blue"
+    },
+    {
+      "title": "弱同步跨城训练（DiLoCo / Local SGD）",
+      "detail": "用百步本地梯度更新换取百倍广域网带宽节省，冲破单数据中心供电与机位上限",
+      "tone": "green"
+    },
+    {
+      "title": "状态感知推理网关（Radix Prefix 路由）",
+      "detail": "放弃全局强一致锁，靠近似前缀树与热点拥塞阈值将 KV-Cache 命中率推高至 95%+",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "控制面与数据面彻底分家",
+      "text": "万卡集群绝不拿 Raft/Paxos 管每步百 GB 梯度，但绝离不开强一致共识去守住 Rendezvous 成员纪元与 Checkpoint 提交点。",
+      "tone": "amber"
+    },
+    {
+      "title": "为什么老算法都在这里复活",
+      "text": "Alpha-Beta 延迟模型、极大值尾延迟、一致性哈希变体、P2C 二选一与 Chandy-Lamport 快照思想，在 AI 集群里全以新面孔回归。",
+      "tone": "teal"
+    }
+  ],
+  "note": "示意图，归纳 2012–2026 年 AI 训练与推理集群分布式算法从参数服务器、集合通信到跨机房联邦与前缀感知路由的四轮演化。"
+}

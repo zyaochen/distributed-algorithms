@@ -1,0 +1,155 @@
+{
+  "type": "spacetime",
+  "title": "并发调度冲突解剖：Mesos 悲观资源扣留 vs Omega 乐观重试 vs Sparrow 批采样晚绑定",
+  "subtitle": "三套并发模型的本质分歧：把冲突锁在决策前（Mesos）、延后到提交时 CAS 化解（Omega），还是绕开中心直接探测机器（Sparrow）",
+  "width": 1140,
+  "lane_height": 96,
+  "nodes": [
+    {
+      "id": "s1",
+      "label": "调度器 A",
+      "role": "长服务 / 框架 A",
+      "tone": "blue",
+      "icon": "crown"
+    },
+    {
+      "id": "s2",
+      "label": "调度器 B",
+      "role": "批处理 / 框架 B",
+      "tone": "amber",
+      "icon": "server"
+    },
+    {
+      "id": "state",
+      "label": "中心状态 / Master",
+      "role": "Cell State / Offer",
+      "tone": "purple",
+      "icon": "clock"
+    },
+    {
+      "id": "worker",
+      "label": "计算节点池",
+      "role": "Worker 队列",
+      "tone": "green",
+      "icon": "server"
+    }
+  ],
+  "messages": [
+    {
+      "from": "state",
+      "to": "s1",
+      "t1": 0.8,
+      "t2": 2.0,
+      "label": "Mesos Offer(锁定M1)",
+      "tone": "red"
+    },
+    {
+      "from": "s1",
+      "to": "state",
+      "t1": 3.4,
+      "t2": 4.4,
+      "label": "Decline(拒收释锁)",
+      "tone": "red",
+      "style": "dashed"
+    },
+    {
+      "from": "state",
+      "to": "s1",
+      "t1": 5.4,
+      "t2": 6.2,
+      "label": "Omega 快照 v9",
+      "tone": "blue",
+      "label_pos": 0.35
+    },
+    {
+      "from": "state",
+      "to": "s2",
+      "t1": 5.5,
+      "t2": 6.4,
+      "label": "同版本快照 v9",
+      "tone": "amber",
+      "label_pos": 0.65
+    },
+    {
+      "from": "s1",
+      "to": "state",
+      "t1": 7.0,
+      "t2": 7.9,
+      "label": "CAS(v9→v10) 成功",
+      "tone": "green",
+      "label_pos": 0.42
+    },
+    {
+      "from": "s2",
+      "to": "state",
+      "t1": 7.4,
+      "t2": 8.4,
+      "label": "CAS(v9) 冲突重试",
+      "tone": "red",
+      "style": "dashed",
+      "label_pos": 0.58
+    },
+    {
+      "from": "s2",
+      "to": "worker",
+      "t1": 10.0,
+      "t2": 11.1,
+      "label": "Sparrow 2m 探测入队",
+      "tone": "teal"
+    },
+    {
+      "from": "worker",
+      "to": "s2",
+      "t1": 11.8,
+      "t2": 13.0,
+      "label": "空槽反拉 Pull Task",
+      "tone": "green"
+    }
+  ],
+  "events": [
+    {
+      "node": "s2",
+      "t": 2.4,
+      "label": "看不到M1(饥饿)",
+      "tone": "red",
+      "pos": "below"
+    },
+    {
+      "node": "state",
+      "t": 7.9,
+      "kind": "commit",
+      "label": "v10 落盘",
+      "tone": "green",
+      "pos": "below"
+    },
+    {
+      "node": "worker",
+      "t": 11.5,
+      "kind": "commit",
+      "label": "选最短队",
+      "tone": "teal",
+      "pos": "below"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "s1",
+      "t": 2.5,
+      "text": "Mesos 悲观锁：资源在 Offer 未回复前对外隐身，慢框架拖累全局",
+      "tone": "red"
+    },
+    {
+      "node": "state",
+      "t": 7.5,
+      "text": "Omega 乐观并发：全员见全量，细粒度 CAS 仅对撞机槽位重算",
+      "tone": "purple"
+    },
+    {
+      "node": "worker",
+      "t": 11.8,
+      "text": "Sparrow 晚绑定：跳过中心状态库，Worker 就绪时反向领活",
+      "tone": "green"
+    }
+  ],
+  "note": "示意图，时间轴左中右三段分别展示 Mesos Offer 悲观锁定、Omega 乐观事务冲突检测与 Sparrow 批采样晚绑定的消息交互。"
+}

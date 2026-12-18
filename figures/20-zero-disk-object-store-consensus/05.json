@@ -1,0 +1,96 @@
+{
+  "type": "state_machine",
+  "title": "基于对象存储 CAS 的单写者租约与 Epoch Fencing 状态机",
+  "subtitle": "把多写者并发争抢收敛为“单写者纪元抢占 + 不可变段攒包”，绕开 412 冲突风暴",
+  "width": 1140,
+  "row_height": 190,
+  "states": [
+    {
+      "id": "discover",
+      "label": "Discovering",
+      "sub": "扫描最新 Manifest，读当前 Epoch=E 与 ETag",
+      "row": 0,
+      "col": 0,
+      "tone": "slate",
+      "icon": "clock"
+    },
+    {
+      "id": "fence",
+      "label": "Fencing",
+      "sub": "PUT manifest/{E+1} 带 If-None-Match:* 抢占新纪元",
+      "row": 0,
+      "col": 1,
+      "tone": "amber",
+      "icon": "bolt"
+    },
+    {
+      "id": "active",
+      "label": "ActiveWriter",
+      "sub": "攒包刷写不可变段，顺序 CAS 推进 Manifest",
+      "row": 0,
+      "col": 2,
+      "tone": "green",
+      "icon": "crown"
+    },
+    {
+      "id": "fenced",
+      "label": "Fenced",
+      "sub": "收到 412 Precondition Failed，立即停写并清空脏缓存",
+      "row": 1,
+      "col": 1,
+      "tone": "red",
+      "icon": "crash"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "discover",
+      "to": "fence",
+      "label": "旧主失联 / 启动接管",
+      "tone": "amber",
+      "curve": 70
+    },
+    {
+      "from": "fence",
+      "to": "discover",
+      "label": "412 落败退避重扫",
+      "tone": "slate",
+      "curve": 70,
+      "style": "dashed"
+    },
+    {
+      "from": "fence",
+      "to": "active",
+      "label": "200 OK：获 Epoch=E+1 独占权",
+      "tone": "green",
+      "curve": 0
+    },
+    {
+      "from": "active",
+      "to": "active",
+      "label": "周期攒包刷段 + CAS 推进",
+      "tone": "green"
+    },
+    {
+      "from": "active",
+      "to": "fenced",
+      "label": "Manifest CAS 返回 412",
+      "tone": "red",
+      "curve": 28
+    },
+    {
+      "from": "fenced",
+      "to": "discover",
+      "label": "驱逐脏页，降级只读或退出",
+      "tone": "slate",
+      "curve": 28,
+      "style": "dashed"
+    }
+  ],
+  "guards": [
+    "排他性不变量：同一编号 manifest/{E+1} 在 S3 强一致线性化语义下至多被一个写者以 200 OK 占领",
+    "零脏读不变量：Fenced 节点写出的孤儿数据段因未进入最新 Manifest 链表，对所有读节点天然不可见",
+    "反争抢护栏：tools/sim.py zero_disk 显示 8 并发写者 412 浪费率达 85.4%，写路径必须收敛为单写者攒包或控制面批定序"
+  ],
+  "note": "概括 SlateDB Manifest Fencing 与无盘单写者日志的通用状态转换，核心思路亦可用于 Iceberg/Delta 无外部锁原子提交。"
+}

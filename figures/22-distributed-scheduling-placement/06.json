@@ -1,0 +1,78 @@
+{
+  "type": "matrix_diff",
+  "title": "五大工业调度与放置系统横向解剖：Borg/Omega、Mesos、Kubernetes、Ceph CRUSH 与 Nomad",
+  "subtitle": "同样都在求解「把负载安全、公平、高效地放到哪台机器」，五套代表性系统在并发控制、公平模型与拓扑求解上走出截然不同的工程路线",
+  "width": 1160,
+  "name_col_width": 188,
+  "name_col_title": "系统 / 代表文献",
+  "col_weights": [1.1, 1.05, 1.15, 1.15],
+  "columns": [
+    "架构与并发控制",
+    "公平性与评分机制",
+    "容灾放置与约束能力",
+    "规模瓶颈与代表性工程魔改"
+  ],
+  "rows": [
+    {
+      "name": "Google Borg & Omega",
+      "subtitle": "EuroSys 2013 / 2015 / 2020",
+      "badge": "乐观共享状态鼻祖",
+      "tone": "blue",
+      "cells": [
+        "Borg 单体多副本高可用 Master，后期吸收 Omega 细粒度乐观并发与增量状态提交",
+        "E-PVM 与 Best-Fit 混合打分，按生产/批处理优先级严格抢占（Preemption）",
+        "支持跨电源域、机架、故障域反亲和与混部资源超售（Resource Reclamation）",
+        "等价类评分缓存（Score Caching）+ 放松随机抽样（Relaxed Randomization）压低大集群耗时"
+      ]
+    },
+    {
+      "name": "Apache Mesos + DRF",
+      "subtitle": "USENIX NSDI 2011",
+      "badge": "两级 Offer + DRF",
+      "tone": "amber",
+      "cells": [
+        "两级悲观资源协商：Master 发 Resource Offer 锁资源，上层框架（Spark/Marathon）自决",
+        "首创主导资源公平（DRF），多维资源严格满足共享激励、无嫉妒、帕累托与防作弊",
+        "基础属性约束依赖框架过滤，多框架协同难以看到全局拓扑，长服务易被短 Offer 切碎",
+        "引入悲观锁超时、Offer 过滤器与乐观 Offer 补丁缓解资源扣留（Resource Hoarding）"
+      ]
+    },
+    {
+      "name": "Kubernetes",
+      "subtitle": "kube-scheduler · CNCF",
+      "badge": "插件管线 + 采样截断",
+      "tone": "green",
+      "cells": [
+        "单逻辑调度器 + 内存快照缓存，Scheduling Cycle 同步计算与 Binding Cycle 异步并行",
+        "高度可插拔 Scheduling Framework（Filter/Score/Permit/Bind），原生偏单租户优先级",
+        "Topology Spread Constraints（maxSkew）、Pod 亲和/反亲和与 Taint/Toleration 完备",
+        "percentageOfNodesToScore 线性降采样（5000 节点仅评约 10%）+ 轮转起始指针防热点偏斜"
+      ]
+    },
+    {
+      "name": "Ceph CRUSH",
+      "subtitle": "SC 2006 · RADOS 底座",
+      "badge": "零查表层级伪随机",
+      "tone": "purple",
+      "cells": [
+        "彻底去中心化无状态函数计算：客户端仅凭轻量 Cluster Map 独立算出任意对象副本位置",
+        "按 OSD 容量权重比例分配 PG，天然解耦计算与中心元数据查询瓶颈",
+        "原生层级拓扑树（Root→AZ→Rack→Host→OSD）+ chooseleaf 强制跨故障域零碰撞",
+        "权重变动触发级联重映射抖动；引入 Straw2 桶与 Balancer upmap 映射补丁压平 1% 级偏差"
+      ]
+    },
+    {
+      "name": "HashiCorp Nomad",
+      "subtitle": "Optimistic Shared-State",
+      "badge": "轻量化 Omega 落地",
+      "tone": "teal",
+      "cells": [
+        "单二进制内置 Raft 状态机 + 多 Worker 并行读取不可变内存快照，Plan Queue 乐观校验提交",
+        "Bin-Packing 与 Spread 评分可切换，原生兼顾 Service、System 与高吞吐 Batch 作业",
+        "支持 Datacenter/Rack 拓扑打散、Constraint 与 Affinity 表达式，声明式抢占机制",
+        "轻量无外置 etcd 依赖，冲突率低时吞吐极高；超复杂自定义调度生态较 K8s 精简"
+      ]
+    }
+  ],
+  "note": "五套系统分别对应单体融合、两级协商、云原生声明式插件、去中心化存储放置与轻量乐观并发五种工业主流范式。"
+}

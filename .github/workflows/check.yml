@@ -1,5 +1,5 @@
 # Book rules (tools/check_book.py), sketch SVG determinism (tools/sketch_svg.py --check),
-# ruff lint/format, and unit tests.
+# Mini-DST & real TLA+/TLC formal verification, playground JS syntax, ruff lint/format, and unit tests.
 name: check
 
 on:
@@ -18,8 +18,16 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
       - run: pip install ruff==0.17.6
-      - run: ruff check tools docs-site && ruff format --check tools docs-site
+      - run: ruff check tools docs-site labs && ruff format --check tools docs-site labs
       - run: python -m unittest discover -s tools
+      - run: python -m unittest discover -s labs/mini-dst
+      - run: python labs/tla/run_tlc.py --verify
+      - run: python -m unittest discover -s labs/tla
+      - run: node --check playground/dst_engine.js && node --check playground/app.js
       - run: python tools/sketch_svg.py --check
       - run: python tools/check_book.py --all

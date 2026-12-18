@@ -1,0 +1,157 @@
+{
+  "type": "quorum_ring",
+  "mode": "gossip",
+  "title": "跨 AZ 账单黑洞的拓扑根源：3-AZ 复制 3.33 倍流量放大 vs 无盘 S3 零跨区费",
+  "subtitle": "100 MB/s 写入下，经典 3-AZ 架构光跨区流量每月烧掉 16,875 美元，反超三副本 EBS 磁盘账单",
+  "width": 1160,
+  "body_height": 500,
+  "nodes": [
+    {
+      "id": "prod",
+      "label": "Producer",
+      "tag": "AZ-a/b/c 分布",
+      "icon": "bolt",
+      "x": 0.09,
+      "y": 0.22,
+      "tone": "amber"
+    },
+    {
+      "id": "b1",
+      "label": "Broker-1",
+      "tag": "AZ-a Leader",
+      "icon": "crown",
+      "x": 0.32,
+      "y": 0.17,
+      "tone": "red"
+    },
+    {
+      "id": "b2",
+      "label": "Broker-2",
+      "tag": "AZ-b Follower",
+      "icon": "server",
+      "x": 0.54,
+      "y": 0.17,
+      "tone": "red"
+    },
+    {
+      "id": "b3",
+      "label": "Broker-3",
+      "tag": "AZ-c Follower",
+      "icon": "server",
+      "x": 0.54,
+      "y": 0.45,
+      "tone": "red"
+    },
+    {
+      "id": "cons",
+      "label": "Consumer",
+      "tag": "跨 AZ 拉取",
+      "icon": "server",
+      "x": 0.32,
+      "y": 0.45,
+      "tone": "amber"
+    },
+    {
+      "id": "agent",
+      "label": "无盘 Agent",
+      "tag": "各 AZ 就地攒包",
+      "icon": "bolt",
+      "x": 0.12,
+      "y": 0.78,
+      "tone": "green"
+    },
+    {
+      "id": "s3",
+      "label": "区域 S3 桶",
+      "tag": "同区零跨 AZ 费",
+      "icon": "server",
+      "x": 0.35,
+      "y": 0.85,
+      "tone": "blue"
+    },
+    {
+      "id": "rd",
+      "label": "无状态读节点",
+      "tag": "同区直读分段",
+      "icon": "server",
+      "x": 0.55,
+      "y": 0.76,
+      "tone": "teal"
+    }
+  ],
+  "groups": [
+    {
+      "label": "经典 3-AZ 复制：3.33x 跨 AZ 计费 ($16,875/月)",
+      "members": ["b1", "b2", "b3", "cons"],
+      "tone": "red"
+    },
+    {
+      "label": "无盘对象存储路径：同 Region 直连 S3 ($0 跨区费)",
+      "members": ["agent", "s3", "rd"],
+      "tone": "green",
+      "dashed": true
+    }
+  ],
+  "edges": [
+    {
+      "from": "prod",
+      "to": "b1",
+      "label": "2/3 跨 AZ 写",
+      "tone": "red",
+      "curve": -18
+    },
+    {
+      "from": "b1",
+      "to": "b2",
+      "label": "1x 跨 AZ 复制",
+      "tone": "red",
+      "curve": -14
+    },
+    {
+      "from": "b1",
+      "to": "b3",
+      "label": "1x 跨 AZ 复制",
+      "tone": "red",
+      "curve": 10
+    },
+    {
+      "from": "b1",
+      "to": "cons",
+      "label": "2/3 跨 AZ 读",
+      "tone": "amber",
+      "curve": 0
+    },
+    {
+      "from": "agent",
+      "to": "s3",
+      "label": "250ms 攒包直写",
+      "tone": "green",
+      "curve": 0
+    },
+    {
+      "from": "s3",
+      "to": "rd",
+      "label": "免跨区拉取",
+      "tone": "teal",
+      "curve": 0
+    }
+  ],
+  "side_notes": [
+    {
+      "title": "3.33x 账单拆解",
+      "text": "100 MB/s 连续写入每月产生 247.2 TB 数据：2/3 生产者跨 AZ 找 Leader + 2 份跨 AZ 副本同步 + 2/3 消费者跨 AZ 拉取 = 3.33 倍跨区流量；按 0.02 美元/GB 算，月费 16,875 美元。",
+      "tone": "red"
+    },
+    {
+      "title": "22 倍成本落差",
+      "text": "经典 3-AZ 总成本为 16,875 跨区费 + 14,175（7 天 3 副本 EBS）= 31,050 美元/月；无盘 S3（250ms 攒包）仅 1,358.44 存储 + 51.84 PUT = 1,410.28 美元/月。",
+      "tone": "green"
+    },
+    {
+      "title": "前提边界",
+      "text": "零跨 AZ 流量费的前提是计算节点与 S3 桶位于同一 AWS Region 并通过 Gateway Endpoint 走私网直连，不经 NAT 网关绕行。",
+      "tone": "amber"
+    }
+  ],
+  "note": "全部数字与 tools/sim.py zero_disk 在 100 MB/s 持续写入、7 天留存场景下的仿真输出严格一致。"
+}

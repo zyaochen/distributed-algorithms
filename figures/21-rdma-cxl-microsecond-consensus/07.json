@@ -1,0 +1,119 @@
+{
+  "type": "decision_tree",
+  "title": "硬件共识与池化内存选型决策树：什么时候该上 RDMA，什么时候别碰 CXL",
+  "subtitle": "先核对物理距离（光速墙）与延迟预算，再区分「跨机容灾共识」与「池化内存扩展」两条完全不同的赛道",
+  "width": 1140,
+  "nodes": [
+    {
+      "id": "q_dist",
+      "kind": "question",
+      "label": "副本是否跨 AZ / 跨城（距离 > 1 km）？",
+      "tone": "amber"
+    },
+    {
+      "id": "c_wan",
+      "kind": "choice",
+      "label": "死守普通以太网 Raft / Paxos",
+      "detail": "5 µs/km 光速墙锁死毫秒级 RTT；用批量流水线、Lease Read 与 Flexible Quorum 降延迟，勿在广域网强推 RoCEv2",
+      "tone": "blue"
+    },
+    {
+      "id": "q_lat",
+      "kind": "question",
+      "label": "同机房 P99 写预算是否 < 50 µs？",
+      "tone": "amber"
+    },
+    {
+      "id": "c_eth",
+      "kind": "choice",
+      "label": "保留标准以太网内核共识",
+      "detail": "1–10 ms 可接受时，通用 TCP/NVMe 运维最简单，免去 PFC 死锁、ECN 调参和专用 RNIC 采购成本",
+      "tone": "teal"
+    },
+    {
+      "id": "q_goal",
+      "kind": "question",
+      "label": "核心诉求是极低 P99 共识、大吞吐复制，还是扩内存？",
+      "tone": "amber"
+    },
+    {
+      "id": "c_mu",
+      "kind": "choice",
+      "label": "单边 RDMA + 权限隔离（Mu / FaRM）",
+      "detail": "金融撮合、高频风控、核心内存 KV：用 ModifyQP 做硬件 Fencing，配合电池备电 DRAM 或持久化日志",
+      "tone": "green"
+    },
+    {
+      "id": "c_stream",
+      "kind": "choice",
+      "label": "SST 多播或 RDMA+SPDK（Derecho / PolarFS）",
+      "detail": "云数据库共享块存储或 GB/s 级流式状态同步：解耦定序与数据面，用 ParallelRaft 吃满 NVMe 并发",
+      "tone": "purple"
+    },
+    {
+      "id": "c_cxl",
+      "kind": "choice",
+      "label": "CXL 池化作透明分层内存（Pond / TPP）",
+      "detail": "仅用于打破单机 DRAM 孤岛、降低内存碎片成本；跨机高可用必须叠加跨机架复制或 Hydra 纠删码",
+      "tone": "blue"
+    },
+    {
+      "id": "anti_cxl",
+      "kind": "anti_pattern",
+      "label": "反模式：拿单交换机 CXL 池充当三副本容灾",
+      "detail": "把多台计算节点挂在同一 CXL 共享内存池上跑伪共识，一次交换机掉电或硬件一致性错乱即触发 100% 爆炸半径",
+      "tone": "red"
+    }
+  ],
+  "edges": [
+    {
+      "from": "q_dist",
+      "to": "c_wan",
+      "label": "是（受制于光速）",
+      "tone": "blue"
+    },
+    {
+      "from": "q_dist",
+      "to": "q_lat",
+      "label": "否（同机房/同机柜）",
+      "tone": "green"
+    },
+    {
+      "from": "q_lat",
+      "to": "c_eth",
+      "label": "否（ms 级足够）",
+      "tone": "teal"
+    },
+    {
+      "from": "q_lat",
+      "to": "q_goal",
+      "label": "是（微秒级硬指标）",
+      "tone": "green"
+    },
+    {
+      "from": "q_goal",
+      "to": "c_mu",
+      "label": "小消息极低 P99",
+      "tone": "green"
+    },
+    {
+      "from": "q_goal",
+      "to": "c_stream",
+      "label": "高吞吐 / 共享存储",
+      "tone": "purple"
+    },
+    {
+      "from": "q_goal",
+      "to": "c_cxl",
+      "label": "降 DRAM 闲置成本",
+      "tone": "blue"
+    },
+    {
+      "from": "c_cxl",
+      "to": "anti_cxl",
+      "label": "切忌混淆容灾边界",
+      "tone": "red"
+    }
+  ],
+  "note": "先按物理距离排除广域网伪需求，再按微秒级 P99 预算和故障域语义把 RDMA 共识与 CXL 池化内存清晰划界。"
+}

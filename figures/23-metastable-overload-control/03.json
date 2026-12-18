@@ -1,0 +1,156 @@
+{
+  "type": "spacetime",
+  "title": "重试风暴如何跨层放大：盲目重试全网死锁 vs 退避抖动与预算熔断",
+  "subtitle": "上游每层 3 次同步重试会叠出乘法放大；唯有 P2C 绕开慢点 + Retry Budget + Full Jitter 能在源头截流",
+  "width": 1100,
+  "lane_height": 98,
+  "nodes": [
+    {
+      "id": "cli",
+      "label": "客户端 Client",
+      "role": "入口调用方",
+      "icon": "bolt",
+      "tone": "blue"
+    },
+    {
+      "id": "gw",
+      "label": "网关 / 代理层",
+      "role": "L1 重试 / P2C 路由",
+      "icon": "server",
+      "tone": "amber"
+    },
+    {
+      "id": "svc",
+      "label": "业务服务 Svc",
+      "role": "L2 慢节点 / 限流器",
+      "icon": "zzz",
+      "tone": "red"
+    },
+    {
+      "id": "db",
+      "label": "底层存储 DB",
+      "role": "容量硬瓶颈",
+      "icon": "crown",
+      "tone": "purple"
+    }
+  ],
+  "messages": [
+    {
+      "from": "cli",
+      "to": "gw",
+      "t1": 0.4,
+      "t2": 1.1,
+      "label": "1x 请求（超时 200ms）",
+      "tone": "blue"
+    },
+    {
+      "from": "gw",
+      "to": "svc",
+      "t1": 1.2,
+      "t2": 2.0,
+      "label": "盲目轮询打到慢节点",
+      "tone": "amber"
+    },
+    {
+      "from": "svc",
+      "to": "db",
+      "t1": 2.1,
+      "t2": 2.8,
+      "label": "L2 超时触发 3x 重试",
+      "tone": "red"
+    },
+    {
+      "from": "gw",
+      "to": "svc",
+      "t1": 2.9,
+      "t2": 3.7,
+      "label": "L1 重试 × L2 重试 = 9x",
+      "tone": "red"
+    },
+    {
+      "from": "svc",
+      "to": "db",
+      "t1": 3.8,
+      "t2": 4.6,
+      "label": "3层叠加 27x 流量压垮 DB",
+      "tone": "red",
+      "style": "drop"
+    },
+    {
+      "from": "cli",
+      "to": "gw",
+      "t1": 5.8,
+      "t2": 6.5,
+      "label": "开启防线：新请求",
+      "tone": "green"
+    },
+    {
+      "from": "gw",
+      "to": "svc",
+      "t1": 6.7,
+      "t2": 7.4,
+      "label": "P2C Peak EWMA 绕开慢点",
+      "tone": "teal"
+    },
+    {
+      "from": "svc",
+      "to": "gw",
+      "t1": 7.6,
+      "t2": 8.3,
+      "label": "超并发速返 429 + Retry-After",
+      "tone": "amber",
+      "style": "dashed"
+    },
+    {
+      "from": "gw",
+      "to": "cli",
+      "t1": 8.5,
+      "t2": 9.3,
+      "label": "Retry Budget<=10% 止损",
+      "tone": "green",
+      "style": "dashed"
+    }
+  ],
+  "events": [
+    {
+      "node": "svc",
+      "t": 1.8,
+      "t2": 4.8,
+      "kind": "gc_pause",
+      "label": "单机慢盘/GC 拖慢尾延迟",
+      "pos": "above",
+      "tone": "red"
+    },
+    {
+      "node": "db",
+      "t": 4.7,
+      "kind": "crash",
+      "label": "连接池耗尽雪崩",
+      "tone": "red"
+    },
+    {
+      "node": "gw",
+      "t": 6.6,
+      "kind": "dot",
+      "label": "仅最外层抖动重试",
+      "tone": "green"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "cli",
+      "t": 3.2,
+      "text": "无预算多层重试：每层 3 次同步重试，3 跳即放大 27 倍",
+      "side": "top",
+      "tone": "red"
+    },
+    {
+      "node": "db",
+      "t": 8.0,
+      "text": "入口截流 + 单层重试：DB 负载回落安全线，迅速自愈",
+      "side": "bottom",
+      "tone": "green"
+    }
+  ],
+  "note": "左半段展示三层无预算同步重试引发的乘法风暴，右半段展示 P2C Peak EWMA、自适应 429 速死与 10% Retry Budget 的截流效果。"
+}

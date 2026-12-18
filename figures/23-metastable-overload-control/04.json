@@ -1,0 +1,119 @@
+{
+  "type": "quorum_ring",
+  "mode": "quorum",
+  "title": "Shuffle Sharding 爆炸半径隔离：32 机每租户抽 4 台压出 35,960 个虚拟分片",
+  "subtitle": "毒租户彻底打死自己的 4 台 Worker，全网仍有 59.0% 其他租户与之零交集、仅 1/999 租户被完全击穿",
+  "width": 1120,
+  "body_height": 480,
+  "nodes": [
+    {
+      "id": "w0",
+      "label": "W-01",
+      "tag": "毒租户命中",
+      "icon": "crash",
+      "r_scale": 0.88,
+      "tone": "red"
+    },
+    {
+      "id": "w1",
+      "label": "W-05",
+      "tag": "毒租户命中",
+      "icon": "crash",
+      "r_scale": 0.88,
+      "tone": "red"
+    },
+    {
+      "id": "w2",
+      "label": "W-12",
+      "tag": "毒租户命中",
+      "icon": "crash",
+      "r_scale": 0.88,
+      "tone": "red"
+    },
+    {
+      "id": "w3",
+      "label": "W-19",
+      "tag": "1台交集/绕开",
+      "icon": "crash",
+      "r_scale": 0.88,
+      "tone": "amber"
+    },
+    {
+      "id": "w4",
+      "label": "W-22",
+      "tag": "健康 Worker",
+      "icon": "server",
+      "r_scale": 0.88,
+      "tone": "blue"
+    },
+    {
+      "id": "w5",
+      "label": "W-25",
+      "tag": "健康 Worker",
+      "icon": "server",
+      "r_scale": 0.88,
+      "tone": "blue"
+    },
+    {
+      "id": "w6",
+      "label": "W-28",
+      "tag": "健康 Worker",
+      "icon": "server",
+      "r_scale": 0.88,
+      "tone": "green"
+    },
+    {
+      "id": "w7",
+      "label": "W-31",
+      "tag": "健康 Worker",
+      "icon": "server",
+      "r_scale": 0.88,
+      "tone": "green"
+    }
+  ],
+  "groups": [
+    {
+      "label": "毒租户 T0 分片（4/32 台被打穿）",
+      "members": ["w0", "w1", "w2", "w3"],
+      "tone": "red"
+    },
+    {
+      "label": "普通租户 T1（零交集 59.0%）",
+      "members": ["w6", "w7"],
+      "tone": "green"
+    },
+    {
+      "label": "普通租户 T2（仅 1 台重叠，余 3 台健康）",
+      "members": ["w3", "w4", "w5"],
+      "tone": "blue",
+      "dashed": true
+    }
+  ],
+  "edges": [
+    {
+      "from": "w3",
+      "to": "w4",
+      "label": "P2C 绕开中毒节点",
+      "tone": "blue",
+      "curve": 18
+    }
+  ],
+  "side_notes": [
+    {
+      "title": "组合数暴涨的魔法",
+      "text": "32 台机器若硬切成 8 个 4 机物理分片，只能隔离 8 组，每组占 12.5% 爆炸半径；改用 Shuffle Sharding 随机抽 4 台，瞬间拥有 C(32,4)=35,960 个虚拟分片。",
+      "tone": "amber"
+    },
+    {
+      "title": "sim.py metastable 实测",
+      "text": "1,000 租户随机分配 4/32 台 Worker：1 个毒租户发毒药包后，仅 1/999 个其他租户被完全撞车击穿，59.0% 租户与毒租户零交集（共享池为 100.0% 全瘫）。",
+      "tone": "green"
+    },
+    {
+      "title": "为什么交集 1 台也不死",
+      "text": "即使租户 T2 不巧与毒租户撞车 1 台（如 W-19），它手里还有 3 台完全健康的 Worker，配合客户端 P2C + 健康检查即可毫秒级绕开中毒节点。",
+      "tone": "teal"
+    }
+  ],
+  "note": "图示以 8 台代表性 Worker 示意 32 机集群上的组合隔离机理；概率计算遵循超几何分布 C(28,4)/C(32,4)≈56.95%，仿真 999 租户零交集率实测 59.0%。"
+}

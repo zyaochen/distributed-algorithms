@@ -1,0 +1,78 @@
+{
+  "type": "matrix_diff",
+  "title": "五大工业 AI 集群分布式系统对照：NCCL、Llama 3、DiLoCo、FSDP/ZeRO 与 SGLang/Mooncake",
+  "subtitle": "同样服务大模型训练与推理，各家在通信原语、容错粒度与状态一致性边界上的架构切刀截然不同",
+  "width": 1180,
+  "name_col_title": "工业系统 / 框架",
+  "name_col_width": 196,
+  "columns": [
+    "核心撞墙痛点",
+    "关键算法与拓扑魔改",
+    "一致性与容错边界",
+    "工程代价与适用盲区"
+  ],
+  "col_weights": [1.0, 1.35, 1.15, 1.1],
+  "rows": [
+    {
+      "name": "NVIDIA NCCL",
+      "subtitle": "2.4+ / NVLS / SHARP",
+      "badge": "集合通信底座",
+      "tone": "blue",
+      "cells": [
+        "Ring 在千卡中小张量上跳数延迟线性爆炸，且单树带宽减半",
+        "按消息尺寸动态切换 Ring 与 Double Binary Tree；支持 NVSwitch 在网归约（NVLS）与 IB SHARP",
+        "数据面无重传共识；遇到链路断连或卡死由上层超时中止并整组重建通信域",
+        "强依赖同构高速互联（NVLink / IB / 无损 RoCEv2），遇慢卡即全局卡死"
+      ]
+    },
+    {
+      "name": "Meta Llama 3 集群",
+      "subtitle": "16,384 H100 (2024)",
+      "badge": "万卡训练实战",
+      "tone": "green",
+      "cells": [
+        "54 天内发生 419 次非计划中断（平均每 3 小时 1 次），传统人工重启吞噬算力",
+        "4D 并行（TP/CP/PP/DP）严格映射 RoCEv2 机架拓扑；自定义流控与 ECN 抑制拥塞丢包",
+        "故障节点自动隔离 + 热备节点分钟级替换 + 高频异步快照，最终有效训练时间达 90%+",
+        "需深度改造网卡固件、调度器与诊断探针，非超大规模团队运维门槛极高"
+      ]
+    },
+    {
+      "name": "DeepMind DiLoCo",
+      "subtitle": "及 Pathways 编排",
+      "badge": "跨机房低通信",
+      "tone": "amber",
+      "cells": [
+        "单数据中心供电与物理机位见顶，跨城广域网带宽不足以支撑同步 DDP",
+        "双层优化：孤岛内跑 H=500 步 AdamW，跨城仅同步伪梯度并做外层 Nesterov 动量更新",
+        "天然容忍孤岛短时断网与异构算力掉队，无需跨洲强同步屏障",
+        "极大批量或超大模型下外层超参敏感，异构岛间梯度滞后仍有轻微困惑度折损"
+      ]
+    },
+    {
+      "name": "PyTorch FSDP / ZeRO-3",
+      "subtitle": "DeepSpeed / PyTorch",
+      "badge": "显存与通信拆分",
+      "tone": "teal",
+      "cells": [
+        "数据并行每卡冗余存全量参数/梯度/优化器状态，千亿模型单卡显存直接 OOM",
+        "把完整 AllReduce 拆成前向 AllGather（即时拼参数）+ 反向 ReduceScatter（分片归约），与计算流水重叠",
+        "配合 TorchElastic / C10d Rendezvous 与 DCP 分布式快照实现跨扩缩容可重分片恢复",
+        "小微批或过细拆分粒度下高频小张量通信会吃掉重叠红利，退化为通信受限"
+      ]
+    },
+    {
+      "name": "SGLang / vLLM / Mooncake",
+      "subtitle": "在线大模型推理集群",
+      "badge": "Prefix 亲和路由",
+      "tone": "purple",
+      "cells": [
+        "无状态轮询反复重算相同长前缀 KV-Cache，且长 Prefill 阻塞同机 Decode 延迟",
+        "维护全局近似 Radix 前缀路由表 + PD 分离 + 分布式 KV 池，过载时触发负载阈值回退",
+        "路由表主动放弃强一致，容忍毫秒级缓存驱逐陈旧，换取亚毫秒网关转发吞吐",
+        "热点爆款 Prompt 易引发单机排队倾斜，需引入前缀复制与双选一负载熔断"
+      ]
+    }
+  ],
+  "note": "对比五类代表性工业 AI 集群系统，体现数据面通信原语、容错自愈机制与一致性强弱边界的工程分野。"
+}

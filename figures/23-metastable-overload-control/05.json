@@ -1,0 +1,73 @@
+{
+  "type": "log_tape",
+  "title": "队列驻留控制：FIFO 全员超时做无用功 vs LIFO + CoDel 精准卸载",
+  "subtitle": "队列长度骗人，驻留时间（Sojourn Time）才诚实；反序出队让新鲜请求活下来，让已超时死包立刻丢弃",
+  "width": 1100,
+  "panels": [
+    {
+      "label": "(a) 传统 FIFO 无界队列（客户端超时线 500ms）：队首早已超时，Worker 却吭哧算完一整排死请求",
+      "replicas": [
+        {
+          "label": "FIFO 队列",
+          "role": "先进先出（全员踩死线）",
+          "icon": "clock",
+          "tone": "red",
+          "entries": [
+            {"idx": 1, "term": "等820ms", "cmd": "已超时死包", "state": "conflict"},
+            {"idx": 2, "term": "等760ms", "cmd": "已超时死包", "state": "conflict"},
+            {"idx": 3, "term": "等690ms", "cmd": "已超时死包", "state": "conflict"},
+            {"idx": 4, "term": "等580ms", "cmd": "已超时死包", "state": "conflict"},
+            {"idx": 5, "term": "等120ms", "cmd": "新到被堵死", "state": "uncommitted"}
+          ]
+        },
+        {
+          "label": "Worker 执行",
+          "role": "CPU 100%，Goodput=0%",
+          "icon": "crash",
+          "tone": "red",
+          "entries": [
+            {"idx": 1, "term": "白算", "cmd": "回包被丢弃", "state": "conflict"},
+            {"idx": 2, "term": "白算", "cmd": "触发重试!", "state": "conflict"},
+            {"idx": 3, "term": "白算", "cmd": "触发重试!", "state": "conflict"},
+            {"idx": 4, "term": "白算", "cmd": "触发重试!", "state": "conflict"},
+            {"idx": 5, "term": "饿死", "cmd": "排到也超时", "state": "empty"}
+          ]
+        }
+      ],
+      "callout": "FIFO 在持续过载下会出现「零有效吞吐陷阱」：每个出队请求都在队列里熬过了 500ms 超时线，CPU 跑满却全部做无用功，并诱发上游疯狂重试"
+    },
+    {
+      "label": "(b) CoDel + LIFO 队列（target=5ms, interval=100ms）：后进先出保活新鲜请求，队底过期死包直接速丢",
+      "replicas": [
+        {
+          "label": "LIFO 队列",
+          "role": "栈顶优先出队",
+          "icon": "bolt",
+          "tone": "green",
+          "entries": [
+            {"idx": 5, "term": "等4ms", "cmd": "新鲜 ✓ 先算", "state": "committed"},
+            {"idx": 4, "term": "等12ms", "cmd": "新鲜 ✓ 先算", "state": "committed"},
+            {"idx": 3, "term": "等38ms", "cmd": "达标 ✓ 先算", "state": "committed"},
+            {"idx": 2, "term": "等140ms", "cmd": "CoDel 丢弃", "state": "ghost"},
+            {"idx": 1, "term": "等210ms", "cmd": "CoDel 丢弃", "state": "ghost"}
+          ]
+        },
+        {
+          "label": "Worker 执行",
+          "role": "保住 95%+ 有效吞吐",
+          "icon": "server",
+          "tone": "green",
+          "entries": [
+            {"idx": 5, "term": "成功", "cmd": "200 OK", "state": "committed"},
+            {"idx": 4, "term": "成功", "cmd": "200 OK", "state": "committed"},
+            {"idx": 3, "term": "成功", "cmd": "200 OK", "state": "committed"},
+            {"idx": 2, "term": "速死", "cmd": "503 快返", "state": "ghost"},
+            {"idx": 1, "term": "速死", "cmd": "503 快返", "state": "ghost"}
+          ]
+        }
+      ],
+      "callout": "CoDel 用 100ms 窗口内的最小驻留时间区分「好队列（突发吸收）」与「坏队列（持续积压）」，只在坏队列形成时按 1/sqrt(count) 加速丢包"
+    }
+  ],
+  "note": "依据 Nichols & Jacobson (ACM Queue 2012) CoDel 算法与 Meta / Google 服务端 LIFO-CoDel 过载卸载实践绘制。"
+}

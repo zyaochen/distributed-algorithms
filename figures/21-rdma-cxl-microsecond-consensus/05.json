@@ -1,0 +1,125 @@
+{
+  "type": "quorum_ring",
+  "mode": "gossip",
+  "title": "故障域边界大反转：三机架 Shared-Nothing（33.3% 爆炸半径）vs CXL 单交换机共享池（100%）",
+  "subtitle": "CXL 把跨机访存压到了 350 ns，却把原本物理隔离的副本重新绑回了同一块电源与交换芯片上",
+  "width": 1120,
+  "body_height": 470,
+  "nodes": [
+    {
+      "id": "r1",
+      "label": "Rack-1 副本",
+      "tag": "独立电源/网卡",
+      "icon": "server",
+      "angle": -145,
+      "r_scale": 0.9,
+      "tone": "blue"
+    },
+    {
+      "id": "r2",
+      "label": "Rack-2 副本",
+      "tag": "独立电源/网卡",
+      "icon": "crown",
+      "angle": -90,
+      "r_scale": 0.9,
+      "tone": "blue"
+    },
+    {
+      "id": "r3",
+      "label": "Rack-3 副本",
+      "tag": "独立电源/网卡",
+      "icon": "server",
+      "angle": -35,
+      "r_scale": 0.9,
+      "tone": "blue"
+    },
+    {
+      "id": "c1",
+      "label": "Host-A",
+      "tag": "CXL.mem Load/Store",
+      "icon": "bolt",
+      "angle": 145,
+      "r_scale": 0.9,
+      "tone": "red"
+    },
+    {
+      "id": "csw",
+      "label": "CXL 交换机+内存池",
+      "tag": "单一共享故障域",
+      "icon": "crash",
+      "angle": 90,
+      "r_scale": 0.88,
+      "tone": "red"
+    },
+    {
+      "id": "c2",
+      "label": "Host-B",
+      "tag": "CXL.mem Load/Store",
+      "icon": "bolt",
+      "angle": 35,
+      "r_scale": 0.9,
+      "tone": "red"
+    }
+  ],
+  "groups": [
+    {
+      "label": "三机架 Shared-Nothing（单域爆炸半径 33.3%）",
+      "members": ["r1", "r2", "r3"],
+      "tone": "green"
+    },
+    {
+      "label": "CXL 单交换机池化内存（爆炸半径 100%）",
+      "members": ["c1", "csw", "c2"],
+      "tone": "red",
+      "dashed": true
+    }
+  ],
+  "edges": [
+    {
+      "from": "r2",
+      "to": "r1",
+      "label": "RDMA 2.4µs",
+      "tone": "blue",
+      "curve": -16
+    },
+    {
+      "from": "r2",
+      "to": "r3",
+      "label": "RDMA 2.4µs",
+      "tone": "blue",
+      "curve": 16
+    },
+    {
+      "from": "c1",
+      "to": "csw",
+      "label": "350 ns",
+      "tone": "red",
+      "curve": 16
+    },
+    {
+      "from": "c2",
+      "to": "csw",
+      "label": "350 ns",
+      "tone": "red",
+      "curve": -16
+    }
+  ],
+  "side_notes": [
+    {
+      "title": "三级访存延迟阶梯",
+      "text": "本地 DRAM 约 90 ns → CXL 单跳池化内存约 350 ns（约 3.9 倍本地延迟）→ 单边 RDMA 约 2400 ns（约 6.9 倍 CXL 延迟）。速度优势极其诱人。",
+      "tone": "teal"
+    },
+    {
+      "title": "共享故障域的致命隐患",
+      "text": "在 Shared-Nothing 三机架里，坏掉整架仅损失 33.3% 副本，其余两架照常提交；但在单 CXL 交换机内存池里，交换机掉电、固件卡死或缓存一致性硬件错乱会让 100% 共享数据同时失联。",
+      "tone": "amber"
+    },
+    {
+      "title": "工程出路：分层不替容灾",
+      "text": "Pond / TPP 把 CXL 当透明扩展内存降低 DRAM 成本；若要在池化内存上保高可用，必须靠 Hydra 类跨节点纠删码或多交换机多池独立复制，绝不可把单池当三副本共识。",
+      "tone": "purple"
+    }
+  ],
+  "note": "数据严格对应 tools/sim.py rdma_consensus 输出的 cxl_vs_rdma 指标；展示了硬件延迟逼近本地内存后故障域收敛的反直觉代价。"
+}

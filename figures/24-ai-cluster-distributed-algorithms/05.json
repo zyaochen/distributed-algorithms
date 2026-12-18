@@ -1,0 +1,85 @@
+{
+  "type": "log_tape",
+  "title": "同步 DDP vs 跨机房 DiLoCo：500 步本地 AdamW 如何把广域网通信压降 500 倍",
+  "subtitle": "在 7B bf16（14 GB 参数）模型上，传统同步 DDP 每步都得跨城吞吐 28 GB；DiLoCo 让各机房孤岛独立跑满 H 步再用外层 Nesterov 聚合伪梯度",
+  "width": 1120,
+  "panels": [
+    {
+      "label": "面板 A：传统同步 DDP（H = 1）——每一步梯度都横穿广域网（每步均摊 28.0 GB / 副本）",
+      "callout": "跨城 RTT 50–100 ms 且 WAN 带宽仅数十 Gbps，每步全量 AllReduce 让 GPU 90% 以上时间都在空等网络。",
+      "replicas": [
+        {
+          "label": "DC-东区",
+          "role": "副本 0",
+          "tone": "red",
+          "icon": "server",
+          "entries": [
+            {"idx": 1, "cmd": "Step 1", "state": "uncommitted"},
+            {"idx": 2, "cmd": "WAN 28G", "state": "conflict"},
+            {"idx": 3, "cmd": "Step 2", "state": "uncommitted"},
+            {"idx": 4, "cmd": "WAN 28G", "state": "conflict"},
+            {"idx": 5, "cmd": "Step 3", "state": "uncommitted"},
+            {"idx": 6, "cmd": "WAN 28G", "state": "conflict"},
+            {"idx": 7, "cmd": "Step 4", "state": "uncommitted"},
+            {"idx": 8, "cmd": "WAN 28G", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "DC-西区",
+          "role": "副本 1",
+          "tone": "red",
+          "icon": "server",
+          "entries": [
+            {"idx": 1, "cmd": "Step 1", "state": "uncommitted"},
+            {"idx": 2, "cmd": "WAN 28G", "state": "conflict"},
+            {"idx": 3, "cmd": "Step 2", "state": "uncommitted"},
+            {"idx": 4, "cmd": "WAN 28G", "state": "conflict"},
+            {"idx": 5, "cmd": "Step 3", "state": "uncommitted"},
+            {"idx": 6, "cmd": "WAN 28G", "state": "conflict"},
+            {"idx": 7, "cmd": "Step 4", "state": "uncommitted"},
+            {"idx": 8, "cmd": "WAN 28G", "state": "conflict"}
+          ]
+        }
+      ]
+    },
+    {
+      "label": "面板 B：DeepMind DiLoCo（H = 500）——孤岛内全速跑 500 步，外层聚合伪梯度 Δ = θ_0 - θ_H（每步均摊 0.056 GB）",
+      "callout": "跨城通信频率压缩 500 倍，允许各数据中心异构算力短暂脱耦，仅需外层 Nesterov 动量平滑模型漂移。",
+      "replicas": [
+        {
+          "label": "DC-东区",
+          "role": "Inner AdamW",
+          "tone": "green",
+          "icon": "bolt",
+          "entries": [
+            {"idx": 1, "cmd": "Local 1", "state": "uncommitted"},
+            {"idx": 2, "cmd": "Local 2", "state": "uncommitted"},
+            {"idx": 3, "cmd": "...", "state": "empty"},
+            {"idx": 4, "cmd": "Local 499", "state": "uncommitted"},
+            {"idx": 5, "cmd": "Local 500", "state": "uncommitted"},
+            {"idx": 6, "cmd": "Δ_0 聚合", "state": "committed"},
+            {"idx": 7, "cmd": "Outer 更新", "state": "committed"},
+            {"idx": 8, "cmd": "Local 501", "state": "uncommitted"}
+          ]
+        },
+        {
+          "label": "DC-西区",
+          "role": "Inner AdamW",
+          "tone": "green",
+          "icon": "bolt",
+          "entries": [
+            {"idx": 1, "cmd": "Local 1", "state": "uncommitted"},
+            {"idx": 2, "cmd": "Local 2", "state": "uncommitted"},
+            {"idx": 3, "cmd": "...", "state": "empty"},
+            {"idx": 4, "cmd": "Local 499", "state": "uncommitted"},
+            {"idx": 5, "cmd": "Local 500", "state": "uncommitted"},
+            {"idx": 6, "cmd": "Δ_1 聚合", "state": "committed"},
+            {"idx": 7, "cmd": "Outer 更新", "state": "committed"},
+            {"idx": 8, "cmd": "Local 501", "state": "uncommitted"}
+          ]
+        }
+      ]
+    }
+  ],
+  "note": "示意图，数据口径来自 tools/sim.py ai_cluster（7B bf16 模型参数 14 GB，双程上传+下发每次全局同步 28.0 GB，H=50 均摊 0.56 GB/步，H=500 均摊 0.056 GB/步）。"
+}

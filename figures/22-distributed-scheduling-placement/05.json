@@ -1,0 +1,78 @@
+{
+  "type": "state_machine",
+  "title": "工业调度管线与并发提交状态机：从 Filter/Score 采样到乐观绑定与退避重试",
+  "subtitle": "融合 Kubernetes Scheduling Framework 插件点与 Omega/Nomad 乐观并发模型的核心生命周期",
+  "width": 1120,
+  "row_height": 170,
+  "states": [
+    {
+      "id": "pending",
+      "label": "ActiveQ 待调度",
+      "sub": "按优先级出队 / 构造快照",
+      "row": 0,
+      "col": 0,
+      "tone": "slate",
+      "icon": "clock"
+    },
+    {
+      "id": "filter",
+      "label": "Filter 硬约束过滤",
+      "sub": "资源/污点/拓扑/亲和性",
+      "row": 0,
+      "col": 1,
+      "tone": "blue",
+      "icon": "server"
+    },
+    {
+      "id": "score",
+      "label": "Score 采样打分",
+      "sub": "可行节点达阈值即截断",
+      "row": 0,
+      "col": 2,
+      "tone": "purple",
+      "icon": "bolt"
+    },
+    {
+      "id": "reserve",
+      "label": "Reserve 乐观预留",
+      "sub": "本地缓存扣减 / Permit 闸门",
+      "row": 1,
+      "col": 2,
+      "tone": "amber",
+      "icon": "clock"
+    },
+    {
+      "id": "bound",
+      "label": "Bind 原子落盘",
+      "sub": "异步写 API Server / CAS",
+      "row": 1,
+      "col": 1,
+      "tone": "green",
+      "icon": "crown"
+    },
+    {
+      "id": "backoff",
+      "label": "BackoffQ 退避队列",
+      "sub": "不可调度或冲突指数退避",
+      "row": 1,
+      "col": 0,
+      "tone": "red",
+      "icon": "zzz"
+    }
+  ],
+  "transitions": [
+    {"from": "pending", "to": "filter", "label": "Pop 触发周期", "tone": "blue", "curve": -16},
+    {"from": "filter", "to": "score", "label": "可行集 >= 采样阈值", "tone": "purple", "curve": -16},
+    {"from": "score", "to": "reserve", "label": "选最高分节点", "tone": "amber", "curve": 18},
+    {"from": "reserve", "to": "bound", "label": "异步 Bind / CAS 通过", "tone": "green", "curve": 16},
+    {"from": "filter", "to": "backoff", "label": "可行节点为 0(触发抢占评估)", "tone": "red", "style": "dashed", "curve": -22},
+    {"from": "reserve", "to": "backoff", "label": "CAS 冲突 / Unreserve 回滚", "tone": "red", "style": "dashed", "curve": 64},
+    {"from": "backoff", "to": "pending", "label": "集群变更事件 / 退避期满", "tone": "teal", "curve": -20}
+  ],
+  "guards": [
+    "硬约束隔离：Filter 阶段淘汰的节点（含 AZ maxSkew 超限或资源不足）绝不进入 Score 阶段，避免容灾拓扑被软评分覆盖",
+    "乐观原子提交：Reserve 先在内存缓存预扣资源再异步 Bind；若底层版本冲突则触发 Unreserve 严格回滚，杜绝双重超卖",
+    "采样截断有界：大规模集群按 percentageOfNodesToScore 轮转扫描并早停，将单次调度从 O(N) 压至亚线性复杂度"
+  ],
+  "note": "示意图，展示工业级中心采样与乐观并发调度器如何在保持硬约束正确性的前提下，把 Bind 网络 I/O 移出主调度循环。"
+}

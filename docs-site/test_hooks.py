@@ -108,6 +108,25 @@ class HooksTest(unittest.TestCase):
         md = "- a\n- b\n  continued\n1. c"
         self.assertEqual(self.render(md), md)
 
+    def test_post_build_copies_playground(self):
+        root = Path(self.tmp.name)
+        (root / "playground" / "data").mkdir(parents=True)
+        (root / "playground" / "index.html").write_text("<html>ok</html>")
+        (root / "playground" / "data" / "traces.json").write_text("{}")
+        site = root / "site"
+        worker_dir = site / "assets" / "javascripts" / "workers"
+        worker_dir.mkdir(parents=True)
+        (worker_dir / "search.1234.min.js").write_text(
+            "x;for(i=0;i<n;i++){var s=r[i],o=this.edges[s];e=e+s+o.id}return e},y"
+        )
+        cfg = {
+            "config_file_path": str(root / "mkdocs.yml"),
+            "site_dir": str(site),
+        }
+        hooks.on_post_build(cfg)
+        self.assertTrue((site / "playground" / "index.html").is_file())
+        self.assertTrue((site / "playground" / "data" / "traces.json").is_file())
+
     def test_links(self):
         self.assertEqual(self.render("[x](02-ledger.md#a)"), "[x](02-ledger.md#a)")
         self.assertEqual(self.render("![f](assets/a.svg)"), "![f](assets/a.svg)")

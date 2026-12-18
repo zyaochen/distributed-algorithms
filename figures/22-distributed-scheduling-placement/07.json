@@ -1,0 +1,70 @@
+{
+  "type": "decision_tree",
+  "title": "分布式调度与容灾放置选型决策树：长稳态服务、短任务集群与存储副本的三叉取舍",
+  "subtitle": "没有一套算法能同时吃下毫秒短任务、复杂容灾硬约束与 PB 级存储零查表寻址，先认清负载形态再挑引擎",
+  "width": 1280,
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "调度对象是「计算任务/容器」，还是「有状态存储副本/分片」？"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "计算负载属于「长稳态微服务/强拓扑约束」，还是「毫秒级海量短任务」？"
+    },
+    {
+      "id": "q3",
+      "kind": "question",
+      "label": "存储路由更看重「无中心零查表确定性」，还是「实时热点与容量动态均衡」？"
+    },
+    {
+      "id": "c_k8s",
+      "kind": "choice",
+      "label": "中心化采样 / 乐观并发",
+      "detail": "Kubernetes / Borg / Nomad：严守 Filter 拓扑约束，用节点抽样与异步 Bind 撑起万机集群"
+    },
+    {
+      "id": "c_sparrow",
+      "kind": "choice",
+      "label": "去中心化批采样晚绑定",
+      "detail": "Sparrow（d=2 探测 + Late Binding）：跳过中心状态锁，扛住十万级毫秒短任务冲击"
+    },
+    {
+      "id": "c_flow",
+      "kind": "choice",
+      "label": "全局最小费用流求解",
+      "detail": "Quincy / Firmament：高价值批处理与数据局部性敏感场景，全局统筹迁移与抢占代价"
+    },
+    {
+      "id": "c_crush",
+      "kind": "choice",
+      "label": "层级伪随机确定性放置",
+      "detail": "Ceph CRUSH + upmap Balancer：零中心元数据瓶颈，强制跨机架/跨 AZ 零碰撞"
+    },
+    {
+      "id": "c_pd",
+      "kind": "choice",
+      "label": "中心化状态约束均衡器",
+      "detail": "TiKV PD / CockroachDB：按 QPS/存储实时热度迁副本，配限速与冷热防抖防搬迁风暴"
+    },
+    {
+      "id": "a_bad",
+      "kind": "anti_pattern",
+      "label": "反模式：无拓扑随机放或无节流重排",
+      "detail": "3 AZ 随机放三副本碰撞率高达 71.4%；热点抖动无冷却窗口会触发全集群搬迁雪崩"
+    }
+  ],
+  "edges": [
+    {"from": "q1", "to": "q2", "label": "计算容器 / 作业", "tone": "blue"},
+    {"from": "q1", "to": "q3", "label": "存储副本 / 分片", "tone": "purple"},
+    {"from": "q2", "to": "c_k8s", "label": "长稳态", "tone": "green"},
+    {"from": "q2", "to": "c_sparrow", "label": "短任务", "tone": "teal"},
+    {"from": "q2", "to": "c_flow", "label": "流网络", "tone": "amber"},
+    {"from": "q3", "to": "c_crush", "label": "零查表", "tone": "purple"},
+    {"from": "q3", "to": "c_pd", "label": "热均衡", "tone": "blue"},
+    {"from": "q3", "to": "a_bad", "label": "无约束", "tone": "red"}
+  ],
+  "note": "混部集群往往采用组合架构：计算面用中心采样/乐观调度守住微服务容灾与 DRF 配额，批处理短任务分流至去中心化采样队列，存储面由 CRUSH 或 PD 独立治理。"
+}

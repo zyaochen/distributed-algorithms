@@ -1,0 +1,76 @@
+{
+  "type": "decision_tree",
+  "title": "对象存储原生共识选型决策树：何时拥抱无盘 S3，何时必须踩刹车",
+  "subtitle": "成本优势极具诱惑，但先核对延迟预算、写争抢度与网络拓扑三道硬门槛，再决定是否拆掉本地盘",
+  "width": 1240,
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "业务写提交 P99 预算是否 ≥ 50 ms（或允许 EBS 热通道）？"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "需要亚毫秒撮合 / 强交互小事务，还是可走单 AZ 热通道？"
+    },
+    {
+      "id": "q3",
+      "kind": "question",
+      "label": "写路径能否收敛为单写者攒包或控制面批定序？"
+    },
+    {
+      "id": "q4",
+      "kind": "question",
+      "label": "核心场景属于消息流、嵌入式 KV 还是湖仓 / 检索？"
+    },
+    {
+      "id": "a_oltp",
+      "kind": "anti_pattern",
+      "label": "反模式：强行用纯 S3 扛微秒/毫秒 OLTP",
+      "detail": "高频撮合与强交互小事务请走本地 NVMe Raft 或 RDMA 共识（DIST-21）"
+    },
+    {
+      "id": "c_hybrid",
+      "kind": "choice",
+      "label": "混合热通道（AutoMQ / S3 Express）",
+      "detail": "EBS WAL 或 Express 扛 5–15 ms 热写，冷段与弹性交由 S3"
+    },
+    {
+      "id": "a_cas",
+      "kind": "anti_pattern",
+      "label": "反模式：多写者并发裸抢 If-None-Match",
+      "detail": "8 写者 412 冲突率 85.4%，PUT 账单暴涨且尾延迟雪崩"
+    },
+    {
+      "id": "c_stream",
+      "kind": "choice",
+      "label": "纯无盘流底座（WarpStream）",
+      "detail": "250 ms 攒包直写 S3，跨 AZ 流量账单归零，无 Rebalance"
+    },
+    {
+      "id": "c_kv",
+      "kind": "choice",
+      "label": "无盘嵌入式存储（SlateDB）",
+      "detail": "S3 CAS 护航单写者与 Manifest，零多副本存储运维"
+    },
+    {
+      "id": "c_lake",
+      "kind": "choice",
+      "label": "无锁表格式与检索（Iceberg / Delta / Turbopuffer）",
+      "detail": "对象原生 OCC 提交 + 本地 NVMe 读缓存加速热命名空间"
+    }
+  ],
+  "edges": [
+    {"from": "q1", "to": "q2", "label": "否 (<20ms)", "tone": "red"},
+    {"from": "q1", "to": "q3", "label": "是 (≥50ms)", "tone": "green"},
+    {"from": "q2", "to": "a_oltp", "label": "微秒 OLTP", "tone": "red"},
+    {"from": "q2", "to": "c_hybrid", "label": "10ms 级流", "tone": "blue"},
+    {"from": "q3", "to": "a_cas", "label": "并发热抢", "tone": "red"},
+    {"from": "q3", "to": "q4", "label": "单写者攒包", "tone": "green"},
+    {"from": "q4", "to": "c_stream", "label": "日志流", "tone": "green"},
+    {"from": "q4", "to": "c_kv", "label": "嵌入式 KV", "tone": "purple"},
+    {"from": "q4", "to": "c_lake", "label": "湖仓/检索", "tone": "amber"}
+  ],
+  "note": "切记核对云上网络路径：计算节点访问同区域 S3 必须经私网 Gateway Endpoint，误走 NAT 网关会瞬间抵消全部跨 AZ 成本红利。"
+}

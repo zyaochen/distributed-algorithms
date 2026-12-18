@@ -1,0 +1,126 @@
+{
+  "type": "quorum_ring",
+  "mode": "gossip",
+  "title": "Ring AllReduce 与 Double Binary Tree 的拓扑对决：带宽最优为何在 4,096 卡被延迟反杀",
+  "subtitle": "逻辑环把总通信量压到带宽理论下界 2(N-1)/N，却埋下 2(N-1)α 跳数定时炸弹；双二叉树用两棵互补树把延迟降为 O(log N)",
+  "width": 1140,
+  "body_height": 470,
+  "nodes": [
+    {
+      "id": "r0",
+      "label": "GPU-0",
+      "tag": "Ring 接力起点",
+      "x": 0.14,
+      "y": 0.20,
+      "tone": "red",
+      "icon": "server"
+    },
+    {
+      "id": "r1",
+      "label": "GPU-1",
+      "tag": "跳数 +1",
+      "x": 0.29,
+      "y": 0.20,
+      "tone": "red",
+      "icon": "server"
+    },
+    {
+      "id": "r2",
+      "label": "GPU-2",
+      "tag": "跳数 +2",
+      "x": 0.29,
+      "y": 0.45,
+      "tone": "red",
+      "icon": "server"
+    },
+    {
+      "id": "r3",
+      "label": "GPU-N-1",
+      "tag": "2(N-1) 步接力",
+      "x": 0.14,
+      "y": 0.45,
+      "tone": "red",
+      "icon": "server"
+    },
+    {
+      "id": "t_root",
+      "label": "Tree Root",
+      "tag": "双树交替作根",
+      "x": 0.49,
+      "y": 0.18,
+      "tone": "green",
+      "icon": "crown"
+    },
+    {
+      "id": "t_l",
+      "label": "Pod-A 汇聚",
+      "tag": "NVLink 机内规约",
+      "x": 0.40,
+      "y": 0.46,
+      "tone": "blue",
+      "icon": "bolt"
+    },
+    {
+      "id": "t_r",
+      "label": "Pod-B 汇聚",
+      "tag": "NVLink 机内规约",
+      "x": 0.58,
+      "y": 0.46,
+      "tone": "blue",
+      "icon": "bolt"
+    },
+    {
+      "id": "t_ll",
+      "label": "Leaf 0..k",
+      "tag": "Tree A 叶 / B 干",
+      "x": 0.36,
+      "y": 0.78,
+      "tone": "teal"
+    },
+    {
+      "id": "t_lr",
+      "label": "Leaf k+1",
+      "tag": "Tree B 叶 / A 干",
+      "x": 0.47,
+      "y": 0.78,
+      "tone": "teal"
+    },
+    {
+      "id": "t_rr",
+      "label": "Leaf N-1",
+      "tag": "深度 log2(N)",
+      "x": 0.59,
+      "y": 0.78,
+      "tone": "teal"
+    }
+  ],
+  "edges": [
+    {"from": "r0", "to": "r1", "label": "RS/AG", "tone": "red"},
+    {"from": "r1", "to": "r2", "tone": "red"},
+    {"from": "r2", "to": "r3", "tone": "red"},
+    {"from": "r3", "to": "r0", "label": "O(N)α", "tone": "red", "style": "dashed"},
+    {"from": "t_l", "to": "t_root", "label": "RDMA 规约", "tone": "green"},
+    {"from": "t_r", "to": "t_root", "label": "双向流水", "tone": "green"},
+    {"from": "t_ll", "to": "t_l", "tone": "blue"},
+    {"from": "t_lr", "to": "t_l", "tone": "blue"},
+    {"from": "t_rr", "to": "t_r", "tone": "blue"}
+  ],
+  "side_notes": [
+    {
+      "title": "Alpha-Beta 仿真拐点（B=50GB/s, α=15μs）",
+      "text": "16 MB 张量扩到 4,096 卡：Ring 从 0.77 ms 暴涨到 123.49 ms，Tree 仅从 0.83 ms 缓升至 1.10 ms（快 112 倍）。",
+      "tone": "red"
+    },
+    {
+      "title": "大张量也会被线性跳数反杀",
+      "text": "2 GB 张量在 8–64 卡时 Ring 占优（70.21 vs 92.09 ms）；扩到 4,096 卡时 Ring 涨至 202.83 ms，被 Tree 的 92.36 ms 彻底反超。",
+      "tone": "green"
+    },
+    {
+      "title": "Double Binary Tree 的巧思",
+      "text": "单棵二叉树只有一半节点发全带宽；构造两棵互补树让树 A 的叶子兼任树 B 的内部节点，兼得 O(log N) 延迟与满链路带宽。",
+      "tone": "amber"
+    }
+  ],
+  "note": "示意图，左侧展示 Ring AllReduce 串行环状接力，中间展示 NCCL 2.4+ 双二叉树分层规约；右侧数据来自 tools/sim.py ai_cluster。"
+}

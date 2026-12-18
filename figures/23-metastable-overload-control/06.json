@@ -1,0 +1,78 @@
+{
+  "type": "matrix_diff",
+  "title": "五大工业界亚稳态与过载治理体系横向对照",
+  "subtitle": "同样面对重试风暴、慢节点与多租户毒流量，五家头部基础设施分别在隔离、队列、限流与熔断上亮出绝活",
+  "width": 1160,
+  "name_col_width": 182,
+  "name_col_title": "体系 / 权威出处",
+  "col_weights": [1.1, 1.15, 1.05, 1.05],
+  "columns": [
+    "核心防线与代表算法",
+    "如何掐断正反馈放大器",
+    "部署层级与工程形态",
+    "适用前提与典型代价"
+  ],
+  "rows": [
+    {
+      "name": "AWS",
+      "subtitle": "Builders' Library",
+      "badge": "Shuffle Sharding",
+      "tone": "blue",
+      "cells": [
+        "Shuffle Sharding 组合隔离 + Cell 细胞架构 + Full/Decorrelated Jitter 退避 + 优先级卸载",
+        "毒租户只打穿自己 4/32 台虚拟分片；随机全抖动打散重试波峰，防止全网惊群共振",
+        "Route 53 / Hyperplane 等多租户接入与控制面底层，配合客户端 SDK 令牌桶限重试",
+        "需要足够大的 Worker 池（通常 ≥16–32 台）与状态外置，路由层需感知租户分片映射"
+      ]
+    },
+    {
+      "name": "Netflix",
+      "subtitle": "concurrency-limits",
+      "badge": "Vegas / Gradient2",
+      "tone": "amber",
+      "cells": [
+        "基于 Little's Law 的自适应并发限制（AIMD / TCP Vegas / Gradient2）+ 滑动窗口 minRTT",
+        "不靠写死的 QPS 阈值，一检测到排队导致 RTT/minRTT 梯度劣化便立即收紧并发窗口",
+        "开源 Java 库与 Envoy Adaptive Concurrency Filter，部署在微服务入口与网关层",
+        "minRTT 漂移需周期性重采样校准；多跳服务串联开启时需错开采样窗防级联振荡"
+      ]
+    },
+    {
+      "name": "Google SRE",
+      "subtitle": "SRE Book Ch.21 / 22",
+      "badge": "Client Throttling",
+      "tone": "green",
+      "cells": [
+        "自适应客户端节流（按 requests 与 K×accepts 概率丢弃）+ 按重要性分级的 Load Shedding",
+        "在客户端本地直接拒单，避免后端连解析/鉴权/返回 503 的 CPU 都被海量重试榨干",
+        "Stubby / gRPC 客户端拦截器 + 后端服务端 LIFO 队列与 Deadline 级联透传",
+        "要求全链路严格透传 Request Criticality 与 Deadline，老旧第三方客户端难以统一改造"
+      ]
+    },
+    {
+      "name": "Meta / Facebook",
+      "subtitle": "HotOS 21 / OSDI 22",
+      "badge": "亚稳态力学建模",
+      "tone": "purple",
+      "cells": [
+        "三段式亚稳态故障框架（脆弱态→触发→自维持回路）+ 自适应 LIFO CoDel + 缓存池防穿透",
+        "系统性识别重试/缓存/连接/GC 四大放大器，通过限流卸载与冷缓存回源保护打破降解盆地",
+        "跨 Memcache / TAO / Thrift / 边缘接入层全栈治理，配合混沌测试主动探测脆弱态边界",
+        "排查依赖端到端放大因子观测，单纯增加硬件冗余往往只会把悬崖往后推而不会消除"
+      ]
+    },
+    {
+      "name": "Envoy / Finagle",
+      "subtitle": "Service Mesh / RPC",
+      "badge": "P2C + Retry Budget",
+      "tone": "teal",
+      "cells": [
+        "Power of Two Choices (P2C) + Peak EWMA 负载均衡 + Retry Budget（默认 ≤10–20%）+ 离群摘除",
+        "微秒级将流量从响应变慢的亚健康节点切走；重试占比一旦碰顶直接熔断重试，绝不火上浇油",
+        "Sidecar 代理（Envoy / Linkerd）与 RPC 框架（Twitter Finagle）内置开箱即用",
+        "Peak EWMA 对低 QPS 冷节点采样噪声敏感；需与上游单层重试规范配合，禁止逐跳叠重试"
+      ]
+    }
+  ],
+  "note": "五套体系互补而非互斥：生产高可用架构通常在入口用 Shuffle Sharding 隔离，代理层用 P2C + Retry Budget，服务端用 CoDel/LIFO + Gradient2。"
+}

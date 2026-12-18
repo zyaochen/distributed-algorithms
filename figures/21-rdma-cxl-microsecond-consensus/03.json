@@ -1,0 +1,91 @@
+{
+  "type": "log_tape",
+  "title": "没有对端 CPU 当门卫的灾难：僵死旧主如何用残留 RDMA 写权限写花共享日志",
+  "subtitle": "单边 RDMA 绕过了 Follower 的软件逻辑，若不靠网卡硬件吊销写权限，新主提交的日志会被滞后旧主静默覆盖",
+  "width": 1100,
+  "panels": [
+    {
+      "label": "场景 A（危险）：仅靠软件心跳超时切主，旧主手里仍握着 Follower MR 的远程写密钥（rkey）",
+      "replicas": [
+        {
+          "label": "旧 Leader L1",
+          "role": "Term 1 卡顿复苏",
+          "icon": "zzz",
+          "tone": "red",
+          "entries": [
+            { "idx": 1, "term": 1, "cmd": "SET a=1", "state": "committed" },
+            { "idx": 2, "term": 1, "cmd": "SET b=2", "state": "committed" },
+            { "idx": 3, "term": 1, "cmd": "SET x=1(滞后)", "state": "conflict" }
+          ]
+        },
+        {
+          "label": "新 Leader L2",
+          "role": "Term 2 合法当选",
+          "icon": "crown",
+          "tone": "blue",
+          "entries": [
+            { "idx": 1, "term": 1, "cmd": "SET a=1", "state": "committed" },
+            { "idx": 2, "term": 1, "cmd": "SET b=2", "state": "committed" },
+            { "idx": 3, "term": 2, "cmd": "SET x=9", "state": "committed" },
+            { "idx": 4, "term": 2, "cmd": "SET y=7", "state": "uncommitted" }
+          ]
+        },
+        {
+          "label": "Follower F1 MR",
+          "role": "网卡无感知直写",
+          "icon": "server",
+          "tone": "amber",
+          "entries": [
+            { "idx": 1, "term": 1, "cmd": "SET a=1", "state": "committed" },
+            { "idx": 2, "term": 1, "cmd": "SET b=2", "state": "committed" },
+            { "idx": 3, "term": 1, "cmd": "被 L1 覆盖!", "state": "conflict" },
+            { "idx": 4, "term": 2, "cmd": "SET y=7", "state": "ghost" }
+          ]
+        }
+      ],
+      "callout": "致命根因：单边 RDMA Write 不经过 Follower CPU 校验 Term，L1 复苏发出的滞后 DMA 直接踩烂 #3 已提交槽位！"
+    },
+    {
+      "label": "场景 B（Mu 破局）：切主前由 Follower 本地执行 ModifyQP 吊销 L1 写权，硬件在网卡入口一刀拦截",
+      "replicas": [
+        {
+          "label": "旧 Leader L1",
+          "role": "QP 写权已吊销",
+          "icon": "crash",
+          "tone": "slate",
+          "entries": [
+            { "idx": 1, "term": 1, "cmd": "SET a=1", "state": "committed" },
+            { "idx": 2, "term": 1, "cmd": "SET b=2", "state": "committed" },
+            { "idx": 3, "term": 1, "cmd": "Write→NAK拒", "state": "ghost" }
+          ]
+        },
+        {
+          "label": "新 Leader L2",
+          "role": "获授独占 WRITE 权",
+          "icon": "crown",
+          "tone": "green",
+          "entries": [
+            { "idx": 1, "term": 1, "cmd": "SET a=1", "state": "committed" },
+            { "idx": 2, "term": 1, "cmd": "SET b=2", "state": "committed" },
+            { "idx": 3, "term": 2, "cmd": "SET x=9", "state": "committed" },
+            { "idx": 4, "term": 2, "cmd": "SET y=7", "state": "committed" }
+          ]
+        },
+        {
+          "label": "Follower F1 MR",
+          "role": "RNIC 硬件级门卫",
+          "icon": "bolt",
+          "tone": "teal",
+          "entries": [
+            { "idx": 1, "term": 1, "cmd": "SET a=1", "state": "committed" },
+            { "idx": 2, "term": 1, "cmd": "SET b=2", "state": "committed" },
+            { "idx": 3, "term": 2, "cmd": "SET x=9", "state": "committed" },
+            { "idx": 4, "term": 2, "cmd": "SET y=7", "state": "committed" }
+          ]
+        }
+      ],
+      "callout": "硬件 Fencing 生效：RNIC 检查 L1 对应 Queue Pair 已无 REMOTE_WRITE 标志，直接丢弃报文并回 Remote Access Error。"
+    }
+  ],
+  "note": "示意图，对照 OSDI 2020 Mu 论文中单边 RDMA 复制的并发写风险与 QP 权限吊销机制；场景 A 中“!”为状态标签示意。"
+}

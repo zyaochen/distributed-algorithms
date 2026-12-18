@@ -1,0 +1,2659 @@
+/* ==========================================================================
+   《分布式算法演进录》手绘交互游乐场 · Core App (Zero-CDN Pure ES6 + Sketch SVG)
+   8 Interactive Modules:
+     01. Raft Figure 8 幽灵覆盖 (DIST-06)
+     02. Pre-Vote 孤岛选主风暴 (DIST-06)
+     03. Redlock + GC 停顿与 Fencing Token (DIST-14)
+     04. 2PC 协调者阻塞 vs 3PC 分区脑裂 (DIST-12)
+     05. 一致性哈希、虚拟节点与 Jump Hash (DIST-09)
+     06. S3 原生 CAS 无盘共识 vs Multi-Raft 账本实验室 (DIST-20)
+     07. Mini-DST 浏览器混沌猎雷台 + Python 实测轨迹回放 (DIST-06/07/18)
+     08. TLA+ 工业魔改反例播放器 · 真实 OpenJDK TLC 轨迹 (DIST-07/13/18)
+   ========================================================================== */
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+
+  /* -- Deterministic Sketch Helpers (Stable per-shape seed, zero flicker) -- */
+
+  function hashSeed(str) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h || 1;
+  }
+
+  function mkRng(seed) {
+    let a = (typeof seed === "string" ? hashSeed(seed) : seed) >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function f1(n) {
+    return Math.round(n * 10) / 10;
+  }
+
+  function toneVar(tone, part) {
+    const t = tone || "slate";
+    return `var(--${t}-${part})`;
+  }
+
+  function sketchLine(x1, y1, x2, y2, opts) {
+    const o = opts || {};
+    const rng = mkRng(o.seed || `L:${x1}:${y1}:${x2}:${y2}`);
+    const j = o.jitter != null ? o.jitter : 1.4;
+    const stroke = o.stroke || "var(--ink)";
+    const sw = o.width || 2;
+    const dash = o.dashed ? ` stroke-dasharray="${o.dashed === true ? "6 5" : o.dashed}"` : "";
+    const mx = (x1 + x2) / 2 + (rng() - 0.5) * j * 2.2;
+    const my = (y1 + y2) / 2 + (rng() - 0.5) * j * 2.2;
+    const p1 = `M ${f1(x1 + (rng() - 0.5) * j)} ${f1(y1 + (rng() - 0.5) * j)} Q ${f1(mx)} ${f1(my)} ${f1(x2 + (rng() - 0.5) * j)} ${f1(y2 + (rng() - 0.5) * j)}`;
+    let out = `<path d="${p1}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round"${dash}/>`;
+    if (!o.single && !o.dashed) {
+      const mx2 = (x1 + x2) / 2 + (rng() - 0.5) * j * 2.4;
+      const my2 = (y1 + y2) / 2 + (rng() - 0.5) * j * 2.4;
+      const p2 = `M ${f1(x1 + (rng() - 0.5) * j)} ${f1(y1 + (rng() - 0.5) * j)} Q ${f1(mx2)} ${f1(my2)} ${f1(x2 + (rng() - 0.5) * j)} ${f1(y2 + (rng() - 0.5) * j)}`;
+      out += `<path d="${p2}" fill="none" stroke="${stroke}" stroke-width="${f1(sw * 0.65)}" stroke-opacity="0.45" stroke-linecap="round"/>`;
+    }
+    return out;
+  }
+
+  function sketchArrow(x1, y1, x2, y2, opts) {
+    const o = opts || {};
+    const stroke = o.stroke || "var(--ink)";
+    const sw = o.width || 2;
+    const head = o.head || 9;
+    const ang = Math.atan2(y2 - y1, x2 - x1);
+    const ex = x2 - Math.cos(ang) * 3;
+    const ey = y2 - Math.sin(ang) * 3;
+    const h1x = x2 - Math.cos(ang - 0.45) * head;
+    const h1y = y2 - Math.sin(ang - 0.45) * head;
+    const h2x = x2 - Math.cos(ang + 0.45) * head;
+    const h2y = y2 - Math.sin(ang + 0.45) * head;
+    return (
+      sketchLine(x1, y1, ex, ey, o) +
+      `<path d="M ${f1(h1x)} ${f1(h1y)} L ${f1(x2)} ${f1(y2)} L ${f1(h2x)} ${f1(h2y)}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`
+    );
+  }
+
+  function sketchRect(x, y, w, h, opts) {
+    const o = opts || {};
+    const rng = mkRng(o.seed || `R:${x}:${y}:${w}:${h}`);
+    const j = o.jitter != null ? o.jitter : 1.3;
+    const fill = o.fill || "var(--paper-card)";
+    const stroke = o.stroke || "var(--ink)";
+    const sw = o.width || 2;
+    const rx = o.rx != null ? o.rx : 8;
+    const dash = o.dashed ? ` stroke-dasharray="${o.dashed === true ? "6 4" : o.dashed}"` : "";
+    const cls = o.cls ? ` class="${o.cls}"` : "";
+    const data = o.data || "";
+    const dx1 = (rng() - 0.5) * j;
+    const dy1 = (rng() - 0.5) * j;
+    const dx2 = (rng() - 0.5) * j;
+    const dy2 = (rng() - 0.5) * j;
+    let out = `<g${cls}${data}>`;
+    if (o.shadow) {
+      out += `<rect x="${f1(x + 3.5)}" y="${f1(y + 3.5)}" width="${f1(w)}" height="${f1(h)}" rx="${rx}" fill="var(--shadow-ink)"/>`;
+    }
+    out += `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dash}/>`;
+    if (!o.dashed) {
+      out += `<rect x="${f1(x + dx1)}" y="${f1(y + dy1)}" width="${f1(w + dx2)}" height="${f1(h + dy2)}" rx="${rx}" fill="none" stroke="${stroke}" stroke-width="${f1(sw * 0.55)}" stroke-opacity="0.38"/>`;
+    }
+    out += `</g>`;
+    return out;
+  }
+
+  function sketchCircle(cx, cy, r, opts) {
+    const o = opts || {};
+    const rng = mkRng(o.seed || `C:${cx}:${cy}:${r}`);
+    const fill = o.fill || "var(--paper-card)";
+    const stroke = o.stroke || "var(--ink)";
+    const sw = o.width || 2.2;
+    const dash = o.dashed ? ` stroke-dasharray="${o.dashed === true ? "5 4" : o.dashed}"` : "";
+    const cls = o.cls ? ` class="${o.cls}"` : "";
+    const data = o.data || "";
+    const ox = (rng() - 0.5) * 1.6;
+    const oy = (rng() - 0.5) * 1.6;
+    let out = `<g${cls}${data}>`;
+    if (o.shadow) {
+      out += `<circle cx="${f1(cx + 3)}" cy="${f1(cy + 3.5)}" r="${f1(r)}" fill="var(--shadow-ink)"/>`;
+    }
+    out += `<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r)}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dash}/>`;
+    if (!o.dashed) {
+      out += `<ellipse cx="${f1(cx + ox)}" cy="${f1(cy + oy)}" rx="${f1(r + (rng() - 0.5) * 1.4)}" ry="${f1(r + (rng() - 0.5) * 1.4)}" fill="none" stroke="${stroke}" stroke-width="${f1(sw * 0.55)}" stroke-opacity="0.4"/>`;
+    }
+    out += `</g>`;
+    return out;
+  }
+
+  function svgText(x, y, text, opts) {
+    const o = opts || {};
+    const anchor = o.anchor || "middle";
+    const size = o.size || 13;
+    const weight = o.weight || 600;
+    const fill = o.fill || "var(--ink)";
+    const fam =
+      o.mono ? "var(--font-mono)" : o.hand ? "var(--font-hand)" : "var(--font-ui)";
+    return `<text x="${f1(x)}" y="${f1(y)}" text-anchor="${anchor}" font-family="${fam}" font-size="${size}" font-weight="${weight}" fill="${fill}">${esc(text)}</text>`;
+  }
+
+  function wrapSvg(vbW, vbH, inner) {
+    return `<div class="svg-stage-wrap"><svg viewBox="0 0 ${vbW} ${vbH}" width="100%" role="img">${inner}</svg></div>`;
+  }
+
+  function renderStatusCard(statusKind, title, badge, metrics) {
+    const cells = (metrics || [])
+      .map(
+        (m) =>
+          `<div class="metric-box"><div class="metric-label">${esc(m.label)}</div><div class="metric-val ${m.cls || ""}">${esc(m.val)}</div></div>`
+      )
+      .join("");
+    return `
+      <div class="panel-heading"><span>实时不变量仪表盘</span></div>
+      <div class="status-stamp ${statusKind}">
+        <span>${esc(title)}</span>
+        <span class="stamp-badge">${esc(badge)}</span>
+      </div>
+      <div class="metrics-grid">${cells}</div>
+    `;
+  }
+
+  function renderExplainer(title, htmlBody, chapterHref, chapterLabel) {
+    return `
+      <h3 class="sticky-title">${esc(title)}</h3>
+      <div class="sticky-body">${htmlBody}</div>
+      <div class="chapter-link-row">
+        <span style="font-size:11.5px;color:var(--ink-muted);">对照原书深入推导</span>
+        <a class="chapter-link" href="${chapterHref}">${esc(chapterLabel)} →</a>
+      </div>
+    `;
+  }
+
+  /* -- Global App State ---------------------------------------------------- */
+
+  const appState = {
+    tab: 0,
+    playing: false,
+    timer: null,
+    speedMs: 1000,
+    traces: null,
+    tracesLoaded: false,
+    tracesError: false,
+  };
+
+  function stopPlayback() {
+    appState.playing = false;
+    if (appState.timer) {
+      clearInterval(appState.timer);
+      appState.timer = null;
+    }
+    const btn = $("btn-play");
+    if (btn) btn.textContent = "播放";
+  }
+
+  function setPlaybackUI(stepIdx, totalSteps, enabled) {
+    const bar = $("playback-bar");
+    if (!bar) return;
+    bar.classList.toggle("hidden", !enabled);
+    if (!enabled) return;
+    const maxIdx = Math.max(0, totalSteps - 1);
+    const slider = $("timeline-slider");
+    slider.min = "0";
+    slider.max = String(maxIdx);
+    slider.value = String(Math.min(stepIdx, maxIdx));
+    $("timeline-counter").textContent = `${Math.min(stepIdx + 1, totalSteps)} / ${totalSteps}`;
+  }
+
+  function setCaption(text, isAlert) {
+    const el = $("stage-caption");
+    if (!text) {
+      el.classList.add("hidden");
+      el.classList.remove("alert");
+      el.textContent = "";
+      return;
+    }
+    el.classList.remove("hidden");
+    el.classList.toggle("alert", !!isAlert);
+    el.textContent = text;
+  }
+
+  /* ========================================================================
+     TAB 1: Raft Figure 8 幽灵覆盖 (DIST-06)
+     ======================================================================== */
+
+  const tab0 = {
+    mode: "naive", // "naive" | "raft542"
+    step: 0,
+    getFrames() {
+      const naiveFrames = [
+        {
+          tag: "(a) T2 写入与部分复制",
+          leader: "S1",
+          crashed: [],
+          commitIdx: 1,
+          violated: false,
+          logs: {
+            S1: [{ t: 1, k: "x=1" }, { t: 2, k: "y=2" }],
+            S2: [{ t: 1, k: "x=1" }, { t: 2, k: "y=2" }],
+            S3: [{ t: 1, k: "x=1" }],
+            S4: [{ t: 1, k: "x=1" }],
+            S5: [{ t: 1, k: "x=1" }],
+          },
+          caption: "S1 在 Term 2 当选 Leader，将槽位 #2 (T2, y=2) 复制到 S2（共 2/5，尚未过半）。",
+          note: "一切正常开始：槽位 #1 (T1, x=1) 已在全集群提交；槽位 #2 (T2, y=2) 目前仅落在 S1 与 S2。",
+        },
+        {
+          tag: "(b) S1 崩溃，S5 在 T3 写入冲突日志",
+          leader: "S5",
+          crashed: ["S1"],
+          commitIdx: 1,
+          violated: false,
+          logs: {
+            S1: [{ t: 1, k: "x=1" }, { t: 2, k: "y=2" }],
+            S2: [{ t: 1, k: "x=1" }, { t: 2, k: "y=2" }],
+            S3: [{ t: 1, k: "x=1" }],
+            S4: [{ t: 1, k: "x=1" }],
+            S5: [{ t: 1, k: "x=1" }, { t: 3, k: "y=9" }],
+          },
+          caption: "S1 崩溃；S5 拿到 S3/S4/S5 三票在 Term 3 当选，在槽位 #2 写入 (T3, y=9)，尚未复制到他人即崩溃。",
+          note: "注意冲突已埋下：S1/S2 的 #2 是 (T2, y=2)，而 S5 的 #2 是更高任期的 (T3, y=9)。",
+        },
+        {
+          tag: "(c) S1 复活于 T4，补齐 #2 到 3/5 并误提交！",
+          leader: "S1",
+          crashed: ["S5"],
+          commitIdx: 2,
+          violated: false,
+          warn: true,
+          logs: {
+            S1: [{ t: 1, k: "x=1" }, { t: 2, k: "y=2", ghost: true }],
+            S2: [{ t: 1, k: "x=1" }, { t: 2, k: "y=2", ghost: true }],
+            S3: [{ t: 1, k: "x=1" }, { t: 2, k: "y=2", ghost: true }],
+            S4: [{ t: 1, k: "x=1" }],
+            S5: [{ t: 1, k: "x=1" }, { t: 3, k: "y=9" }],
+          },
+          caption: "危险！S1 重启并在 Term 4 拿 S1/S2/S3/S4 选票当选，把旧任期 #2 (T2, y=2) 补复制到 S3（3/5 多数派），朴素规则立刻宣布 y=2 已提交！",
+          note: "致命漏洞触发前夜：S1 仅仅因为数出 3/5 副本，就提交了前任期 T2 的条目，却没有提交任何当前任期 T4 的条目。",
+        },
+        {
+          tag: "(d) S1 再次崩溃，S5 复活凭 T3 赢选票并覆盖已提交日志！",
+          leader: "S5",
+          crashed: ["S1"],
+          commitIdx: 2,
+          violated: true,
+          logs: {
+            S1: [{ t: 1, k: "x=1" }, { t: 2, k: "y=2", ghost: true }],
+            S2: [{ t: 1, k: "x=1" }, { t: 3, k: "y=9", conflict: true }],
+            S3: [{ t: 1, k: "x=1" }, { t: 3, k: "y=9", conflict: true }],
+            S4: [{ t: 1, k: "x=1" }, { t: 3, k: "y=9", conflict: true }],
+            S5: [{ t: 1, k: "x=1" }, { t: 3, k: "y=9", conflict: true }],
+          },
+          caption: "SAFETY VIOLATION！S5 末条任期 T3 > S2/S3 的 T2，合法赢得 S2/S3/S4/S5 四票当选 T5 Leader，强行把已向客户端确认提交的 y=2 覆写成 y=9！",
+          note: "这就是 Ongaro 论文 Figure 8 的经典幽灵覆盖——ClickHouse Keeper #134150 跨任期残留 match_index 亦会产生同构灾难。",
+        },
+      ];
+      const safeFrames = [
+        naiveFrames[0],
+        naiveFrames[1],
+        {
+          tag: "(c) Raft §5.4.2：S1 在 T4 拒绝仅靠计数提交旧任期 T2 条目",
+          leader: "S1",
+          crashed: ["S5"],
+          commitIdx: 1,
+          violated: false,
+          logs: {
+            S1: [{ t: 1, k: "x=1" }, { t: 2, k: "y=2" }, { t: 4, k: "no-op", cur: true }],
+            S2: [{ t: 1, k: "x=1" }, { t: 2, k: "y=2" }, { t: 4, k: "no-op", cur: true }],
+            S3: [{ t: 1, k: "x=1" }, { t: 2, k: "y=2" }, { t: 4, k: "no-op", cur: true }],
+            S4: [{ t: 1, k: "x=1" }],
+            S5: [{ t: 1, k: "x=1" }, { t: 3, k: "y=9" }],
+          },
+          caption: "Raft §5.4.2 生效：S1 禁止直接提交 T2 条目，必须先在槽位 #3 复制当前任期 T4 的 no-op 到多数派（S1/S2/S3）。",
+          note: "直到 #3 (T4, no-op) 落满 3/5 节点，S1 才将 commitIndex 一次性推进到 3，顺带「间接提交」了前缀里的 #2 (T2, y=2)。",
+        },
+        {
+          tag: "(d) S1 崩溃后 S5 竞选：T3 < T4 惨败，已提交条目固若金汤",
+          leader: "S2",
+          crashed: ["S1"],
+          commitIdx: 3,
+          violated: false,
+          logs: {
+            S1: [{ t: 1, k: "x=1" }, { t: 2, k: "y=2" }, { t: 4, k: "no-op", cur: true }],
+            S2: [{ t: 1, k: "x=1" }, { t: 2, k: "y=2" }, { t: 4, k: "no-op", cur: true }],
+            S3: [{ t: 1, k: "x=1" }, { t: 2, k: "y=2" }, { t: 4, k: "no-op", cur: true }],
+            S4: [{ t: 1, k: "x=1" }, { t: 2, k: "y=2" }, { t: 4, k: "no-op", cur: true }],
+            S5: [{ t: 1, k: "x=1" }, { t: 3, k: "y=9" }],
+          },
+          caption: "安全守住！S5 尝试竞选但末条任期 T3 < S2/S3 的 T4，仅获 S4/S5 两票落选；拥有完整日志的 S2 当选并覆写 S5 的孤儿 T3 条目。",
+          note: "日志匹配 + 当前任期提交规则联手封死了 S5 的当选路径，StateMachineSafety 100% 成立。",
+        },
+      ];
+      return this.mode === "naive" ? naiveFrames : safeFrames;
+    },
+    render() {
+      const frames = this.getFrames();
+      this.step = Math.max(0, Math.min(this.step, frames.length - 1));
+      const f = frames[this.step];
+
+      $("stage-title").textContent = "Raft Figure 8 幽灵覆盖对比实验";
+      $("stage-subtitle").textContent =
+        this.mode === "naive"
+          ? "当前模式：朴素多数派计数（关闭 §5.4.2，按副本数直接提交旧任期日志）"
+          : "当前模式：标准 Raft §5.4.2（仅允许按计数提交当前任期日志，间接锁死旧任期）";
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:${f.violated ? "var(--red-stroke)" : "var(--blue-stroke)"}">${esc(f.tag)}</span>`;
+
+      const W = 760;
+      const H = 415;
+      let svg = "";
+
+      // Top mini-cluster status strip
+      const nodes = ["S1", "S2", "S3", "S4", "S5"];
+      nodes.forEach((n, i) => {
+        const cx = 105 + i * 138;
+        const cy = 54;
+        const dead = f.crashed.includes(n);
+        const isL = f.leader === n;
+        const fill = dead ? "var(--slate-fill)" : isL ? "var(--amber-fill)" : "var(--blue-fill)";
+        const stroke = dead ? "var(--slate-stroke)" : isL ? "var(--amber-stroke)" : "var(--blue-stroke)";
+        svg += sketchCircle(cx, cy, 28, {
+          seed: `f8-n-${n}`,
+          fill,
+          stroke,
+          dashed: dead,
+          shadow: !dead,
+        });
+        svg += svgText(cx, cy + 4, n, { size: 15, weight: 700, fill: dead ? "var(--ink-muted)" : "var(--ink)" });
+        const roleTxt = dead ? "CRASHED" : isL ? "LEADER" : "Follower";
+        svg += svgText(cx, cy + 44, roleTxt, {
+          size: 11,
+          mono: true,
+          fill: dead ? "var(--red-stroke)" : isL ? "var(--amber-stroke)" : "var(--ink-muted)",
+        });
+        if (dead) {
+          svg += sketchLine(cx - 18, cy - 18, cx + 18, cy + 18, { stroke: "var(--red-stroke)", width: 2.6, single: true });
+          svg += sketchLine(cx + 18, cy - 18, cx - 18, cy + 18, { stroke: "var(--red-stroke)", width: 2.6, single: true });
+        }
+      });
+
+      // Divider
+      svg += sketchLine(24, 115, W - 24, 115, { stroke: "var(--paper-border)", width: 1.5, dashed: true });
+      svg += svgText(36, 138, "各节点持久化日志纸带（槽位 #1 ~ #3）", { anchor: "start", size: 13.5, hand: true });
+      svg += svgText(W - 30, 138, `commitIndex = ${f.commitIdx}`, {
+        anchor: "end",
+        size: 12.5,
+        mono: true,
+        fill: f.violated ? "var(--red-stroke)" : "var(--green-stroke)",
+      });
+
+      // Log tapes per node
+      const slotW = 148;
+      const slotH = 38;
+      const startX = 115;
+      nodes.forEach((n, rowIdx) => {
+        const y = 156 + rowIdx * 50;
+        const dead = f.crashed.includes(n);
+        svg += svgText(58, y + 24, n + (f.leader === n ? " ★" : ""), {
+          size: 14,
+          weight: 700,
+          mono: true,
+          fill: dead ? "var(--ink-muted)" : f.leader === n ? "var(--amber-stroke)" : "var(--ink)",
+        });
+        const entries = f.logs[n] || [];
+        for (let s = 0; s < 3; s++) {
+          const sx = startX + s * (slotW + 16);
+          const e = entries[s];
+          if (!e) {
+            svg += sketchRect(sx, y, slotW, slotH, {
+              seed: `f8-e-${n}-${s}`,
+              fill: "var(--paper-panel)",
+              stroke: "var(--paper-border)",
+              dashed: true,
+              width: 1.4,
+            });
+            svg += svgText(sx + slotW / 2, y + 23, `#${s + 1} (空)`, { size: 11.5, mono: true, fill: "var(--ink-muted)" });
+          } else {
+            let tone = e.t === 1 ? "green" : e.t === 2 ? "blue" : e.t === 3 ? "purple" : "teal";
+            if (e.conflict) tone = "red";
+            else if (e.ghost) tone = "amber";
+            svg += sketchRect(sx, y, slotW, slotH, {
+              seed: `f8-c-${n}-${s}-${e.t}`,
+              fill: toneVar(tone, "fill"),
+              stroke: toneVar(tone, "stroke"),
+              width: e.conflict || e.ghost ? 2.6 : 1.8,
+              shadow: !!(e.conflict || e.cur),
+            });
+            svg += svgText(sx + slotW / 2, y + 17, `#${s + 1}  T${e.t} · ${e.k}`, {
+              size: 12.5,
+              mono: true,
+              weight: 700,
+              fill: toneVar(tone, "text"),
+            });
+            const sub = e.conflict
+              ? "已覆写旧提交!"
+              : e.ghost
+              ? "误标 Committed"
+              : e.cur
+              ? "本任期锁前缀"
+              : s + 1 <= f.commitIdx
+              ? "Committed"
+              : "Uncommitted";
+            svg += svgText(sx + slotW / 2, y + 32, sub, {
+              size: 10.5,
+              fill: e.conflict ? "var(--red-stroke)" : "var(--ink-muted)",
+            });
+          }
+        }
+      });
+
+      // Commit line marker
+      const commitX = startX + f.commitIdx * (slotW + 16) - 8;
+      svg += sketchLine(commitX, 148, commitX, H - 10, {
+        stroke: f.violated ? "var(--red-stroke)" : "var(--green-stroke)",
+        width: 2.2,
+        dashed: "7 4",
+      });
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(f.caption, f.violated);
+      setPlaybackUI(this.step, frames.length, true);
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        f.violated ? "violated" : f.warn ? "warn" : "ok",
+        f.violated ? "StateMachineSafety 击穿" : f.warn ? "危险：提交了旧任期条目" : "StateMachineSafety 成立",
+        f.violated ? "VIOLATED" : f.warn ? "AT RISK" : "OK",
+        [
+          { label: "当前 Leader", val: f.leader, cls: "blue" },
+          { label: "Commit 游标", val: `#${f.commitIdx}`, cls: f.violated ? "red" : "green" },
+          { label: "规则开关", val: this.mode === "naive" ? "朴素计数" : "Raft §5.4.2", cls: this.mode === "naive" ? "red" : "green" },
+          { label: "S5 选票预测", val: this.mode === "naive" ? "4/5 胜出" : "2/5 落选", cls: this.mode === "naive" ? "red" : "green" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>提交规则开关</span></div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>选择提交判定规则</span></div>
+          <div class="seg-control">
+            <button class="seg-btn ${this.mode === "naive" ? "active danger-active" : ""}" data-f8-mode="naive" type="button">朴素多数派计数 (漏洞)</button>
+            <button class="seg-btn ${this.mode === "raft542" ? "active green-active" : ""}" data-f8-mode="raft542" type="button">Raft §5.4.2 护栏</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>快速跳到关键帧</span></div>
+          <div class="btn-row">
+            <button class="action-btn" data-f8-jump="2" type="button">跳到 (c) 临界点</button>
+            <button class="action-btn danger" data-f8-jump="3" type="button">跳到 (d) 终局判决</button>
+          </div>
+        </div>
+      `;
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "为什么不能靠副本数直接提交旧任期日志？",
+        `<p>${esc(f.note)}</p>
+         <ul>
+           <li><strong>根因</strong>：Raft 选主只比较「最后一条日志的任期与长度」，并不感知谁曾凑齐过旧任期多数派。</li>
+           <li><strong>工业映射</strong>：ClickHouse Keeper <code>#134150</code> 忘记在换主时清空 <code>match_index</code>，也会构造出同样提前提交并被覆写的事故（见 Tab 07 实时猎雷）。</li>
+         </ul>`,
+        "../06-raft-design/",
+        "DIST-06 Raft 四个暗礁"
+      );
+
+      $("controls-panel").querySelectorAll("[data-f8-mode]").forEach((b) => {
+        b.onclick = () => {
+          stopPlayback();
+          this.mode = b.dataset.f8Mode;
+          this.render();
+        };
+      });
+      $("controls-panel").querySelectorAll("[data-f8-jump]").forEach((b) => {
+        b.onclick = () => {
+          stopPlayback();
+          this.step = Number(b.dataset.f8Jump);
+          this.render();
+        };
+      });
+    },
+    next() {
+      const len = this.getFrames().length;
+      if (this.step < len - 1) this.step++;
+      else stopPlayback();
+      this.render();
+    },
+    prev() {
+      if (this.step > 0) this.step--;
+      this.render();
+    },
+    seek(i) {
+      this.step = i;
+      this.render();
+    },
+    reset() {
+      stopPlayback();
+      this.step = 0;
+      this.render();
+    },
+  };
+
+  /* ========================================================================
+     TAB 2: Pre-Vote 孤岛选主风暴 (DIST-06)
+     ======================================================================== */
+
+  const tab1 = {
+    preVote: false,
+    tick: 0,
+    isolated: new Set(["S4"]),
+    clusterTerm: 1,
+    leader: "S0",
+    stepdowns: 0,
+    nodes: {},
+    history: [],
+    lastMsg: "点击 SVG 上任意 Follower 节点可剪断/恢复连线，或点「推进 1 Tick」观察任期飙升。",
+    initSim() {
+      this.tick = 0;
+      this.clusterTerm = 1;
+      this.leader = "S0";
+      this.stepdowns = 0;
+      this.nodes = {};
+      ["S0", "S1", "S2", "S3", "S4"].forEach((n) => {
+        this.nodes[n] = {
+          term: 1,
+          role: n === "S0" ? "Leader" : "Follower",
+          lastSent: "",
+        };
+      });
+      this.history = [{ tick: 0, maxTerm: 1, clusterTerm: 1 }];
+      this.lastMsg = "初始稳态：S0 为 Term 1 健康 Leader；S4 已被剪断网线成为网络孤岛。";
+    },
+    toggleIsolate(n) {
+      if (n === this.leader && !this.isolated.has(n)) {
+        this.lastMsg = "提示：请隔离 Follower 节点（S1~S4）以演示孤岛返场打断健康 Leader。";
+        this.render();
+        return;
+      }
+      if (this.isolated.has(n)) {
+        this.isolated.delete(n);
+        const nt = this.nodes[n].term;
+        if (nt > this.clusterTerm) {
+          this.clusterTerm = nt;
+          this.stepdowns++;
+          this.nodes[this.leader].role = "Follower";
+          this.nodes[this.leader].term = nt;
+          Object.keys(this.nodes).forEach((k) => {
+            if (!this.isolated.has(k)) {
+              this.nodes[k].term = nt;
+              this.nodes[k].role = k === "S1" ? "Leader" : "Follower";
+            }
+          });
+          this.leader = "S1";
+          this.lastMsg = `风暴引爆！孤岛 ${n} 携带高任期 T${nt} 回归，迫使健康主 S0 立刻退位并触发全集群重选（新主 S1 @ T${nt}）！`;
+        } else {
+          this.nodes[n].role = "Follower";
+          this.nodes[n].term = this.clusterTerm;
+          this.lastMsg = `分区愈合：${n} 回归集群，因任期 T${nt} 未膨胀，健康主 ${this.leader} 毫发无损！`;
+        }
+      } else {
+        this.isolated.add(n);
+        this.lastMsg = `剪断网线：${n} 被隔离开多数派，收不到 ${this.leader} 心跳。`;
+      }
+      this.render();
+    },
+    stepTick() {
+      this.tick++;
+      let anyBump = false;
+      this.isolated.forEach((n) => {
+        if (this.preVote) {
+          this.nodes[n].role = "PreCandidate";
+          this.nodes[n].lastSent = `PreVote(T${this.nodes[n].term + 1}) → 0 票`;
+        } else {
+          this.nodes[n].term += 1;
+          this.nodes[n].role = "Candidate";
+          this.nodes[n].lastSent = `RequestVote(T${this.nodes[n].term}) → 超时`;
+          anyBump = true;
+        }
+      });
+      const maxTerm = Math.max(...Object.values(this.nodes).map((x) => x.term));
+      this.history.push({ tick: this.tick, maxTerm, clusterTerm: this.clusterTerm });
+      if (this.history.length > 26) this.history.shift();
+      if (this.isolated.size === 0) {
+        this.lastMsg = `Tick ${this.tick}：全集群连通，${this.leader} 在 Term ${this.clusterTerm} 稳定广播心跳。`;
+      } else if (this.preVote) {
+        this.lastMsg = `Tick ${this.tick}：Pre-Vote 护栏生效！孤岛节点收不到过半预投票，绝不自增本地 Term（始终锁死在 T${maxTerm}）。`;
+      } else if (anyBump) {
+        this.lastMsg = `Tick ${this.tick}：无 Pre-Vote！孤岛节点选举超时疯狂自增 Term 至 T${maxTerm}，随时准备返场打断健康主！`;
+      }
+      this.render();
+    },
+    render() {
+      if (!this.nodes.S0) this.initSim();
+      const maxTerm = Math.max(...Object.values(this.nodes).map((x) => x.term));
+      const stormRisk = maxTerm > this.clusterTerm;
+
+      $("stage-title").textContent = "Pre-Vote 孤岛选主风暴实验室";
+      $("stage-subtitle").textContent =
+        "点击手绘拓扑上的任意 Follower 节点可剪断/重连网线；观察隔离期间 Term 曲线与恢复瞬间的影响";
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:${this.preVote ? "var(--green-stroke)" : "var(--red-stroke)"}">${this.preVote ? "Pre-Vote: ON" : "Pre-Vote: OFF"}</span>`;
+
+      const W = 760;
+      const H = 420;
+      const cx0 = 230;
+      const cy0 = 200;
+      const R = 132;
+      const names = ["S0", "S1", "S2", "S3", "S4"];
+      const pos = {};
+      names.forEach((n, i) => {
+        const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+        pos[n] = { x: cx0 + R * Math.cos(a), y: cy0 + R * Math.sin(a) };
+      });
+
+      let svg = "";
+      // Links
+      for (let i = 0; i < 5; i++) {
+        for (let j = i + 1; j < 5; j++) {
+          const a = names[i];
+          const b = names[j];
+          const cut = this.isolated.has(a) || this.isolated.has(b);
+          svg += sketchLine(pos[a].x, pos[a].y, pos[b].x, pos[b].y, {
+            seed: `pv-e-${a}-${b}`,
+            stroke: cut ? "var(--red-stroke)" : "var(--paper-border)",
+            width: cut ? 1.2 : 1.5,
+            dashed: cut ? "4 6" : false,
+            single: true,
+          });
+        }
+      }
+
+      // Heartbeat arrows from leader to connected followers
+      names.forEach((n) => {
+        if (n !== this.leader && !this.isolated.has(n)) {
+          const p1 = pos[this.leader];
+          const p2 = pos[n];
+          const dx = p2.x - p1.x;
+          const dy = p2.y - p1.y;
+          const d = Math.hypot(dx, dy) || 1;
+          svg += sketchArrow(
+            p1.x + (dx / d) * 34,
+            p1.y + (dy / d) * 34,
+            p2.x - (dx / d) * 36,
+            p2.y - (dy / d) * 36,
+            { seed: `pv-hb-${n}`, stroke: "var(--teal-stroke)", width: 1.8 }
+          );
+        }
+      });
+
+      // Nodes (clickable)
+      names.forEach((n) => {
+        const p = pos[n];
+        const st = this.nodes[n];
+        const iso = this.isolated.has(n);
+        const isL = n === this.leader;
+        const tone = iso ? (this.preVote ? "amber" : "red") : isL ? "green" : "blue";
+        if (iso) {
+          svg += sketchCircle(p.x, p.y, 40, {
+            seed: `pv-iso-${n}`,
+            fill: "none",
+            stroke: "var(--red-stroke)",
+            dashed: "6 4",
+            width: 1.8,
+          });
+        }
+        svg += sketchCircle(p.x, p.y, 31, {
+          seed: `pv-n-${n}`,
+          fill: toneVar(tone, "fill"),
+          stroke: toneVar(tone, "stroke"),
+          shadow: true,
+          cls: "svg-clickable",
+          data: ` data-pv-node="${n}"`,
+        });
+        svg += `<g class="svg-clickable" data-pv-node="${n}">`;
+        svg += svgText(p.x, p.y - 3, n, { size: 14.5, weight: 700, fill: toneVar(tone, "text") });
+        svg += svgText(p.x, p.y + 14, `T${st.term}`, { size: 12, mono: true, fill: toneVar(tone, "text") });
+        svg += `</g>`;
+        svg += svgText(p.x, p.y + 49, iso ? (this.preVote ? "孤岛(PreVote)" : "孤岛(狂飙Term)") : isL ? "健康 Leader" : "Follower", {
+          size: 11,
+          fill: iso ? "var(--red-stroke)" : "var(--ink-muted)",
+        });
+      });
+
+      // Right chart: Live Term curve
+      const cx = 445;
+      const cy = 58;
+      const cw = 290;
+      const ch = 260;
+      svg += sketchRect(cx, cy, cw, ch, { seed: "pv-chart", fill: "var(--paper-bg)", stroke: "var(--ink)", shadow: true });
+      svg += svgText(cx + cw / 2, cy + 24, "实时 Term 膨胀监控曲线", { size: 13.5, hand: true });
+      const plotX = cx + 38;
+      const plotY = cy + 44;
+      const plotW = cw - 54;
+      const plotH = ch - 80;
+      svg += sketchLine(plotX, plotY + plotH, plotX + plotW, plotY + plotH, { stroke: "var(--ink)", width: 1.5, single: true });
+      svg += sketchLine(plotX, plotY, plotX, plotY + plotH, { stroke: "var(--ink)", width: 1.5, single: true });
+
+      const yMax = Math.max(12, maxTerm + 2);
+      const ptsMax = [];
+      const ptsCluster = [];
+      const hLen = Math.max(1, this.history.length - 1);
+      this.history.forEach((pt, idx) => {
+        const px = plotX + (idx / Math.max(1, hLen)) * plotW;
+        const pyMax = plotY + plotH - (pt.maxTerm / yMax) * plotH;
+        const pyCl = plotY + plotH - (pt.clusterTerm / yMax) * plotH;
+        ptsMax.push(`${f1(px)},${f1(pyMax)}`);
+        ptsCluster.push(`${f1(px)},${f1(pyCl)}`);
+      });
+      if (ptsMax.length > 1) {
+        svg += `<polyline points="${ptsMax.join(" ")}" fill="none" stroke="var(--red-stroke)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+        svg += `<polyline points="${ptsCluster.join(" ")}" fill="none" stroke="var(--green-stroke)" stroke-width="2.2" stroke-dasharray="5 3"/>`;
+      }
+      svg += svgText(plotX - 8, plotY + 6, `T${yMax}`, { anchor: "end", size: 10.5, mono: true, fill: "var(--ink-muted)" });
+      svg += svgText(plotX - 8, plotY + plotH, "T0", { anchor: "end", size: 10.5, mono: true, fill: "var(--ink-muted)" });
+      svg += svgText(cx + 85, cy + ch - 12, "— 孤岛最高 Term", { size: 11, fill: "var(--red-stroke)" });
+      svg += svgText(cx + 215, cy + ch - 12, "-- 集群主 Term", { size: 11, fill: "var(--green-stroke)" });
+
+      // Hint strip
+      svg += svgText(cx0, H - 14, "提示：直接点击任意 Follower 圆形节点切换断网 / 恢复分区", { size: 12, fill: "var(--ink-muted)" });
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(this.lastMsg, stormRisk || this.stepdowns > 0);
+      setPlaybackUI(this.tick, Math.max(this.tick + 1, 20), true);
+
+      $("stage-host").querySelectorAll("[data-pv-node]").forEach((el) => {
+        el.onclick = () => this.toggleIsolate(el.dataset.pvNode);
+      });
+
+      const statusKind = this.stepdowns > 0 ? "violated" : stormRisk ? "warn" : "ok";
+      $("invariant-panel").innerHTML = renderStatusCard(
+        statusKind,
+        this.stepdowns > 0 ? "健康主已被迫退位" : stormRisk ? "孤岛任期正在飙升" : "集群 Term 零扰动",
+        this.stepdowns > 0 ? "DISRUPTED" : stormRisk ? "RISK" : "STABLE",
+        [
+          { label: "孤岛最高 Term", val: `T${maxTerm}`, cls: maxTerm > this.clusterTerm ? "red" : "green" },
+          { label: "健康主 Term", val: `T${this.clusterTerm}`, cls: "blue" },
+          { label: "非必要切主次数", val: String(this.stepdowns), cls: this.stepdowns > 0 ? "red" : "green" },
+          { label: "隔离节点", val: this.isolated.size ? [...this.isolated].join(",") : "无", cls: "amber" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>分区与 Pre-Vote 控制台</span></div>
+        <div class="ctrl-group">
+          <label class="toggle-row">
+            <span><strong>开启 Pre-Vote 护栏</strong>（先预询再加 Term）</span>
+            <input id="pv-toggle" type="checkbox" ${this.preVote ? "checked" : ""}/>
+          </label>
+        </div>
+        <div class="ctrl-group">
+          <div class="btn-row">
+            <button id="pv-tick-btn" class="action-btn primary" type="button">推进 +1 Tick</button>
+            <button id="pv-fast-btn" class="action-btn amber" type="button">快进 +10 Ticks</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <div class="btn-row">
+            <button id="pv-heal-btn" class="action-btn ${stormRisk ? "danger" : "green"}" type="button">${this.isolated.size ? "恢复全网分区（看返场冲击）" : "重新隔离 S4"}</button>
+          </div>
+        </div>
+      `;
+
+      $("pv-toggle").onchange = (e) => {
+        this.preVote = e.target.checked;
+        this.initSim();
+        this.render();
+      };
+      $("pv-tick-btn").onclick = () => this.stepTick();
+      $("pv-fast-btn").onclick = () => {
+        for (let i = 0; i < 10; i++) this.stepTick();
+      };
+      $("pv-heal-btn").onclick = () => {
+        if (this.isolated.size) {
+          [...this.isolated].forEach((n) => this.toggleIsolate(n));
+        } else {
+          this.toggleIsolate("S4");
+        }
+      };
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "Pre-Vote 如何用 1 次免费预询消灭 Term 风暴？",
+        `<p>在 2014 论文初版里，被网络隔绝的 Follower 收不到心跳就不断自增 <code>currentTerm</code>。等网线接回时，它带着极高的 Term 广播 <code>RequestVote</code>，哪怕自己日志很旧选不上，也会立刻把健康 Leader 逼退位。</p>
+         <p><strong>Pre-Vote 护栏</strong>：Candidate 先发不加 Term 的 <code>PreVote(term+1)</code>；只有拿到多数派认可且对方认为原主已超时，才真正自增 <code>currentTerm</code>。</p>`,
+        "../06-raft-design/",
+        "DIST-06 Pre-Vote 与 CheckQuorum"
+      );
+    },
+    next() {
+      this.stepTick();
+    },
+    prev() {
+      this.reset();
+    },
+    seek() {
+      this.stepTick();
+    },
+    reset() {
+      stopPlayback();
+      this.isolated = new Set(["S4"]);
+      this.initSim();
+      this.render();
+    },
+  };
+
+  /* ========================================================================
+     TAB 3: Redlock + GC 停顿覆写与 Fencing Token (DIST-14)
+     ======================================================================== */
+
+  const tab2 = {
+    gcSec: 15,
+    ttlSec: 10,
+    fencing: false,
+    step: 0,
+    getEvents() {
+      const expired = this.gcSec > this.ttlSec;
+      const steps = [
+        {
+          t: 0,
+          label: "t=0s：Client 1 获取锁（TTL=10s, Token=#33）",
+          c1State: "持锁 Token #33",
+          c2State: "等待中",
+          storeVal: "init",
+          storeTok: 32,
+          violated: false,
+          blocked: false,
+          desc: "Client 1 向锁服务成功申请租约，拿到单调递增 Fencing Token = 33，有效期 10 秒。",
+        },
+        {
+          t: 2,
+          label: `t=2s：Client 1 遭遇 ${this.gcSec}s Full GC 停顿（STW）`,
+          c1State: `GC 冻结 ${this.gcSec}s`,
+          c2State: "等待锁释放",
+          storeVal: "init",
+          storeTok: 32,
+          violated: false,
+          blocked: false,
+          desc: `Client 1 刚检查完「本地锁还没过期」，JVM 立刻进入 ${this.gcSec} 秒 Stop-The-World Full GC，整个进程冻结。`,
+        },
+        {
+          t: 10,
+          label: expired ? "t=10s：锁 TTL 到期，Client 2 合法拿锁（Token=#34）并写入新值" : `t=${2 + this.gcSec}s：Client 1 在 TTL(10s) 内苏醒并安全写入`,
+          c1State: expired ? "仍在 GC 中..." : "苏醒写 val=A",
+          c2State: expired ? "持锁 #34 → 写 val=B" : "未获取锁",
+          storeVal: expired ? "val=B (by C2)" : "val=A (by C1)",
+          storeTok: expired ? 34 : 33,
+          violated: false,
+          blocked: false,
+          desc: expired
+            ? "t=10s 锁租约自动过期；Client 2 合法拿到新锁（Token=#34）并把最新数据 val=B 写入底层存储。"
+            : `因为 GC 停顿只有 ${this.gcSec}s（未超过 10s 租约），Client 1 在租约期内安全写入 val=A，未发生并发重叠。`,
+        },
+        {
+          t: 2 + this.gcSec,
+          label: !expired
+            ? "终局：未触发租约越界，读写安全完成"
+            : this.fencing
+            ? `t=${2 + this.gcSec}s：Client 1 苏醒发滞后写(Token=#33) → 存储层验票拒绝！`
+            : `t=${2 + this.gcSec}s：Client 1 苏醒发滞后写 → 静默覆盖 val=B，数据损坏！`,
+          c1State: expired ? "发出僵尸写 #33" : "完成",
+          c2State: expired ? "以为 val=B 安全" : "空闲",
+          storeVal: !expired ? "val=A (OK)" : this.fencing ? "val=B (已保护)" : "val=A (僵尸覆写!)",
+          storeTok: !expired ? 33 : 34,
+          violated: expired && !this.fencing,
+          blocked: expired && this.fencing,
+          desc: !expired
+            ? "试着把右侧「Client 1 Full GC 停顿时长」滑块拖过 10s，看看停顿穿透租约会发生什么！"
+            : this.fencing
+            ? "防御成功！存储层比对最大已见令牌：收到的 Token #33 < 当前记录 #34，立刻返回 409 REJECT 拦截僵尸写包！"
+            : "SAFETY VIOLATION！Client 1 苏醒后以为自己仍持锁，直接发出迟到写包；存储层不验票，直接把 Client 2 的 val=B 覆写损毁！",
+        },
+      ];
+      return steps;
+    },
+    render() {
+      const steps = this.getEvents();
+      this.step = Math.max(0, Math.min(this.step, steps.length - 1));
+      const cur = steps[this.step];
+      const expired = this.gcSec > this.ttlSec;
+
+      $("stage-title").textContent = "Redlock + GC 停顿覆写与 Fencing Token 实验室";
+      $("stage-subtitle").textContent = `拖动 GC 停顿滑块（当前 ${this.gcSec}s vs 锁 TTL ${this.ttlSec}s）与 Fencing Token 开关，看僵尸写包如何穿透进程级锁`;
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:${this.fencing ? "var(--green-stroke)" : "var(--amber-stroke)"}">${this.fencing ? "Fencing: ON" : "Fencing: OFF"}</span>`;
+
+      const W = 760;
+      const H = 400;
+      const lanes = [
+        { name: "Lock Service", y: 68, tone: "blue" },
+        { name: "Client 1 (旧主)", y: 158, tone: "purple" },
+        { name: "Client 2 (新主)", y: 248, tone: "teal" },
+        { name: "Storage 存储层", y: 338, tone: cur.violated ? "red" : "green" },
+      ];
+      const x0 = 155;
+      const xMax = 720;
+      const tToX = (sec) => x0 + (Math.min(sec, 24) / 24) * (xMax - x0);
+
+      let svg = "";
+      // Time ticks
+      [0, 5, 10, 15, 20].forEach((sec) => {
+        const tx = tToX(sec);
+        svg += sketchLine(tx, 34, tx, H - 18, { stroke: "var(--paper-border)", width: 1, dashed: "3 4", single: true });
+        svg += svgText(tx, 24, `t=${sec}s`, { size: 11, mono: true, fill: sec === 10 ? "var(--amber-stroke)" : "var(--ink-muted)" });
+      });
+
+      // Lanes
+      lanes.forEach((ln) => {
+        svg += sketchRect(18, ln.y - 20, 122, 40, {
+          seed: `rl-ln-${ln.name}`,
+          fill: toneVar(ln.tone, "fill"),
+          stroke: toneVar(ln.tone, "stroke"),
+          shadow: true,
+        });
+        svg += svgText(79, ln.y + 4, ln.name, { size: 12, weight: 700, fill: toneVar(ln.tone, "text") });
+        svg += sketchLine(x0, ln.y, xMax, ln.y, { stroke: "var(--ink)", width: 1.5, single: true });
+      });
+
+      // TTL bar on Lock Service (0..10s)
+      const ttlEndX = tToX(10);
+      svg += sketchRect(tToX(0), 54, ttlEndX - tToX(0), 26, {
+        seed: "rl-ttl",
+        fill: "var(--amber-fill)",
+        stroke: "var(--amber-stroke)",
+      });
+      svg += svgText((tToX(0) + ttlEndX) / 2, 71, "Lease #33 (TTL=10s)", { size: 11, mono: true, fill: "var(--amber-text)" });
+
+      // Step 0+: Acquire #33 arrow
+      svg += sketchArrow(tToX(0.4), 82, tToX(0.8), 146, { stroke: "var(--blue-stroke)", width: 2 });
+
+      // Step 1+: GC Pause block on Client 1
+      if (this.step >= 1 && this.gcSec > 0) {
+        const gx1 = tToX(2);
+        const gx2 = tToX(2 + this.gcSec);
+        svg += sketchRect(gx1, 138, Math.max(24, gx2 - gx1), 38, {
+          seed: `rl-gc-${this.gcSec}`,
+          fill: "var(--purple-fill)",
+          stroke: "var(--purple-stroke)",
+          dashed: true,
+          shadow: true,
+        });
+        svg += svgText((gx1 + gx2) / 2, 161, `Full GC 冻结 ${this.gcSec}s`, { size: 11.5, weight: 700, fill: "var(--purple-text)" });
+      }
+
+      // Step 2+: Client 2 gets #34 if expired
+      if (this.step >= 2 && expired) {
+        const lx2 = tToX(10.5);
+        svg += sketchRect(lx2, 54, tToX(21) - lx2, 26, {
+          seed: "rl-ttl2",
+          fill: "var(--teal-fill)",
+          stroke: "var(--teal-stroke)",
+        });
+        svg += svgText((lx2 + tToX(21)) / 2, 71, "Lease #34 (Client 2)", { size: 11, mono: true, fill: "var(--teal-text)" });
+        svg += sketchArrow(tToX(10.8), 82, tToX(11.3), 236, { stroke: "var(--teal-stroke)", width: 2 });
+        svg += sketchArrow(tToX(12.2), 258, tToX(12.8), 324, { stroke: "var(--green-stroke)", width: 2.2 });
+        svg += svgText(tToX(12.8) + 46, 296, "WRITE(B, #34)", { size: 11, mono: true, fill: "var(--green-stroke)" });
+      }
+
+      // Step 3: Client 1 wakes up and writes!
+      if (this.step >= 3) {
+        const wx = tToX(2 + this.gcSec);
+        const arrowColor = cur.violated ? "var(--red-stroke)" : cur.blocked ? "var(--green-stroke)" : "var(--blue-stroke)";
+        svg += sketchArrow(wx, 178, wx + 8, 324, { stroke: arrowColor, width: 2.8 });
+        if (cur.blocked) {
+          svg += sketchRect(wx - 58, 312, 136, 48, {
+            seed: "rl-shield",
+            fill: "var(--green-fill)",
+            stroke: "var(--green-stroke)",
+            shadow: true,
+          });
+          svg += svgText(wx + 10, 333, "409 REJECT!", { size: 12.5, mono: true, weight: 700, fill: "var(--green-text)" });
+          svg += svgText(wx + 10, 350, "Token 33 < 34", { size: 11, mono: true, fill: "var(--green-text)" });
+        } else if (cur.violated) {
+          svg += sketchRect(wx - 64, 312, 148, 48, {
+            seed: "rl-boom",
+            fill: "var(--red-fill)",
+            stroke: "var(--red-stroke)",
+            shadow: true,
+          });
+          svg += svgText(wx + 10, 333, "数据被覆写!", { size: 12.5, weight: 700, fill: "var(--red-text)" });
+          svg += svgText(wx + 10, 350, "B → 僵尸旧值 A", { size: 11, mono: true, fill: "var(--red-text)" });
+        }
+      }
+
+      // Current time cursor
+      const curX = tToX(cur.t);
+      svg += sketchLine(curX, 34, curX, H - 14, { stroke: "var(--amber-stroke)", width: 2, dashed: "6 4", single: true });
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(cur.desc, cur.violated);
+      setPlaybackUI(this.step, steps.length, true);
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        cur.violated ? "violated" : cur.blocked ? "ok" : expired ? "warn" : "ok",
+        cur.violated ? "Mutual Exclusion 击穿" : cur.blocked ? "Fencing 拦截僵尸写" : "互斥安全性正常",
+        cur.violated ? "CORRUPTED" : cur.blocked ? "PROTECTED" : "OK",
+        [
+          { label: "存储当前值", val: cur.storeVal, cls: cur.violated ? "red" : "green" },
+          { label: "存储最大 Token", val: `#${cur.storeTok}`, cls: "blue" },
+          { label: "GC vs TTL", val: `${this.gcSec}s / ${this.ttlSec}s`, cls: expired ? "amber" : "green" },
+          { label: "Client 1 状态", val: cur.c1State, cls: "" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>GC 停顿与验票开关</span></div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>Client 1 Full GC 停顿时长</span><span class="val-pill">${this.gcSec} s</span></div>
+          <input id="rl-gc" class="range-input" type="range" min="0" max="20" step="1" value="${this.gcSec}"/>
+        </div>
+        <div class="ctrl-group">
+          <label class="toggle-row">
+            <span><strong>存储层启用 Fencing Token 验票</strong></span>
+            <input id="rl-fence" type="checkbox" ${this.fencing ? "checked" : ""}/>
+          </label>
+        </div>
+        <div class="ctrl-group">
+          <div class="btn-row">
+            <button id="rl-jump-end" class="action-btn ${expired && !this.fencing ? "danger" : "primary"}" type="button">直接看终局写入结果</button>
+          </div>
+        </div>
+      `;
+
+      $("rl-gc").oninput = (e) => {
+        this.gcSec = Number(e.target.value);
+        this.render();
+      };
+      $("rl-fence").onchange = (e) => {
+        this.fencing = e.target.checked;
+        this.render();
+      };
+      $("rl-jump-end").onclick = () => {
+        stopPlayback();
+        this.step = 3;
+        this.render();
+      };
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "为什么锁服务自身保证不了互斥安全？",
+        `<p>Martin Kleppmann 在 2016 年 Redlock 论战中一针见血：即便锁服务本身 100% 线性一致，只要客户端在「检查租约」和「网络发包」之间发生 GC 停顿、页交换或网卡队列拥塞，迟到的写包就必然穿透锁保护。</p>
+         <p><strong>唯一解</strong>：锁服务发放严格单调递增的 <code>Fencing Token</code>（如 etcd <code>revision</code> / ZK <code>zxid</code>），并由<strong>存储层</strong>持久化最大令牌拒绝旧票。</p>`,
+        "../14-locks-leases-fencing/",
+        "DIST-14 锁、租约与防脑裂"
+      );
+    },
+    next() {
+      if (this.step < 3) this.step++;
+      else stopPlayback();
+      this.render();
+    },
+    prev() {
+      if (this.step > 0) this.step--;
+      this.render();
+    },
+    seek(i) {
+      this.step = i;
+      this.render();
+    },
+    reset() {
+      stopPlayback();
+      this.step = 0;
+      this.render();
+    },
+  };
+
+  /* ========================================================================
+     TAB 4: 2PC 协调者阻塞 vs 3PC 分区脑裂 (DIST-12)
+     ======================================================================== */
+
+  const tab3 = {
+    protocol: "2pc", // "2pc" | "3pc"
+    step: 0,
+    getFrames() {
+      if (this.protocol === "2pc") {
+        return [
+          {
+            phase: "Phase 1: Prepare",
+            coord: { state: "INIT → WAIT", alive: true },
+            parts: [
+              { id: "P1", state: "READY (VoteYes)", tone: "blue", locked: true },
+              { id: "P2", state: "READY (VoteYes)", tone: "blue", locked: true },
+              { id: "P3", state: "READY (VoteYes)", tone: "blue", locked: true },
+            ],
+            partition: false,
+            status: "ok",
+            badge: "PREPARING",
+            caption: "协调者发出 Prepare，三个参与者写完 WAL 并锁住行记录，全部回复 VoteYes。",
+          },
+          {
+            phase: "Fault: 协调者在 Commit 前崩溃",
+            coord: { state: "CRASHED!", alive: false },
+            parts: [
+              { id: "P1", state: "UNCERTAIN (持锁阻塞)", tone: "amber", locked: true },
+              { id: "P2", state: "UNCERTAIN (持锁阻塞)", tone: "amber", locked: true },
+              { id: "P3", state: "UNCERTAIN (持锁阻塞)", tone: "amber", locked: true },
+            ],
+            partition: false,
+            status: "warn",
+            badge: "BLOCKED",
+            caption: "协调者落盘决策前宕机！P1/P2/P3 既不敢提交也不敢回滚（不知别处是否已提交），全部进入持锁阻塞窗口。",
+          },
+          {
+            phase: "2PC 终局：牺牲活性，守住原子安全",
+            coord: { state: "等待恢复 / Raft 接管", alive: false },
+            parts: [
+              { id: "P1", state: "BLOCKED (Safety OK)", tone: "amber", locked: true },
+              { id: "P2", state: "BLOCKED (Safety OK)", tone: "amber", locked: true },
+              { id: "P3", state: "BLOCKED (Safety OK)", tone: "amber", locked: true },
+            ],
+            partition: false,
+            status: "warn",
+            badge: "SAFE · BLOCKED",
+            caption: "2PC 死守 Atomicity 绝不脑裂；工业正道是用 Raft/Paxos 复制协调者消除单点，而不是换成 3PC。",
+          },
+        ];
+      }
+      return [
+        {
+          phase: "Phase 1: CanCommit",
+          coord: { state: "WAIT → PRECOMMIT", alive: true },
+          parts: [
+            { id: "P1", state: "VoteYes", tone: "blue", locked: true },
+            { id: "P2", state: "VoteYes", tone: "blue", locked: true },
+            { id: "P3", state: "VoteYes", tone: "blue", locked: true },
+          ],
+          partition: false,
+          status: "ok",
+          badge: "PHASE 1",
+          caption: "3PC 多加一轮 PreCommit 企图消除阻塞：所有参与者先完成 CanCommit 投票。",
+        },
+        {
+          phase: "Phase 2 + 分区撕裂！",
+          coord: { state: "发 PreCommit 后失联", alive: false },
+          parts: [
+            { id: "P1", state: "收到 PreCommit", tone: "teal", locked: true },
+            { id: "P2", state: "未收到 (仍 VoteYes)", tone: "amber", locked: true },
+            { id: "P3", state: "未收到 (仍 VoteYes)", tone: "amber", locked: true },
+          ],
+          partition: true,
+          status: "warn",
+          badge: "PARTITIONED",
+          caption: "致命网络分区！协调者只来得及把 PreCommit 发给左侧 P1，与右侧 P2/P3 彻底断联。",
+        },
+        {
+          phase: "3PC 超时自动推进 → 双边脑裂！",
+          coord: { state: "失联", alive: false },
+          parts: [
+            { id: "P1", state: "超时 → COMMITTED!", tone: "green", locked: false },
+            { id: "P2", state: "超时 → ABORTED!", tone: "red", locked: false },
+            { id: "P3", state: "超时 → ABORTED!", tone: "red", locked: false },
+          ],
+          partition: true,
+          status: "violated",
+          badge: "SPLIT-BRAIN",
+          caption: "ATOMICITY VIOLATED！P1 凭 PreCommit 超时自动提交，P2/P3 没收到 PreCommit 超时自动回滚——同一笔事务半提交半中止！",
+        },
+      ];
+    },
+    render() {
+      const frames = this.getFrames();
+      this.step = Math.max(0, Math.min(this.step, frames.length - 1));
+      const f = frames[this.step];
+
+      $("stage-title").textContent = "2PC 协调者阻塞 vs 3PC 网络分区脑裂";
+      $("stage-subtitle").textContent =
+        this.protocol === "2pc"
+          ? "经典两阶段提交（2PC）：协调者单点崩溃导致参与者无限期持锁阻塞，但绝不破坏原子性"
+          : "三阶段提交（3PC）：引入 PreCommit 超时非阻塞，却在异步网络分区下直接击穿原子性";
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:${f.status === "violated" ? "var(--red-stroke)" : "var(--amber-stroke)"}">${esc(f.phase)}</span>`;
+
+      const W = 760;
+      const H = 395;
+      let svg = "";
+
+      // Coordinator box
+      const cx = 380;
+      const cy = 78;
+      svg += sketchRect(cx - 115, cy - 34, 230, 68, {
+        seed: "tpc-coord",
+        fill: f.coord.alive ? "var(--blue-fill)" : "var(--red-fill)",
+        stroke: f.coord.alive ? "var(--blue-stroke)" : "var(--red-stroke)",
+        dashed: !f.coord.alive,
+        shadow: true,
+      });
+      svg += svgText(cx, cy - 6, "Coordinator 事务协调者", { size: 14, weight: 700, fill: f.coord.alive ? "var(--blue-text)" : "var(--red-text)" });
+      svg += svgText(cx, cy + 16, f.coord.state, { size: 12, mono: true, fill: f.coord.alive ? "var(--blue-text)" : "var(--red-text)" });
+
+      // Partition wall if 3PC partitioned
+      if (f.partition) {
+        svg += sketchLine(265, 138, 265, 365, { stroke: "var(--red-stroke)", width: 3.2, dashed: "8 6" });
+        svg += sketchRect(212, 162, 108, 26, { seed: "tpc-wall", fill: "var(--red-fill)", stroke: "var(--red-stroke)" });
+        svg += svgText(266, 179, "网络分区墙", { size: 11.5, weight: 700, fill: "var(--red-text)" });
+      }
+
+      // Participants
+      const xs = [135, 380, 625];
+      f.parts.forEach((p, i) => {
+        const px = xs[i];
+        const py = 285;
+        const cutLink = f.partition && i > 0;
+        svg += sketchArrow(cx + (i - 1) * 40, cy + 36, px, py - 46, {
+          seed: `tpc-a-${i}`,
+          stroke: cutLink ? "var(--red-stroke)" : f.coord.alive ? "var(--blue-stroke)" : "var(--slate-stroke)",
+          dashed: cutLink || !f.coord.alive ? "6 5" : false,
+          width: 2,
+        });
+        svg += sketchRect(px - 96, py - 42, 192, 86, {
+          seed: `tpc-p-${p.id}`,
+          fill: toneVar(p.tone, "fill"),
+          stroke: toneVar(p.tone, "stroke"),
+          shadow: true,
+        });
+        svg += svgText(px, py - 14, `参与者 ${p.id}`, { size: 14, weight: 700, fill: toneVar(p.tone, "text") });
+        svg += svgText(px, py + 9, p.state, { size: 12, mono: true, fill: toneVar(p.tone, "text") });
+        svg += svgText(px, py + 30, p.locked ? "🔒 持有事务写锁" : "🔓 锁已释放", {
+          size: 11,
+          fill: p.locked ? "var(--amber-stroke)" : "var(--ink-muted)",
+        });
+      });
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(f.caption, f.status === "violated");
+      setPlaybackUI(this.step, frames.length, true);
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        f.status,
+        f.status === "violated" ? "Atomicity 原子性击穿" : f.status === "warn" ? "Safety 成立 · Liveness 受阻" : "原子提交进行中",
+        f.badge,
+        [
+          { label: "协议模式", val: this.protocol.toUpperCase(), cls: "blue" },
+          { label: "P1 裁决", val: f.parts[0].state.split(" ")[0], cls: f.status === "violated" ? "green" : "" },
+          { label: "P2/P3 裁决", val: f.parts[1].state.split(" ")[0], cls: f.status === "violated" ? "red" : "" },
+          { label: "工业可用性", val: this.protocol === "2pc" ? "配 Raft 协调者" : "工程界禁用", cls: this.protocol === "2pc" ? "green" : "red" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>原子提交协议切换</span></div>
+        <div class="ctrl-group">
+          <div class="seg-control">
+            <button class="seg-btn ${this.protocol === "2pc" ? "active" : ""}" data-tpc="2pc" type="button">2PC（协调者崩溃阻塞）</button>
+            <button class="seg-btn ${this.protocol === "3pc" ? "active danger-active" : ""}" data-tpc="3pc" type="button">3PC（网络分区脑裂）</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <div class="btn-row">
+            <button id="tpc-fault" class="action-btn danger" type="button">${this.protocol === "2pc" ? "一键击杀协调者" : "一键撕裂分区看脑裂"}</button>
+          </div>
+        </div>
+      `;
+
+      $("controls-panel").querySelectorAll("[data-tpc]").forEach((b) => {
+        b.onclick = () => {
+          stopPlayback();
+          this.protocol = b.dataset.tpc;
+          this.step = 0;
+          this.render();
+        };
+      });
+      $("tpc-fault").onclick = () => {
+        stopPlayback();
+        this.step = frames.length - 1;
+        this.render();
+      };
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "为什么工业界宁可用 2PC+Raft 也不用 3PC？",
+        `<p>在异步网络里，<strong>没有任何非阻塞原子提交协议能同时容忍网络分区</strong>（Skeen 1981 经典结论）。3PC 依赖超时自动推向 Commit，这隐含了「同步网络无分区」的脆弱假设。</p>
+         <p>Spanner、CockroachDB 与 TiDB 的做法都是保留 2PC 的安全骨架，把协调者状态机放进 Raft/Paxos 复制组消除单点阻塞。</p>`,
+        "../12-2pc-3pc-xa/",
+        "DIST-12 2PC、3PC 与 XA"
+      );
+    },
+    next() {
+      const len = this.getFrames().length;
+      if (this.step < len - 1) this.step++;
+      else stopPlayback();
+      this.render();
+    },
+    prev() {
+      if (this.step > 0) this.step--;
+      this.render();
+    },
+    seek(i) {
+      this.step = i;
+      this.render();
+    },
+    reset() {
+      stopPlayback();
+      this.step = 0;
+      this.render();
+    },
+  };
+
+  /* ========================================================================
+     TAB 5: 一致性哈希、虚拟节点与 Jump Hash (DIST-09)
+     ======================================================================== */
+
+  const tab4 = {
+    algo: "ring", // "mod" | "ring" | "jump"
+    nNodes: 6,
+    vnodes: 20,
+    keySeed: 42,
+    prevOwners: null,
+    lastMigratedPct: 0,
+    keys: [],
+    initKeys() {
+      const rng = mkRng(`keys-${this.keySeed}`);
+      this.keys = [];
+      for (let i = 0; i < 600; i++) {
+        this.keys.push(Math.floor(rng() * 0xffffffff) >>> 0);
+      }
+    },
+    jumpHash(key, numBuckets) {
+      // Exact Google Jump Consistent Hash (64-bit BigInt)
+      let k = BigInt(key) * 2862933555777941757n + 1n;
+      let b = -1n;
+      let j = 0n;
+      const nb = BigInt(numBuckets);
+      while (j < nb) {
+        b = j;
+        k = (k * 2862933555777941757n + 1n) & 0xffffffffffffffffn;
+        const denom = Number((k >> 33n) + 1n);
+        j = BigInt(Math.floor(((Number(b) + 1) * 2147483648) / denom));
+      }
+      return Number(b);
+    },
+    assignAll(n, algo, vnodes) {
+      if (algo === "mod") {
+        return this.keys.map((k) => k % n);
+      }
+      if (algo === "jump") {
+        return this.keys.map((k) => this.jumpHash(k, n));
+      }
+      // Consistent hashing ring
+      const ring = [];
+      for (let node = 0; node < n; node++) {
+        for (let v = 0; v < vnodes; v++) {
+          ring.push({ pos: hashSeed(`N${node}-V${v}`), node });
+        }
+      }
+      ring.sort((a, b) => a.pos - b.pos);
+      return this.keys.map((k) => {
+        let lo = 0;
+        let hi = ring.length - 1;
+        while (lo <= hi) {
+          const mid = (lo + hi) >> 1;
+          if (ring[mid].pos < k) lo = mid + 1;
+          else hi = mid - 1;
+        }
+        return ring[lo < ring.length ? lo : 0].node;
+      });
+    },
+    changeNodes(delta) {
+      const next = Math.max(3, Math.min(12, this.nNodes + delta));
+      if (next === this.nNodes) return;
+      const before = this.assignAll(this.nNodes, this.algo, this.vnodes);
+      this.nNodes = next;
+      const after = this.assignAll(this.nNodes, this.algo, this.vnodes);
+      let moved = 0;
+      for (let i = 0; i < before.length; i++) {
+        if (before[i] !== after[i]) moved++;
+      }
+      this.lastMigratedPct = Math.round((moved / before.length) * 1000) / 10;
+      this.render();
+    },
+    render() {
+      if (!this.keys.length) this.initKeys();
+      const owners = this.assignAll(this.nNodes, this.algo, this.vnodes);
+      const counts = new Array(this.nNodes).fill(0);
+      owners.forEach((o) => counts[o]++);
+      const mean = this.keys.length / this.nNodes;
+      const maxLoad = Math.max(...counts);
+      const skew = Math.round((maxLoad / mean) * 100) / 100;
+
+      const palette = ["blue", "green", "amber", "purple", "teal", "red", "slate", "blue", "green", "amber", "purple", "teal"];
+
+      $("stage-title").textContent = "一致性哈希倾斜、虚拟节点与 Jump Hash 实验室";
+      $("stage-subtitle").textContent = "点击增删物理节点、拖动虚拟节点数，实时对比迁移雪崩与负载倾斜倍率";
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:var(--blue-stroke)">N = ${this.nNodes} 节点 · 600 Keys</span>`;
+
+      const W = 760;
+      const H = 400;
+      let svg = "";
+
+      // Left: Sketch Hash Ring
+      const cx = 195;
+      const cy = 205;
+      const R = 142;
+      svg += sketchCircle(cx, cy, R, { seed: "hr-ring", fill: "var(--paper-bg)", stroke: "var(--ink)", width: 2.2 });
+      svg += svgText(cx, cy - 8, this.algo === "mod" ? "hash(k) % N" : this.algo === "jump" ? "Jump Hash" : "Hash Ring", { size: 16, hand: true });
+      svg += svgText(cx, cy + 16, `Max/Mean = ${skew}x`, { size: 13, mono: true, fill: skew > 1.45 ? "var(--red-stroke)" : "var(--green-stroke)" });
+
+      // Draw ring ticks (vnodes for ring, or equal sectors for jump/mod)
+      if (this.algo === "ring") {
+        const showV = Math.min(this.vnodes, 25);
+        for (let n = 0; n < this.nNodes; n++) {
+          const tone = palette[n % palette.length];
+          for (let v = 0; v < showV; v++) {
+            const ang = (hashSeed(`N${n}-V${v}`) / 0xffffffff) * 2 * Math.PI - Math.PI / 2;
+            const px = cx + R * Math.cos(ang);
+            const py = cy + R * Math.sin(ang);
+            svg += `<circle cx="${f1(px)}" cy="${f1(py)}" r="${v === 0 ? 7 : 3.5}" fill="${toneVar(tone, "fill")}" stroke="${toneVar(tone, "stroke")}" stroke-width="${v === 0 ? 2 : 1.3}"/>`;
+            if (v === 0) {
+              svg += svgText(cx + (R + 20) * Math.cos(ang), cy + (R + 20) * Math.sin(ang) + 4, `N${n}`, { size: 11, mono: true, fill: toneVar(tone, "stroke") });
+            }
+          }
+        }
+      } else {
+        for (let n = 0; n < this.nNodes; n++) {
+          const ang = (n / this.nNodes) * 2 * Math.PI - Math.PI / 2;
+          const px = cx + R * Math.cos(ang);
+          const py = cy + R * Math.sin(ang);
+          const tone = palette[n % palette.length];
+          svg += sketchCircle(px, py, 13, { seed: `hr-m-${n}`, fill: toneVar(tone, "fill"), stroke: toneVar(tone, "stroke"), width: 2 });
+          svg += svgText(px, py + 4, `N${n}`, { size: 10.5, mono: true, fill: toneVar(tone, "text") });
+        }
+      }
+
+      // Right: Bar chart of per-node key load
+      const bx = 390;
+      const by = 48;
+      const bw = 345;
+      const bh = 310;
+      svg += sketchRect(bx, by, bw, bh, { seed: "hr-bars", fill: "var(--paper-bg)", stroke: "var(--ink)", shadow: true });
+      svg += svgText(bx + bw / 2, by + 24, "各物理节点 Key 负载分布（均值虚线）", { size: 13.5, hand: true });
+
+      const plotL = bx + 38;
+      const plotT = by + 44;
+      const plotW = bw - 54;
+      const plotH = bh - 82;
+      const yCap = Math.max(Math.ceil(maxLoad * 1.15), Math.ceil(mean * 1.6));
+      const meanY = plotT + plotH - (mean / yCap) * plotH;
+      svg += sketchLine(plotL, meanY, plotL + plotW, meanY, { stroke: "var(--amber-stroke)", width: 1.6, dashed: "5 4", single: true });
+      svg += svgText(plotL + plotW, plotT - 6, `虚线均值 = ${Math.round(mean)} Keys/节点`, { anchor: "end", size: 10.5, mono: true, fill: "var(--amber-stroke)" });
+
+      const barGap = 6;
+      const barW = Math.max(12, (plotW - barGap * (this.nNodes + 1)) / this.nNodes);
+      counts.forEach((cnt, i) => {
+        const bhVal = (cnt / yCap) * plotH;
+        const x = plotL + barGap + i * (barW + barGap);
+        const y = plotT + plotH - bhVal;
+        const tone = palette[i % palette.length];
+        svg += sketchRect(x, y, barW, Math.max(4, bhVal), {
+          seed: `hr-b-${i}-${cnt}`,
+          fill: toneVar(tone, "fill"),
+          stroke: toneVar(tone, "stroke"),
+          rx: 4,
+          width: 1.7,
+        });
+        svg += svgText(x + barW / 2, y - 5, String(cnt), { size: 10, mono: true, fill: "var(--ink-soft)" });
+        svg += svgText(x + barW / 2, plotT + plotH + 15, `N${i}`, { size: 10.5, mono: true, fill: "var(--ink)" });
+      });
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(
+        this.lastMigratedPct > 0
+          ? `最近一次扩缩容触发 Key 迁移率：${this.lastMigratedPct}%（理论最优下界 ≈ ${(100 / this.nNodes).toFixed(1)}%）。`
+          : "点击右侧「+ 扩容 1 节点」或「- 缩容 1 节点」，立即观测取模雪崩 vs 一致性哈希/Jump Hash 的迁移率差距。",
+        this.lastMigratedPct > 50 || skew > 1.8
+      );
+      setPlaybackUI(0, 1, false);
+
+      const statusKind = this.lastMigratedPct > 50 || skew > 1.8 ? "violated" : skew > 1.3 ? "warn" : "ok";
+      $("invariant-panel").innerHTML = renderStatusCard(
+        statusKind,
+        this.lastMigratedPct > 50 ? "取模扩缩容雪崩！" : skew > 1.8 ? "严重数据倾斜！" : "分布与迁移均衡",
+        skew > 1.8 ? "SKEWED" : this.lastMigratedPct > 50 ? "STORM" : "BALANCED",
+        [
+          { label: "Max / Mean 倾斜", val: `${skew}x`, cls: skew > 1.5 ? "red" : "green" },
+          { label: "最近迁移比例", val: `${this.lastMigratedPct}%`, cls: this.lastMigratedPct > 40 ? "red" : "green" },
+          { label: "物理节点数", val: String(this.nNodes), cls: "blue" },
+          { label: "虚拟节点数", val: this.algo === "ring" ? `${this.vnodes}/节点` : "无需", cls: "" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>路由算法与扩缩容</span></div>
+        <div class="ctrl-group">
+          <div class="seg-control">
+            <button class="seg-btn ${this.algo === "mod" ? "active danger-active" : ""}" data-hr-algo="mod" type="button">取模 hash%N</button>
+            <button class="seg-btn ${this.algo === "ring" ? "active" : ""}" data-hr-algo="ring" type="button">一致性哈希环</button>
+            <button class="seg-btn ${this.algo === "jump" ? "active green-active" : ""}" data-hr-algo="jump" type="button">Jump Hash</button>
+          </div>
+        </div>
+        ${
+          this.algo === "ring"
+            ? `<div class="ctrl-group">
+                 <div class="ctrl-label"><span>每节点虚拟节点数</span><span class="val-pill">${this.vnodes}</span></div>
+                 <input id="hr-vnodes" class="range-input" type="range" min="1" max="150" step="1" value="${this.vnodes}"/>
+                 <div class="btn-row" style="margin-top:6px">
+                   ${[1, 10, 50, 150].map((v) => `<button class="action-btn" data-hr-vp="${v}" type="button">${v} 虚点</button>`).join("")}
+                 </div>
+               </div>`
+            : ""
+        }
+        <div class="ctrl-group">
+          <div class="btn-row">
+            <button id="hr-add" class="action-btn primary" type="button">+ 扩容 1 节点</button>
+            <button id="hr-del" class="action-btn amber" type="button">- 缩容 1 节点</button>
+          </div>
+        </div>
+      `;
+
+      $("controls-panel").querySelectorAll("[data-hr-algo]").forEach((b) => {
+        b.onclick = () => {
+          this.algo = b.dataset.hrAlgo;
+          this.lastMigratedPct = 0;
+          this.render();
+        };
+      });
+      if ($("hr-vnodes")) {
+        $("hr-vnodes").oninput = (e) => {
+          this.vnodes = Number(e.target.value);
+          this.render();
+        };
+        $("controls-panel").querySelectorAll("[data-hr-vp]").forEach((b) => {
+          b.onclick = () => {
+            this.vnodes = Number(b.dataset.hrVp);
+            this.render();
+          };
+        });
+      }
+      $("hr-add").onclick = () => this.changeNodes(1);
+      $("hr-del").onclick = () => this.changeNodes(-1);
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "从 91% 取模雪崩到 6 行代码 Jump Hash",
+        `<p>把算法切到「取模」再点一次 <strong>+ 扩容 1 节点</strong>，你会看到超过 80%–90% 的 Key 瞬间搬家——这就是缓存穿透雪崩的根源。</p>
+         <p>切到「一致性哈希环」并把虚拟节点拉到 <code>1</code>，立即看到倾斜超 2.5 倍；拉到 <code>150</code> 立刻逼近均值。切到「Jump Hash」则零内存直达 <code>1/N</code> 最优迁移，但仅支持尾部编号扩缩容。</p>`,
+        "../09-consistent-hashing-sharding/",
+        "DIST-09 分片与路由演化"
+      );
+    },
+    next() {},
+    prev() {},
+    seek() {},
+    reset() {
+      this.nNodes = 6;
+      this.vnodes = 20;
+      this.lastMigratedPct = 0;
+      this.render();
+    },
+  };
+
+  /* ========================================================================
+     TAB 6: S3 原生 CAS 无盘共识 vs Multi-Raft 账本实验室 (DIST-20)
+     ======================================================================== */
+
+  const tab5 = {
+    ingestMb: 100,
+    retainDays: 7,
+    crossAzPrice: 0.02,
+    flushMs: 250,
+    writers: 1,
+    compute() {
+      const secMo = 30 * 86400;
+      const monthlyGb = (this.ingestMb * secMo) / 1024;
+      const crossAzMult = 2 / 3 + 2 + 2 / 3; // 3.333x
+      const classicCrossAz = monthlyGb * crossAzMult * this.crossAzPrice;
+      const classicEbs = (monthlyGb * 3 * 0.08 * this.retainDays) / 30;
+      const classicTotal = classicCrossAz + classicEbs;
+
+      const s3Storage = (monthlyGb * 0.023 * this.retainDays) / 30;
+      const putsPerSec = 1000 / this.flushMs;
+      const s3Put = ((putsPerSec * secMo) / 1000) * 0.005;
+      const s3Total = s3Storage + s3Put;
+      const batchMb = (this.ingestMb * this.flushMs) / 1000;
+      const p99Ms = this.flushMs + 35 + batchMb * 1.4;
+      const ratio = classicTotal / Math.max(1, s3Total);
+      // Match sim_zero_disk contention curve (active prob 0.85)
+      const contentionMap = { 1: 0.0, 2: 43.3, 4: 71.1, 8: 85.4 };
+      return {
+        monthlyTb: monthlyGb / 1024,
+        classicCrossAz,
+        classicEbs,
+        classicTotal,
+        s3Storage,
+        s3Put,
+        s3Total,
+        batchMb,
+        p99Ms,
+        ratio,
+        wasted412: contentionMap[this.writers] || 0,
+      };
+    },
+    render() {
+      const m = this.compute();
+      $("stage-title").textContent = "S3 原生 CAS 无盘共识 vs Multi-Raft 成本与延迟实验室";
+      $("stage-subtitle").textContent = "实时调节写入带宽、跨 AZ 单价与攒包窗口，重现 DIST-20 跨 AZ 账单 22 倍落差与 412 冲突放大";
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:var(--green-stroke)">节省 ${m.ratio.toFixed(1)}× 成本</span>`;
+
+      const W = 760;
+      const H = 415;
+      let svg = "";
+
+      // Left Panel: Monthly Cost Stacked Bar Chart
+      const lx = 22;
+      const ly = 24;
+      const lw = 345;
+      const lh = 368;
+      svg += sketchRect(lx, ly, lw, lh, { seed: "zd-left", fill: "var(--paper-bg)", stroke: "var(--ink)", shadow: true });
+      svg += svgText(lx + lw / 2, ly + 26, "月度账单对比（USD / 月）", { size: 14.5, hand: true });
+
+      const baseY = ly + lh - 56;
+      const maxH = 230;
+      const maxUsd = Math.max(m.classicTotal, m.s3Total, 500) * 1.12;
+      const scale = (usd) => (usd / maxUsd) * maxH;
+
+      // Classic bar (Cross-AZ + EBS)
+      const cX = lx + 62;
+      const bW = 86;
+      const hEbs = scale(m.classicEbs);
+      const hAz = scale(m.classicCrossAz);
+      svg += sketchRect(cX, baseY - hEbs, bW, Math.max(3, hEbs), { seed: "zd-ebs", fill: "var(--amber-fill)", stroke: "var(--amber-stroke)", rx: 4 });
+      svg += sketchRect(cX, baseY - hEbs - hAz, bW, Math.max(3, hAz), { seed: "zd-az", fill: "var(--red-fill)", stroke: "var(--red-stroke)", rx: 4 });
+      svg += svgText(cX + bW / 2, baseY - hEbs - hAz - 10, `$${Math.round(m.classicTotal).toLocaleString()}`, { size: 13.5, mono: true, weight: 700, fill: "var(--red-stroke)" });
+      svg += svgText(cX + bW / 2, baseY + 20, "3-AZ Multi-Raft", { size: 12, weight: 700 });
+      svg += svgText(cX + bW / 2, baseY + 36, `跨AZ $${Math.round(m.classicCrossAz).toLocaleString()}`, { size: 10.5, mono: true, fill: "var(--red-stroke)" });
+
+      // Zero-Disk S3 bar (S3 storage + S3 PUT)
+      const sX = lx + 198;
+      const hS3s = scale(m.s3Storage);
+      const hS3p = scale(m.s3Put);
+      svg += sketchRect(sX, baseY - hS3s, bW, Math.max(3, hS3s), { seed: "zd-s3s", fill: "var(--green-fill)", stroke: "var(--green-stroke)", rx: 4 });
+      svg += sketchRect(sX, baseY - hS3s - hS3p, bW, Math.max(3, hS3p), { seed: "zd-s3p", fill: "var(--blue-fill)", stroke: "var(--blue-stroke)", rx: 4 });
+      svg += svgText(sX + bW / 2, baseY - hS3s - hS3p - 10, `$${m.s3Total.toFixed(0)}`, { size: 13.5, mono: true, weight: 700, fill: "var(--green-stroke)" });
+      svg += svgText(sX + bW / 2, baseY + 20, "Zero-Disk S3", { size: 12, weight: 700 });
+      svg += svgText(sX + bW / 2, baseY + 36, `PUT $${m.s3Put.toFixed(0)} · 0跨AZ`, { size: 10.5, mono: true, fill: "var(--green-stroke)" });
+
+      svg += sketchLine(lx + 32, baseY, lx + lw - 24, baseY, { stroke: "var(--ink)", width: 1.6, single: true });
+
+      // Right Top: Flush Interval Knee Curve (Cost vs P99 Latency)
+      const rx = 385;
+      const ry = 24;
+      const rw = 353;
+      const rh = 220;
+      svg += sketchRect(rx, ry, rw, rh, { seed: "zd-knee", fill: "var(--paper-bg)", stroke: "var(--ink)", shadow: true });
+      svg += svgText(rx + rw / 2, ry + 24, "攒包窗口拐点：PUT 费（蓝）vs P99 延迟（紫）", { size: 13, hand: true });
+
+      const fPts = [10, 50, 100, 250, 500];
+      const gx = rx + 42;
+      const gy = ry + 42;
+      const gw = rw - 66;
+      const gh = 136;
+      svg += sketchLine(gx, gy + gh, gx + gw, gy + gh, { stroke: "var(--ink)", width: 1.4, single: true });
+      svg += sketchLine(gx, gy, gx, gy + gh, { stroke: "var(--ink)", width: 1.4, single: true });
+
+      const putCurve = [];
+      const latCurve = [];
+      const maxPut = (((1000 / 10) * 30 * 86400) / 1000) * 0.005;
+      const maxLat = 500 + 35 + ((this.ingestMb * 500) / 1000) * 1.4;
+      fPts.forEach((fm, idx) => {
+        const px = gx + (idx / (fPts.length - 1)) * gw;
+        const pUsd = (((1000 / fm) * 30 * 86400) / 1000) * 0.005;
+        const lat = fm + 35 + ((this.ingestMb * fm) / 1000) * 1.4;
+        putCurve.push(`${f1(px)},${f1(gy + gh - (pUsd / maxPut) * gh)}`);
+        latCurve.push(`${f1(px)},${f1(gy + gh - (lat / maxLat) * gh)}`);
+        svg += svgText(px, gy + gh + 16, `${fm}ms`, { size: 10, mono: true, fill: fm === this.flushMs ? "var(--amber-stroke)" : "var(--ink-muted)" });
+      });
+      svg += `<polyline points="${putCurve.join(" ")}" fill="none" stroke="var(--blue-stroke)" stroke-width="2.5"/>`;
+      svg += `<polyline points="${latCurve.join(" ")}" fill="none" stroke="var(--purple-stroke)" stroke-width="2.5" stroke-dasharray="6 3"/>`;
+
+      // Highlight current flush_ms dot
+      const curIdx = fPts.reduce((best, val, idx) => (Math.abs(val - this.flushMs) < Math.abs(fPts[best] - this.flushMs) ? idx : best), 0);
+      const dotX = gx + (curIdx / (fPts.length - 1)) * gw;
+      svg += sketchLine(dotX, gy, dotX, gy + gh, { stroke: "var(--amber-stroke)", width: 1.8, dashed: "4 3", single: true });
+
+      // Right Bottom: If-None-Match 412 Contention Meter
+      const cy2 = 260;
+      const ch2 = 132;
+      svg += sketchRect(rx, cy2, rw, ch2, { seed: "zd-412", fill: "var(--paper-bg)", stroke: "var(--ink)", shadow: true });
+      svg += svgText(rx + rw / 2, cy2 + 24, `If-None-Match CAS 争抢放大（${this.writers} 个并发写者）`, { size: 13, hand: true });
+      const barX = rx + 26;
+      const barY = cy2 + 46;
+      const barFullW = rw - 52;
+      svg += sketchRect(barX, barY, barFullW, 28, { seed: "zd-meter-bg", fill: "var(--paper-panel)", stroke: "var(--ink)", rx: 6 });
+      const fillW = Math.max(4, (m.wasted412 / 100) * barFullW);
+      const mTone = m.wasted412 > 50 ? "red" : m.wasted412 > 0 ? "amber" : "green";
+      if (m.wasted412 > 0) {
+        svg += sketchRect(barX, barY, fillW, 28, { seed: "zd-meter-fg", fill: toneVar(mTone, "fill"), stroke: toneVar(mTone, "stroke"), rx: 6 });
+      }
+      svg += svgText(rx + rw / 2, barY + 19, `412 Precondition Failed 浪费率：${m.wasted412.toFixed(1)}%`, {
+        size: 12,
+        mono: true,
+        weight: 700,
+        fill: toneVar(mTone, "text"),
+      });
+      svg += svgText(
+        rx + rw / 2,
+        cy2 + 106,
+        this.writers === 1 ? "单写者 + Epoch Fencing：零 412 冲突，最佳工程形态" : "多写者裸抢同一 Manifest Key：带宽与延迟急剧退化",
+        { size: 11.5, fill: this.writers === 1 ? "var(--green-stroke)" : "var(--red-stroke)" }
+      );
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(
+        `月写入 ${m.monthlyTb.toFixed(1)} TB：经典 3-AZ 总账单 $${m.classicTotal.toFixed(0)} vs S3 无盘 $${m.s3Total.toFixed(2)}（省 ${(100 - (100 * m.s3Total) / m.classicTotal).toFixed(1)}%），P99 写提交约 ${m.p99Ms.toFixed(1)} ms。`,
+        m.wasted412 > 50
+      );
+      setPlaybackUI(0, 1, false);
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        m.wasted412 > 50 ? "violated" : m.p99Ms > 400 ? "warn" : "ok",
+        m.wasted412 > 50 ? "CAS 争抢失控 (412 风暴)" : `成本降至 1 / ${m.ratio.toFixed(1)}`,
+        m.wasted412 > 50 ? "412 STORM" : `${m.ratio.toFixed(1)}× CHEAPER`,
+        [
+          { label: "3-AZ 经典月账单", val: `$${Math.round(m.classicTotal).toLocaleString()}`, cls: "red" },
+          { label: "S3 无盘月账单", val: `$${m.s3Total.toFixed(2)}`, cls: "green" },
+          { label: "估算 P99 提交", val: `${m.p99Ms.toFixed(1)} ms`, cls: "blue" },
+          { label: "单批次对象大小", val: `${m.batchMb.toFixed(1)} MB`, cls: "" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>账本参数调节器</span></div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>写入吞吐</span><span class="val-pill">${this.ingestMb} MB/s</span></div>
+          <input id="zd-mb" class="range-input" type="range" min="10" max="500" step="10" value="${this.ingestMb}"/>
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>跨 AZ 流量双边单价</span><span class="val-pill">$${this.crossAzPrice.toFixed(3)}/GB</span></div>
+          <input id="zd-az" class="range-input" type="range" min="0.01" max="0.04" step="0.005" value="${this.crossAzPrice}"/>
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>S3 攒包刷盘窗口</span><span class="val-pill">${this.flushMs} ms</span></div>
+          <input id="zd-flush" class="range-input" type="range" min="10" max="500" step="10" value="${this.flushMs}"/>
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>数据留存天数</span><span class="val-pill">${this.retainDays} 天</span></div>
+          <input id="zd-ret" class="range-input" type="range" min="1" max="30" step="1" value="${this.retainDays}"/>
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>并发争抢 Manifest 写者数 K</span></div>
+          <div class="seg-control">
+            ${[1, 2, 4, 8].map((k) => `<button class="seg-btn ${this.writers === k ? (k > 2 ? "active danger-active" : "active green-active") : ""}" data-zd-k="${k}" type="button">K=${k}</button>`).join("")}
+          </div>
+        </div>
+      `;
+
+      $("zd-mb").oninput = (e) => { this.ingestMb = Number(e.target.value); this.render(); };
+      $("zd-az").oninput = (e) => { this.crossAzPrice = Number(e.target.value); this.render(); };
+      $("zd-flush").oninput = (e) => { this.flushMs = Number(e.target.value); this.render(); };
+      $("zd-ret").oninput = (e) => { this.retainDays = Number(e.target.value); this.render(); };
+      $("controls-panel").querySelectorAll("[data-zd-k]").forEach((b) => {
+        b.onclick = () => { this.writers = Number(b.dataset.zdK); this.render(); };
+      });
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "跨 AZ 流量税为何催生了无盘对象存储共识？",
+        `<p>在 3-AZ 传统 Kafka / Multi-Raft 架构里，每写 1 GB 业务数据，生产者跨区路由、主从 2 份跨区同步加消费者跨区拉取合计放大 <code>3.33×</code>。默认参数精确对齐 <code>sim.py zero_disk</code>：经典月账单 <strong>$31,050</strong> vs S3 无盘 <strong>$1,410.28</strong>。</p>
+         <p>代价也很诚实：用 <code>100–350 ms</code> 攒包延迟换掉 95% 账单；且 S3 <code>If-None-Match</code> 只适合单写者 Epoch Fencing，多写者裸抢会把 412 浪费率推爆至 85.4%。</p>`,
+        "../20-zero-disk-object-store-consensus/",
+        "DIST-20 对象存储原生共识"
+      );
+    },
+    next() {},
+    prev() {},
+    seek() {},
+    reset() {
+      this.ingestMb = 100;
+      this.retainDays = 7;
+      this.crossAzPrice = 0.02;
+      this.flushMs = 250;
+      this.writers = 1;
+      this.render();
+    },
+  };
+
+  /* ========================================================================
+     TAB 7: Mini-DST 浏览器混沌猎雷台 + Python 实测轨迹回放 (DIST-06/07/18)
+     ======================================================================== */
+
+  const tab6 = {
+    sourceKind: "python", // "python" | "browser"
+    userRanBrowser: false,
+    pyKey: "stale-matched-idx",
+    bug: "stale-matched-idx",
+    seed: 56,
+    dropRate: 0.06,
+    partitionProb: 1.0,
+    trace: null,
+    step: 0,
+    hunting: false,
+    huntStatus: "",
+    huntCls: "",
+    loadPythonPreset(key) {
+      stopPlayback();
+      this.sourceKind = "python";
+      this.pyKey = key;
+      if (appState.traces && appState.traces.mini_dst && appState.traces.mini_dst[key]) {
+        this.trace = appState.traces.mini_dst[key];
+        this.bug = this.trace.bug;
+        this.seed = this.trace.seed;
+        this.step = this.trace.violated ? Math.max(0, this.trace.steps.length - 1) : 0;
+        this.huntStatus = `已载入 Python 端 mini_dst.py 实测轨迹 (${key}, seed=${this.seed}, 共 ${this.trace.steps.length} 帧)`;
+        this.huntCls = this.trace.violated ? "hit" : "clean";
+      } else {
+        // Fallback: run browser engine immediately so page is always interactive even on file://
+        this.runBrowserOnce();
+      }
+      this.render();
+    },
+    runBrowserOnce(isUserAction) {
+      stopPlayback();
+      if (!window.MiniDSTEngine) return;
+      if (isUserAction) this.userRanBrowser = true;
+      this.sourceKind = "browser";
+      const res = window.MiniDSTEngine.runSimulation({
+        seed: this.seed,
+        ticks: 2500,
+        bug: this.bug,
+        dropRate: this.dropRate,
+        partitionProb: this.partitionProb,
+        recordTrace: true,
+      });
+      this.trace = res;
+      this.step = res.violated ? Math.max(0, res.steps.length - 1) : 0;
+      this.huntStatus = res.violated
+        ? `浏览器现跑命中！seed=${this.seed} 在 tick=${res.violation_detail?.tick || res.ticks} 触发 ${res.violation_type}`
+        : `浏览器现跑完毕：seed=${this.seed}，0 Safety 违例，提交 ${res.stats.committed_count} 条日志`;
+      this.huntCls = res.violated ? "hit" : "clean";
+      this.render();
+    },
+    startBrowserHunt() {
+      if (this.hunting || !window.MiniDSTEngine) return;
+      stopPlayback();
+      this.hunting = true;
+      this.sourceKind = "browser";
+      const maxSeeds = 150;
+      let curSeed = 0;
+      this.huntStatus = `正在浏览器扫描 Seed 0..${maxSeeds - 1}（bug=${this.bug}）...`;
+      this.huntCls = "";
+      this.render();
+
+      const scanBatch = () => {
+        if (!this.hunting) return;
+        const batchEnd = Math.min(curSeed + 6, maxSeeds);
+        for (let s = curSeed; s < batchEnd; s++) {
+          const r = window.MiniDSTEngine.runSimulation({
+            seed: s,
+            ticks: 2500,
+            bug: this.bug,
+            dropRate: this.dropRate,
+            partitionProb: this.partitionProb,
+            recordTrace: false,
+          });
+          if (r.violated) {
+            const full = window.MiniDSTEngine.runSimulation({
+              seed: s,
+              ticks: 2500,
+              bug: this.bug,
+              dropRate: this.dropRate,
+              partitionProb: this.partitionProb,
+              recordTrace: true,
+            });
+            this.hunting = false;
+            this.seed = s;
+            this.trace = full;
+            this.step = Math.max(0, full.steps.length - 1);
+            this.huntStatus = `🎯 猎雷命中！扫描 ${s + 1} 颗种子在 seed=${s} (tick=${full.violation_detail?.tick}) 抓出 ${full.violation_type}！`;
+            this.huntCls = "hit";
+            this.render();
+            return;
+          }
+        }
+        curSeed = batchEnd;
+        const progEl = $("dst-hunt-box");
+        if (progEl) {
+          progEl.textContent = `正在浏览器扫描 Seed ${curSeed}/${maxSeeds}（bug=${this.bug}）...`;
+        }
+        if (curSeed < maxSeeds) {
+          setTimeout(scanBatch, 10);
+        } else {
+          this.hunting = false;
+          this.huntStatus = `扫完 ${maxSeeds} 颗种子（bug=${this.bug}）：0 次 Safety 违例！`;
+          this.huntCls = "clean";
+          this.render();
+        }
+      };
+      setTimeout(scanBatch, 15);
+    },
+    render() {
+      if (!this.trace) {
+        if (appState.traces && appState.traces.mini_dst && appState.traces.mini_dst[this.pyKey]) {
+          this.trace = appState.traces.mini_dst[this.pyKey];
+          this.step = this.trace.violated ? Math.max(0, this.trace.steps.length - 1) : 0;
+        } else if (window.MiniDSTEngine) {
+          this.runBrowserOnce();
+          return;
+        }
+      }
+      const tr = this.trace;
+      const steps = tr ? tr.steps || [] : [];
+      this.step = Math.max(0, Math.min(this.step, Math.max(0, steps.length - 1)));
+      const st = steps[this.step];
+
+      $("stage-title").textContent = "Mini-DST 确定性混沌猎雷台（5 节点 Raft）";
+      $("stage-subtitle").textContent =
+        this.sourceKind === "python"
+          ? `当前轨迹来源：Python 端 labs/mini-dst/mini_dst.py 实测导出 · bug=${tr?.bug} · seed=${tr?.seed}`
+          : `当前轨迹来源：浏览器内纯 JS 同构引擎实时仿真 · bug=${tr?.bug} · seed=${tr?.seed}`;
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:${tr?.violated ? "var(--red-stroke)" : "var(--green-stroke)"}">${tr?.violated ? `BUG: ${tr.violation_type}` : "0 VIOLATIONS"}</span>`;
+
+      const W = 760;
+      const H = 455;
+      let svg = "";
+
+      if (st) {
+        const names = ["S0", "S1", "S2", "S3", "S4"];
+        // Top half: 5-node topology + partition fences + recent messages
+        const cx = 190;
+        const cy = 112;
+        const R = 78;
+        const pos = {};
+        names.forEach((n, i) => {
+          const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+          pos[n] = { x: cx + R * Math.cos(a), y: cy + R * Math.sin(a) };
+        });
+
+        // Map node -> partition group id
+        const partOf = {};
+        (st.partition || [names]).forEach((grp, gi) => {
+          grp.forEach((n) => { partOf[n] = gi; });
+        });
+        const isPartitioned = (st.partition || []).length > 1;
+
+        // Edges
+        for (let i = 0; i < 5; i++) {
+          for (let j = i + 1; j < 5; j++) {
+            const a = names[i];
+            const b = names[j];
+            const split = partOf[a] !== partOf[b];
+            svg += sketchLine(pos[a].x, pos[a].y, pos[b].x, pos[b].y, {
+              seed: `dst-e-${a}-${b}`,
+              stroke: split ? "var(--red-stroke)" : "var(--paper-border)",
+              width: split ? 1.1 : 1.3,
+              dashed: split ? "4 5" : false,
+              single: true,
+            });
+          }
+        }
+
+        // Recent messages (up to last 6)
+        (st.recent_messages || []).slice(-6).forEach((msg, mi) => {
+          const p1 = pos[msg.src];
+          const p2 = pos[msg.dst];
+          if (!p1 || !p2) return;
+          const dx = p2.x - p1.x;
+          const dy = p2.y - p1.y;
+          const d = Math.hypot(dx, dy) || 1;
+          const color = msg.dropped ? "var(--red-stroke)" : msg.kind.includes("Vote") ? "var(--purple-stroke)" : "var(--blue-stroke)";
+          svg += sketchArrow(
+            p1.x + (dx / d) * 25,
+            p1.y + (dy / d) * 25,
+            p2.x - (dx / d) * 27,
+            p2.y - (dy / d) * 27,
+            { seed: `dst-m-${this.step}-${mi}`, stroke: color, width: 1.7, dashed: msg.dropped ? "4 4" : false, head: 7 }
+          );
+        });
+
+        // Nodes
+        names.forEach((n) => {
+          const p = pos[n];
+          const nd = st.nodes[n] || {};
+          const dead = !nd.alive;
+          const tone = dead ? "slate" : nd.role === "leader" ? "amber" : nd.role === "candidate" ? "purple" : "blue";
+          svg += sketchCircle(p.x, p.y, 23, {
+            seed: `dst-n-${n}`,
+            fill: toneVar(tone, "fill"),
+            stroke: toneVar(tone, "stroke"),
+            dashed: dead,
+            shadow: !dead,
+          });
+          svg += svgText(p.x, p.y - 1, n, { size: 12.5, weight: 700, fill: dead ? "var(--ink-muted)" : toneVar(tone, "text") });
+          svg += svgText(p.x, p.y + 13, `T${nd.term || 0}`, { size: 10.5, mono: true, fill: dead ? "var(--ink-muted)" : toneVar(tone, "text") });
+          if (dead) {
+            svg += sketchLine(p.x - 13, p.y - 13, p.x + 13, p.y + 13, { stroke: "var(--red-stroke)", width: 2.2, single: true });
+            svg += sketchLine(p.x + 13, p.y - 13, p.x - 13, p.y + 13, { stroke: "var(--red-stroke)", width: 2.2, single: true });
+          }
+        });
+
+        // Top-right: Partition & Event Summary Card
+        svg += sketchRect(380, 20, 358, 178, { seed: "dst-meta", fill: "var(--paper-bg)", stroke: "var(--ink)", shadow: true });
+        svg += svgText(396, 44, `虚拟时钟 Tick #${st.tick}`, { anchor: "start", size: 14.5, mono: true, weight: 700, fill: "var(--blue-stroke)" });
+        svg += svgText(396, 68, `网络拓扑：${(st.partition || [names]).map((g) => "[" + g.join(",") + "]").join("  |  ")}`, {
+          anchor: "start",
+          size: 11.5,
+          mono: true,
+          fill: isPartitioned ? "var(--red-stroke)" : "var(--green-stroke)",
+        });
+        svg += svgText(396, 92, "近期网络报文（蓝=Append · 紫=Vote · 红虚=丢包）：", { anchor: "start", size: 11, fill: "var(--ink-muted)" });
+        (st.recent_messages || []).slice(-4).forEach((m, mi) => {
+          const line = `t=${m.tick} ${m.src}→${m.dst} ${m.kind.replace("AppendEntries", "AE")} T${m.term}${m.dropped ? " [DROP]" : ""}`;
+          svg += svgText(396, 112 + mi * 19, line, { anchor: "start", size: 11, mono: true, fill: m.dropped ? "var(--red-stroke)" : "var(--ink)" });
+        });
+
+        // Bottom half: 5-node Log Tails (last 5 slots per node)
+        svg += sketchLine(20, 212, W - 20, 212, { stroke: "var(--paper-border)", width: 1.5, dashed: true });
+        svg += svgText(28, 232, "五节点日志尾部快照（高亮红框 = 被覆写的已提交冲突槽位）", { anchor: "start", size: 13, hand: true });
+
+        const conflictIdx = tr.violated && tr.violation_detail ? tr.violation_detail.conflict_index : -1;
+        const isLastViolated = tr.violated && this.step === steps.length - 1;
+
+        names.forEach((n, rIdx) => {
+          const y = 246 + rIdx * 40;
+          const nd = st.nodes[n] || {};
+          const roleTag = !nd.alive ? "DEAD" : nd.role === "leader" ? "LDR" : nd.role === "candidate" ? "CND" : "FLW";
+          svg += svgText(28, y + 22, `${n} ${roleTag} c=${nd.commit_index || 0}`, {
+            anchor: "start",
+            size: 11.5,
+            mono: true,
+            weight: 700,
+            fill: !nd.alive ? "var(--ink-muted)" : nd.role === "leader" ? "var(--amber-stroke)" : "var(--ink)",
+          });
+          const tail = nd.log_tail || [];
+          tail.slice(-5).forEach((e, ci) => {
+            const sx = 158 + ci * 116;
+            const isConf = isLastViolated && e.idx === conflictIdx;
+            const isCom = e.idx <= (nd.commit_index || 0);
+            const tone = isConf ? "red" : isCom ? "green" : "blue";
+            svg += sketchRect(sx, y + 3, 108, 30, {
+              seed: `dst-lt-${n}-${e.idx}-${e.term}`,
+              fill: toneVar(tone, "fill"),
+              stroke: toneVar(tone, "stroke"),
+              width: isConf ? 2.6 : 1.5,
+              rx: 5,
+            });
+            svg += svgText(sx + 54, y + 16, `#${e.idx} T${e.term}`, { size: 10.5, mono: true, weight: 700, fill: toneVar(tone, "text") });
+            svg += svgText(sx + 54, y + 28, e.cmd, { size: 9.8, mono: true, fill: toneVar(tone, "text") });
+          });
+          if (!tail.length) {
+            svg += svgText(166, y + 22, "(日志为空)", { anchor: "start", size: 11, mono: true, fill: "var(--ink-muted)" });
+          }
+        });
+      }
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      const isVioStep = !!(tr && tr.violated && this.step === steps.length - 1);
+      setCaption(st ? `[Tick ${st.tick}] ${st.event}` : "点击右侧加载实测反例或启动浏览器猎雷", isVioStep);
+      setPlaybackUI(this.step, Math.max(1, steps.length), steps.length > 0);
+
+      const vd = tr?.violation_detail;
+      $("invariant-panel").innerHTML = renderStatusCard(
+        isVioStep ? "violated" : tr?.violated ? "warn" : "ok",
+        isVioStep ? `${tr.violation_type} 违例触发` : tr?.violated ? "本轨迹含 Safety 违例（未到终帧）" : "Election & SM Safety 全绿",
+        isVioStep ? "VIOLATED" : tr?.violated ? "HUNTED" : "OK",
+        [
+          { label: "Seed / Bug", val: `#${tr?.seed ?? "-"} · ${tr?.bug ?? "-"}`, cls: tr?.violated ? "red" : "green" },
+          { label: "已提交 / 丢包", val: `${tr?.stats?.committed_count ?? 0} / ${tr?.stats?.messages_dropped ?? 0}`, cls: "blue" },
+          { label: "最高 Term / 分区", val: `T${tr?.stats?.max_term ?? 0} / ${tr?.stats?.partitions ?? 0}次`, cls: "" },
+          { label: "冲突日志槽", val: vd?.conflict_index ? `#${vd.conflict_index} @ t=${vd.tick}` : "无", cls: vd?.conflict_index ? "red" : "green" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>1. 一键载入 Python 实测轨迹</span></div>
+        <div class="ctrl-group">
+          <div class="btn-row">
+            <button class="action-btn danger" data-dst-py="no-current-term-commit" type="button">Fig.8 漏洞 (seed=4)</button>
+            <button class="action-btn danger" data-dst-py="stale-matched-idx" type="button">ClickHouse #134150 (seed=56)</button>
+            <button class="action-btn green" data-dst-py="healthy-reference" type="button">健康基线 (seed=4)</button>
+          </div>
+        </div>
+        <div class="panel-heading" style="margin-top:12px"><span>2. 浏览器实时混沌猎雷</span></div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>缺陷注入模式</span></div>
+          <select id="dst-bug-sel" class="select-input">
+            <option value="none" ${this.bug === "none" ? "selected" : ""}>none（全护栏健康 Raft）</option>
+            <option value="no-current-term-commit" ${this.bug === "no-current-term-commit" ? "selected" : ""}>no-current-term-commit（关 §5.4.2）</option>
+            <option value="stale-matched-idx" ${this.bug === "stale-matched-idx" ? "selected" : ""}>stale-matched-idx（ClickHouse #134150）</option>
+            <option value="no-prevote" ${this.bug === "no-prevote" ? "selected" : ""}>no-prevote（孤岛任期风暴）</option>
+          </select>
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>确定性 Seed</span><span>丢包率 ${Math.round(this.dropRate * 100)}%</span></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <input id="dst-seed" class="num-input" type="number" min="0" max="99999" value="${this.seed}"/>
+            <input id="dst-drop" class="range-input" type="range" min="0" max="0.25" step="0.02" value="${this.dropRate}"/>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <div class="btn-row">
+            <button id="dst-hunt-btn" class="action-btn primary" type="button" ${this.hunting ? "disabled" : ""}>🚀 多 Seed 自动猎雷</button>
+            <button id="dst-run-btn" class="action-btn" type="button">按当前 Seed 现跑</button>
+            ${tr?.violated ? `<button id="dst-jump-vio" class="action-btn danger" type="button">直达违例帧</button>` : ""}
+          </div>
+          ${this.huntStatus ? `<div id="dst-hunt-box" class="hunt-progress ${this.huntCls}">${esc(this.huntStatus)}</div>` : ""}
+        </div>
+      `;
+
+      $("controls-panel").querySelectorAll("[data-dst-py]").forEach((b) => {
+        b.onclick = () => this.loadPythonPreset(b.dataset.dstPy);
+      });
+      $("dst-bug-sel").onchange = (e) => { this.bug = e.target.value; };
+      $("dst-seed").onchange = (e) => { this.seed = Math.max(0, Number(e.target.value) || 0); };
+      $("dst-drop").oninput = (e) => { this.dropRate = Number(e.target.value); this.render(); };
+      $("dst-hunt-btn").onclick = () => { this.userRanBrowser = true; this.startBrowserHunt(); };
+      $("dst-run-btn").onclick = () => this.runBrowserOnce(true);
+      if ($("dst-jump-vio")) {
+        $("dst-jump-vio").onclick = () => {
+          stopPlayback();
+          this.step = Math.max(0, steps.length - 1);
+          this.render();
+        };
+      }
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "确定性仿真测试（DST）：把海森堡 Bug 锁进一颗整数种子",
+        `<p>在真实集群里，ClickHouse Keeper <code>#134150</code> 那种「换主残留 <code>match_index</code> + 少数派分区提前提交 + 多数派新主覆写」的缺陷跑十万次压测也难复现；但在单线程虚拟时钟 DST 里，只要给一颗整数 Seed 就能 100% 字节级重放。</p>
+         <p>你既可以回放仓库 <code>labs/mini-dst/mini_dst.py</code> 导出的真实反例，也可以直接在浏览器里点击「多 Seed 自动猎雷」现跑现抓。</p>`,
+        "../18-verification-testing/",
+        "DIST-18 分布式算法的验钞机"
+      );
+    },
+    next() {
+      const len = this.trace?.steps?.length || 0;
+      if (this.step < len - 1) this.step++;
+      else stopPlayback();
+      this.render();
+    },
+    prev() {
+      if (this.step > 0) this.step--;
+      this.render();
+    },
+    seek(i) {
+      this.step = i;
+      this.render();
+    },
+    reset() {
+      stopPlayback();
+      this.step = 0;
+      this.render();
+    },
+  };
+
+  /* ========================================================================
+     TAB 8: TLA+ 工业魔改反例播放器 · 真实 OpenJDK TLC 轨迹 (DIST-07/13/18)
+     ======================================================================== */
+
+  const tab7 = {
+    specKey: "tikv-hibernate", // "tikv-hibernate" | "parallel-commits"
+    mode: "buggy", // "safe" | "buggy"
+    step: 0,
+    fmtVal(v) {
+      if (v === null || v === undefined) return "null";
+      if (typeof v !== "object") return String(v);
+      return JSON.stringify(v);
+    },
+    renderTiKVSvg(stateVars, violated) {
+      const W = 430;
+      const H = 225;
+      let svg = "";
+      const nodes = ["n1", "n2", "n3"];
+      const xs = [78, 215, 352];
+      const v = stateVars || {};
+      const role = v.role || {};
+      const alive = v.alive || {};
+      const hib = v.hibernated || {};
+      const logLen = v.logLen || {};
+      const alarm = v.staleAlarm || {};
+      const commitIdx = v.commitIdx || 0;
+
+      // Top commit badge
+      svg += svgText(W / 2, 22, `TiKV Multi-Raft Region · commitIdx = ${commitIdx}`, {
+        size: 13,
+        mono: true,
+        weight: 700,
+        fill: violated ? "var(--red-stroke)" : "var(--ink)",
+      });
+
+      // Links between n1-n2-n3
+      svg += sketchLine(xs[0] + 40, 95, xs[1] - 40, 95, { stroke: "var(--paper-border)", width: 1.8, dashed: !alive.n1 || hib.n1 });
+      svg += sketchLine(xs[1] + 40, 95, xs[2] - 40, 95, { stroke: "var(--paper-border)", width: 1.8, dashed: hib.n2 && hib.n3 });
+
+      nodes.forEach((n, i) => {
+        const x = xs[i];
+        const y = 98;
+        const isUp = alive[n] !== false;
+        const isH = !!hib[n];
+        const isL = role[n] === "Leader";
+        const tone = !isUp ? "red" : isH ? "purple" : isL ? "amber" : "blue";
+
+        svg += sketchRect(x - 54, y - 48, 108, 104, {
+          seed: `tla-tk-${n}`,
+          fill: toneVar(tone, "fill"),
+          stroke: toneVar(tone, "stroke"),
+          dashed: !isUp || isH,
+          shadow: isUp,
+        });
+        svg += svgText(x, y - 26, `${n} · ${!isUp ? "CRASHED" : role[n] || "Follower"}`, {
+          size: 11.5,
+          mono: true,
+          weight: 700,
+          fill: toneVar(tone, "text"),
+        });
+        svg += svgText(x, y - 6, `logLen = ${logLen[n] ?? 0}`, { size: 12, mono: true, fill: toneVar(tone, "text") });
+        const badgeTxt = !isUp ? "✖ 已宕机" : isH ? "Zzz 休眠静默" : alarm[n] ? "🔔 巡检唤醒" : "活跃心跳";
+        svg += svgText(x, y + 18, badgeTxt, { size: 11.5, weight: 700, fill: !isUp ? "var(--red-stroke)" : isH ? "var(--purple-stroke)" : "var(--green-stroke)" });
+
+        // Mini log slots inside bottom of node box
+        for (let slot = 1; slot <= 2; slot++) {
+          const has = (logLen[n] || 0) >= slot;
+          const sx = x - 36 + (slot - 1) * 38;
+          svg += sketchRect(sx, y + 28, 32, 18, {
+            seed: `tla-tk-s-${n}-${slot}`,
+            fill: has ? "var(--green-fill)" : "var(--paper-bg)",
+            stroke: has ? "var(--green-stroke)" : "var(--paper-border)",
+            rx: 4,
+            width: 1.4,
+          });
+          svg += svgText(sx + 16, y + 41, has ? `#${slot}` : "空", { size: 10, mono: true, fill: has ? "var(--green-text)" : "var(--ink-muted)" });
+        }
+      });
+
+      if (violated) {
+        svg += sketchRect(24, 170, W - 48, 42, { seed: "tla-tk-v", fill: "var(--red-fill)", stroke: "var(--red-stroke)", shadow: true });
+        svg += svgText(W / 2, 195, "HibernateSafety 击穿：主宕机后存活节点全休眠且仅 n2 有提交日志！", { size: 11.8, weight: 700, fill: "var(--red-text)" });
+      }
+      return wrapSvg(W, H, svg);
+    },
+    renderParallelCommitsSvg(stateVars, violated) {
+      const W = 430;
+      const H = 225;
+      let svg = "";
+      const v = stateVars || {};
+      const intents = v.intents || {};
+      const txnRec = v.txnRecord || "NONE";
+      const clientRes = v.clientResult || "PENDING";
+      const coordAlive = v.coordAlive !== false;
+
+      // Coordinator
+      svg += sketchRect(18, 22, 134, 62, {
+        seed: "tla-pc-c",
+        fill: coordAlive ? "var(--blue-fill)" : "var(--red-fill)",
+        stroke: coordAlive ? "var(--blue-stroke)" : "var(--red-stroke)",
+        dashed: !coordAlive,
+        shadow: coordAlive,
+      });
+      svg += svgText(85, 46, "Coordinator", { size: 12.5, weight: 700, fill: coordAlive ? "var(--blue-text)" : "var(--red-text)" });
+      svg += svgText(85, 66, coordAlive ? "在线协调" : "✖ 崩溃宕机", { size: 11, mono: true, fill: coordAlive ? "var(--blue-text)" : "var(--red-text)" });
+
+      // Client Result Bubble
+      const cTone = clientRes === "COMMITTED" ? "green" : clientRes === "ABORTED" ? "red" : "slate";
+      svg += sketchRect(18, 108, 134, 54, {
+        seed: "tla-pc-cl",
+        fill: toneVar(cTone, "fill"),
+        stroke: toneVar(cTone, "stroke"),
+        shadow: true,
+      });
+      svg += svgText(85, 130, "Client 返回结果", { size: 11, fill: toneVar(cTone, "text") });
+      svg += svgText(85, 149, clientRes, { size: 12.5, mono: true, weight: 700, fill: toneVar(cTone, "text") });
+
+      // TxnRecord (STAGING / COMMITTED / ABORTED)
+      const rTone = txnRec === "ABORTED" ? "red" : txnRec === "COMMITTED" ? "green" : txnRec === "STAGING" ? "amber" : "slate";
+      svg += sketchRect(190, 22, 220, 62, {
+        seed: "tla-pc-rec",
+        fill: toneVar(rTone, "fill"),
+        stroke: toneVar(rTone, "stroke"),
+        shadow: true,
+      });
+      svg += svgText(300, 44, "TxnRecord 事务状态记录", { size: 11.5, fill: toneVar(rTone, "text") });
+      svg += svgText(300, 66, txnRec, { size: 14, mono: true, weight: 700, fill: toneVar(rTone, "text") });
+
+      // Intents W1, W2
+      ["W1", "W2"].forEach((wk, i) => {
+        const ix = 190 + i * 116;
+        const st = intents[wk] || "EMPTY";
+        const iTone = st === "WRITTEN" ? "teal" : "slate";
+        svg += sketchRect(ix, 108, 104, 54, {
+          seed: `tla-pc-${wk}`,
+          fill: toneVar(iTone, "fill"),
+          stroke: toneVar(iTone, "stroke"),
+          shadow: st === "WRITTEN",
+        });
+        svg += svgText(ix + 52, 130, `Intent ${wk}`, { size: 11.5, weight: 700, fill: toneVar(iTone, "text") });
+        svg += svgText(ix + 52, 149, st, { size: 11, mono: true, fill: toneVar(iTone, "text") });
+      });
+
+      // Arrows
+      svg += sketchArrow(154, 50, 186, 50, { stroke: "var(--blue-stroke)", width: 1.8 });
+
+      if (violated) {
+        svg += sketchRect(18, 174, W - 36, 40, { seed: "tla-pc-v", fill: "var(--red-fill)", stroke: "var(--red-stroke)", shadow: true });
+        svg += svgText(W / 2, 198, "AtomicCommitSafety 击穿：Client=COMMITTED 但 TxnRecord=ABORTED！", { size: 11.5, weight: 700, fill: "var(--red-text)" });
+      }
+      return wrapSvg(W, H, svg);
+    },
+    render() {
+      const tla = appState.traces && appState.traces.tla ? appState.traces.tla : null;
+      const item = tla ? tla[this.specKey] : null;
+
+      $("stage-title").textContent = "TLA+ 工业魔改形式化验证与 TLC 反例播放器";
+      $("stage-subtitle").textContent = item
+        ? `${item.title}（${item.spec_file} · 真实 OpenJDK TLC 模型检测产物）`
+        : "正在等待 ./data/traces.json 加载（若使用 file:// 打开请启动本地 HTTP 服务）";
+
+      if (!item) {
+        $("stage-header-extra").innerHTML = "";
+        $("stage-host").innerHTML = `<div class="event-strip alert">未能加载 <code>./data/traces.json</code>。请在仓库根目录执行 <code>python3 -m http.server 8000</code> 后访问 <code>http://localhost:8000/playground/</code>。</div>`;
+        setCaption("", false);
+        setPlaybackUI(0, 1, false);
+        return;
+      }
+
+      const isSafe = this.mode === "safe";
+      const safeInfo = item.safe;
+      const buggyInfo = item.buggy;
+      const trace = buggyInfo.trace || [];
+      this.step = Math.max(0, Math.min(this.step, Math.max(0, trace.length - 1)));
+      const curStep = trace[this.step];
+      const isFinalVio = !isSafe && this.step === trace.length - 1;
+
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:${isSafe ? "var(--green-stroke)" : "var(--red-stroke)"}">${isSafe ? `TLC PASS (${safeInfo.distinct_states} 状态)` : `TLC 反例 ${trace.length} 步`}</span>`;
+
+      // Build TLA+ source lines with highlighting
+      const srcLines = Array.isArray(item.source)
+        ? item.source
+        : String(item.source || "").split("\n");
+      const hlStart = !isSafe && curStep && curStep.line_start ? curStep.line_start : -1;
+      const hlEnd = !isSafe && curStep && curStep.line_end ? curStep.line_end : -1;
+      const codeHtml = srcLines
+        .map((ln, idx) => {
+          const n = idx + 1;
+          const active = hlStart > 0 && n >= hlStart && n <= hlEnd;
+          return `<div class="tla-line ${active ? "active-line" : ""}" data-lnum="${n}"><span class="tla-lnum">${n}</span><span class="tla-ltext">${esc(ln)}</span></div>`;
+        })
+        .join("");
+
+      let rightHtml = "";
+      if (isSafe) {
+        const guardsHtml = (item.guards || [])
+          .map((g) => {
+            if (g && typeof g === "object") {
+              return `<div class="guard-item">✓ <code>${esc(g.name)}</code>：${esc(g.description)}</div>`;
+            }
+            return `<div class="guard-item">✓ <code>${esc(g)}</code></div>`;
+          })
+          .join("");
+        rightHtml = `
+          <div class="tla-diff-card">
+            <div class="status-stamp ok" style="margin-bottom:8px">
+              <span>OpenJDK TLC 全状态空间穷举通过</span>
+              <span class="stamp-badge">0 VIOLATIONS</span>
+            </div>
+            <div class="metrics-grid">
+              <div class="metric-box"><div class="metric-label">配置文件</div><div class="metric-val blue">${esc(safeInfo.config)}</div></div>
+              <div class="metric-box"><div class="metric-label">生成总状态数</div><div class="metric-val green">${safeInfo.states_generated.toLocaleString()}</div></div>
+              <div class="metric-box"><div class="metric-label">去重可达状态</div><div class="metric-val green">${safeInfo.distinct_states.toLocaleString()}</div></div>
+              <div class="metric-box"><div class="metric-label">BFS 最大深度</div><div class="metric-val">${safeInfo.depth}</div></div>
+            </div>
+            <div class="guard-list">${guardsHtml}</div>
+          </div>
+          ${this.specKey === "tikv-hibernate" ? this.renderTiKVSvg({ alive: { n1: true, n2: true, n3: true }, role: { n1: "Leader", n2: "Follower", n3: "Follower" }, hibernated: { n1: true, n2: true, n3: true }, logLen: { n1: 2, n2: 2, n3: 2 }, commitIdx: 2, staleAlarm: { n1: false, n2: false, n3: false } }, false) : this.renderParallelCommitsSvg({ coordAlive: true, txnRecord: "COMMITTED", clientResult: "COMMITTED", intents: { W1: "WRITTEN", W2: "WRITTEN" } }, false)}
+        `;
+      } else {
+        const visualSvg =
+          this.specKey === "tikv-hibernate"
+            ? this.renderTiKVSvg(curStep?.vars, isFinalVio)
+            : this.renderParallelCommitsSvg(curStep?.vars, isFinalVio);
+        const diffRows =
+          curStep && curStep.diff && curStep.diff.length
+            ? curStep.diff
+                .map(
+                  (d) =>
+                    `<tr><td><strong>${esc(d.var)}</strong></td><td class="diff-before">${esc(this.fmtVal(d.before))}</td><td class="diff-after">${esc(this.fmtVal(d.after))}</td></tr>`
+                )
+                .join("")
+            : `<tr><td colspan="3" style="color:var(--ink-muted)">初始态 Init（无前驱状态 Diff）</td></tr>`;
+
+        rightHtml = `
+          ${visualSvg}
+          <div class="tla-diff-card">
+            <div class="tla-action-pill">Step ${curStep?.num || 1}/${trace.length} · ${esc(curStep?.action || "")}${hlStart > 0 ? ` (L${hlStart}–L${hlEnd})` : ""}</div>
+            <table class="diff-table">
+              <thead><tr><th>状态变量</th><th>变更前</th><th>变更后</th></tr></thead>
+              <tbody>${diffRows}</tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      $("stage-host").innerHTML = `
+        <div class="tla-split">
+          <div class="tla-code-pane">
+            <div class="tla-code-head">
+              <span>${esc(item.spec_file)}</span>
+              <span>${isSafe ? esc(safeInfo.config) : esc(buggyInfo.config)}</span>
+            </div>
+            <div class="tla-code-scroll" id="tla-code-scroll">${codeHtml}</div>
+          </div>
+          <div class="tla-right-pane">${rightHtml}</div>
+        </div>
+      `;
+
+      // Smoothly scroll highlighted TLA+ action line into view
+      if (hlStart > 0) {
+        const sc = $("tla-code-scroll");
+        const activeEl = sc ? sc.querySelector(".active-line") : null;
+        if (sc && activeEl) {
+          const relTop = activeEl.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
+          sc.scrollTop = Math.max(0, relTop - 80);
+        }
+      }
+
+      setCaption(
+        isSafe
+          ? `安全护栏全开：TLC 已穷举全部 ${safeInfo.distinct_states.toLocaleString()} 个可达状态，证实安全不变量在任意并发交错下 100% 成立。`
+          : `缺护栏反例第 ${this.step + 1}/${trace.length} 步：执行动作 ${curStep?.action}${isFinalVio ? ` → 击穿不变量 ${buggyInfo.violated_invariant}！` : ""}`,
+        isFinalVio
+      );
+      setPlaybackUI(this.step, Math.max(1, trace.length), !isSafe);
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        isSafe ? "ok" : isFinalVio ? "violated" : "warn",
+        isSafe ? "TLC 全状态空间安全" : isFinalVio ? `击穿 ${buggyInfo.violated_invariant}` : "正在回放 TLC 最短反例",
+        isSafe ? "VERIFIED" : isFinalVio ? "VIOLATED" : `STEP ${this.step + 1}/${trace.length}`,
+        [
+          { label: "去重可达状态", val: (isSafe ? safeInfo : buggyInfo).distinct_states.toLocaleString(), cls: "blue" },
+          { label: "生成总状态", val: (isSafe ? safeInfo : buggyInfo).states_generated.toLocaleString(), cls: "" },
+          { label: "BFS 深度", val: String((isSafe ? safeInfo : buggyInfo).depth), cls: "" },
+          { label: "目标不变量", val: buggyInfo.violated_invariant, cls: isSafe ? "green" : "red" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>工业魔改案例与护栏开关</span></div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>选择真实 TLA+ 规约</span></div>
+          <div class="seg-control">
+            <button class="seg-btn ${this.specKey === "tikv-hibernate" ? "active" : ""}" data-tla-spec="tikv-hibernate" type="button">TiKV Hibernated Regions</button>
+            <button class="seg-btn ${this.specKey === "parallel-commits" ? "active" : ""}" data-tla-spec="parallel-commits" type="button">CockroachDB Parallel Commits</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>护栏配置切换</span></div>
+          <div class="seg-control">
+            <button class="seg-btn ${isSafe ? "active green-active" : ""}" data-tla-mode="safe" type="button">全护栏安全版 (PASS)</button>
+            <button class="seg-btn ${!isSafe ? "active danger-active" : ""}" data-tla-mode="buggy" type="button">缺护栏缺陷版 (反例)</button>
+          </div>
+        </div>
+        ${
+          !isSafe
+            ? `<div class="ctrl-group"><div class="btn-row"><button id="tla-jump-vio" class="action-btn danger" type="button">直达 TLC 违例终帧 (Step ${trace.length})</button></div></div>`
+            : ""
+        }
+      `;
+
+      $("controls-panel").querySelectorAll("[data-tla-spec]").forEach((b) => {
+        b.onclick = () => {
+          stopPlayback();
+          this.specKey = b.dataset.tlaSpec;
+          this.step = 0;
+          this.render();
+        };
+      });
+      $("controls-panel").querySelectorAll("[data-tla-mode]").forEach((b) => {
+        b.onclick = () => {
+          stopPlayback();
+          this.mode = b.dataset.tlaMode;
+          this.step = 0;
+          this.render();
+        };
+      });
+      if ($("tla-jump-vio")) {
+        $("tla-jump-vio").onclick = () => {
+          stopPlayback();
+          this.step = trace.length - 1;
+          this.render();
+        };
+      }
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "为什么工业魔改必须先过 TLA+ 验钞机？",
+        `<p>${esc(item.summary)}</p>
+         <p>右侧展示的所有状态数与反例轨迹均由仓库 <code>labs/tla/run_tlc.py --verify</code> 调用真实 OpenJDK + <code>tla2tools.jar</code> 运行生成并纳入 CI 持续校验。</p>`,
+        this.specKey === "tikv-hibernate" ? "../07-raft-in-industry/" : "../13-distributed-transactions/",
+        this.specKey === "tikv-hibernate" ? "DIST-07 TiKV 休眠魔改" : "DIST-13 Parallel Commits"
+      );
+    },
+    next() {
+      const trace = appState.traces?.tla?.[this.specKey]?.buggy?.trace || [];
+      if (this.mode === "buggy" && this.step < trace.length - 1) this.step++;
+      else stopPlayback();
+      this.render();
+    },
+    prev() {
+      if (this.step > 0) this.step--;
+      this.render();
+    },
+    seek(i) {
+      this.step = i;
+      this.render();
+    },
+    reset() {
+      stopPlayback();
+      this.step = 0;
+      this.render();
+    },
+  };
+
+  const TABS = [tab0, tab1, tab2, tab3, tab4, tab5, tab6, tab7];
+
+  function currentTab() {
+    return TABS[appState.tab];
+  }
+
+  function switchTab(idx) {
+    stopPlayback();
+    appState.tab = Math.max(0, Math.min(idx, TABS.length - 1));
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.classList.toggle("active", Number(btn.dataset.tab) === appState.tab);
+    });
+    currentTab().render();
+  }
+
+  /* -- Theme & Controls Wiring --------------------------------------------- */
+
+  function initTheme() {
+    const qTheme = new URLSearchParams(window.location.search).get("theme");
+    const saved = qTheme || localStorage.getItem("dist-pg-theme");
+    const dark = saved === "dark";
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    $("theme-icon").innerHTML = dark ? "&#9728;" : "&#9790;";
+    $("theme-label").textContent = dark ? "浅色手账" : "深色手账";
+
+    $("theme-toggle").onclick = () => {
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      const next = isDark ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      localStorage.setItem("dist-pg-theme", next);
+      $("theme-icon").innerHTML = next === "dark" ? "&#9728;" : "&#9790;";
+      $("theme-label").textContent = next === "dark" ? "浅色手账" : "深色手账";
+    };
+  }
+
+  function initPlayback() {
+    $("btn-play").onclick = () => {
+      if (appState.playing) {
+        stopPlayback();
+      } else {
+        appState.playing = true;
+        $("btn-play").textContent = "暂停";
+        appState.timer = setInterval(() => currentTab().next(), appState.speedMs);
+      }
+    };
+    $("btn-next").onclick = () => {
+      stopPlayback();
+      currentTab().next();
+    };
+    $("btn-prev").onclick = () => {
+      stopPlayback();
+      currentTab().prev();
+    };
+    $("btn-reset").onclick = () => currentTab().reset();
+    $("timeline-slider").oninput = (e) => {
+      stopPlayback();
+      currentTab().seek(Number(e.target.value));
+    };
+    $("speed-select").onchange = (e) => {
+      appState.speedMs = Number(e.target.value) || 1000;
+      if (appState.playing) {
+        clearInterval(appState.timer);
+        appState.timer = setInterval(() => currentTab().next(), appState.speedMs);
+      }
+    };
+  }
+
+  async function loadTraces() {
+    let data = null;
+    try {
+      const resp = await fetch("./data/traces.json");
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      data = await resp.json();
+    } catch (_err) {
+      appState.tracesError = true;
+      const notice = $("cors-notice");
+      if (notice) notice.classList.remove("hidden");
+      return;
+    }
+    appState.traces = data;
+    appState.tracesLoaded = true;
+    if (appState.tab === 6 && !tab6.userRanBrowser) {
+      tab6.loadPythonPreset(tab6.pyKey);
+    } else if (appState.tab === 7) {
+      tab7.step = Math.max(0, (data.tla?.[tab7.specKey]?.buggy?.trace?.length || 1) - 1);
+      tab7.render();
+    }
+  }
+
+  function boot() {
+    initTheme();
+    initPlayback();
+    if ($("dismiss-notice")) {
+      $("dismiss-notice").onclick = () => $("cors-notice").classList.add("hidden");
+    }
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.onclick = () => switchTab(Number(btn.dataset.tab));
+    });
+
+    // Support URL hash #tab=7 or ?tab=7 for direct deep-linking
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get("tab");
+    const initIdx = tabParam != null && !Number.isNaN(Number(tabParam)) ? Number(tabParam) : 0;
+    switchTab(initIdx);
+    loadTraces();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
+})();

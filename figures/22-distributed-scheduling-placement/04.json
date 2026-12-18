@@ -1,0 +1,53 @@
+{
+  "type": "quorum_ring",
+  "mode": "gossip",
+  "title": "多故障域容灾放置拓扑：朴素随机 71.4% 跨区碰撞 vs Ceph CRUSH 层级约束 0.0% 碰撞",
+  "subtitle": "3 AZ × 每区 4 机（共 12 机）放 3 副本：无故障域感知的随机采样大概率把两个副本塞进同一个可用区，整区失联即失多数派",
+  "width": 1140,
+  "body_height": 470,
+  "nodes": [
+    {"id": "a0", "label": "H0", "tag": "AZ-0", "x": 0.14, "y": 0.24, "tone": "blue", "icon": "server"},
+    {"id": "a1", "label": "H3", "tag": "AZ-0", "x": 0.28, "y": 0.24, "tone": "red", "icon": "server"},
+    {"id": "a2", "label": "H6", "tag": "AZ-0", "x": 0.21, "y": 0.40, "tone": "slate"},
+    {"id": "b0", "label": "H1", "tag": "AZ-1", "x": 0.44, "y": 0.26, "tone": "green", "icon": "server"},
+    {"id": "b1", "label": "H4", "tag": "AZ-1", "x": 0.54, "y": 0.42, "tone": "slate"},
+    {"id": "c0", "label": "H2", "tag": "AZ-2", "x": 0.22, "y": 0.72, "tone": "green", "icon": "server"},
+    {"id": "c1", "label": "H5", "tag": "AZ-2", "x": 0.42, "y": 0.74, "tone": "slate"}
+  ],
+  "groups": [
+    {
+      "label": "AZ-0 故障域",
+      "members": ["a0", "a1", "a2"],
+      "tone": "red"
+    },
+    {
+      "label": "AZ-1 故障域",
+      "members": ["b0", "b1"],
+      "tone": "blue"
+    },
+    {
+      "label": "AZ-2 故障域",
+      "members": ["c0", "c1"],
+      "tone": "green"
+    }
+  ],
+  "edges": [
+    {"from": "a1", "to": "a2", "label": "随机同区碰撞", "tone": "red", "style": "dashed", "curve": 28},
+    {"from": "a0", "to": "b0", "label": "CRUSH 跨区副本", "tone": "green", "curve": -16},
+    {"from": "b0", "to": "c0", "label": "chooseleaf 跨AZ", "tone": "green", "curve": 24},
+    {"from": "c0", "to": "a0", "tone": "green", "curve": -16}
+  ],
+  "side_notes": [
+    {
+      "title": "组合数学真相（70.9%）",
+      "text": "12 机选 3 机共有 C(12,3)=220 种组合；跨 3 AZ 各选 1 机只有 4×4×4=64 种。朴素随机至少两副本撞同 AZ 的理论概率高达 1 - 64/220 = 70.9%（sim.py 500 次实测 71.4%）。",
+      "tone": "red"
+    },
+    {
+      "title": "CRUSH 层级确定性破局",
+      "text": "CRUSH 先在 Root 下按权重无放回抽取 3 个独立 AZ 桶，再在每个 AZ 桶内递归下钻抽取 1 台主机 OSD，实现零中心查表且 AZ 碰撞率恒为 0.0%。",
+      "tone": "green"
+    }
+  ],
+  "note": "示意图，节点仅展示每可用区代表性主机；一旦 2 个副本落入 AZ-0，整区断电将一次性打掉 3 副本共识组的 2/3 多数派导致服务不可用。"
+}

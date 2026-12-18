@@ -1,0 +1,33 @@
+{
+  "type": "spacetime",
+  "title": "万卡同步屏障（BSP）下的慢卡拖尾放大与异步分层 Checkpointing 时序",
+  "subtitle": "同步梯度屏障让全群永远等最慢那 1 张卡；把 Checkpointing 拆成「显存→主机 DRAM 同步瞬拷 + 后台异步落盘」才能保住有效算力",
+  "width": 1140,
+  "lane_height": 94,
+  "nodes": [
+    {"id": "g0", "label": "GPU-0..4094", "role": "99.8% 正常卡", "tone": "blue", "icon": "server"},
+    {"id": "gs", "label": "GPU-4095", "role": "偶发慢卡(0.2%)", "tone": "red", "icon": "clock"},
+    {"id": "dram", "label": "Host DRAM", "role": "每机 TB 级内存", "tone": "green", "icon": "server"},
+    {"id": "oss", "label": "对象/并行存储", "role": "持久快照池", "tone": "purple", "icon": "server"}
+  ],
+  "events": [
+    {"node": "g0", "t": 0.6, "label": "Step k 前向+反向 (100ms)", "tone": "blue", "pos": "above"},
+    {"node": "gs", "t": 1.6, "t2": 4.2, "kind": "gc_pause", "label": "热节流/RoCE重传 +45ms", "tone": "red", "pos": "below"},
+    {"node": "g0", "t": 4.5, "kind": "commit", "label": "AllReduce 屏障放行", "tone": "green", "pos": "above"},
+    {"node": "g0", "t": 5.5, "label": "PCIe 瞬拷分片(1.5s)", "tone": "amber", "pos": "above"},
+    {"node": "g0", "t": 6.8, "label": "Step k+1 立即复训", "tone": "blue", "pos": "below"},
+    {"node": "oss", "t": 9.3, "kind": "commit", "label": "快照元数据提交", "tone": "purple", "pos": "above"}
+  ],
+  "messages": [
+    {"from": "g0", "to": "gs", "t1": 2.0, "t2": 4.3, "label": "全群空等慢卡", "style": "dashed", "tone": "red", "label_pos": 0.35},
+    {"from": "gs", "to": "g0", "t1": 4.3, "t2": 4.8, "label": "迟到梯度汇合", "tone": "amber", "label_pos": 0.55},
+    {"from": "g0", "to": "dram", "t1": 5.6, "t2": 6.2, "label": "D2H 内存快照", "tone": "green", "label_pos": 0.45},
+    {"from": "dram", "to": "oss", "t1": 6.5, "t2": 9.2, "label": "后台异步流式落盘(不阻塞训练)", "style": "dashed", "tone": "purple", "label_pos": 0.5}
+  ],
+  "callouts": [
+    {"node": "gs", "t": 3.0, "text": "极值分布效应：单卡仅 0.2% 概率抖动 18–48ms，4,096 卡每步撞上慢卡的概率高达 99.97%，吞掉 44.8% 步时。", "tone": "red"},
+    {"node": "dram", "t": 6.3, "text": "同步阻塞被压到秒级 D2H 拷贝，哪怕随后后台落盘耗时 90 秒，GPU 早已进入 Step k+1 满载计算。", "tone": "green"},
+    {"node": "oss", "t": 9.0, "text": "只有所有分片落盘完毕后，才向强一致控制面写入 Epoch+Step 元数据完成原子提交，防止半残快照污染恢复。", "tone": "purple"}
+  ],
+  "note": "示意图，左半段刻画 BSP 同步屏障下 4,096 卡等待单张慢卡的空转窗口（对应 tools/sim.py ai_cluster 仿真），右半段展示 PyTorch DCP / ByteCheckpoint 风格的异步两级刷盘。"
+}
