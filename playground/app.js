@@ -4566,7 +4566,608 @@ const tab3 = {
     },
   };
 
-  const TABS = [tabStory, tabClock, tabCap, tabNwr, tabPaxos, tabGossip, tabCrdt, tabSnapshot, tab0, tab1, tab2, tab3, tab4, tab5, tab6, tab7, tabTimeline];
+  /* ========================================================================
+     TAB: 分布式事务四条岔路（DIST-13）——选一条哲学，亲眼看它的代价
+     ======================================================================== */
+
+  const tabTxn = {
+    path: "percolator", // percolator | spanner | calvin | saga
+    wanMs: 60, // cross-region RTT
+
+    lanes() {
+      return {
+        percolator: {
+          title: "岔路一 · Percolator / TiDB",
+          sub: "单行原子写消灭有状态协调者（TSO + Primary Lock）",
+          tone: "blue",
+          flow: ["客户端取 start_ts (TSO)", "Prewrite 所有键（并行预写）", "Primary 单行 Commit 落盘 → 即判定生死", "Secondary 懒清理"],
+          painTitle: "痛点：跨区 2 轮 WAN RTT + 写偏斜",
+          pain: "标准 Percolator 串行『Prewrite→取 commit_ts→Primary Commit』，跨区硬吃 2 轮 WAN RTT（约 2× WAN）；且快照隔离只做写写冲突检测，会漏写偏斜（两个医生同时请假双双放行）。TiDB 用悲观锁 + Async Commit（max(min_commit_ts)）把提交压到 ≈1 轮 WAN。",
+          latencyFactor: 2,
+          latencyNote: "Async Commit 优化后 ≈ 1× WAN",
+        },
+        spanner: {
+          title: "岔路二 · Spanner / CockroachDB",
+          sub: "共识组托底 2PC + 时钟决定延迟上限",
+          tone: "purple",
+          flow: ["读写各分片（Paxos 组永不分区）", "协调者选 commit_ts", "Commit-Wait：睡到 TT.after(commit_ts)", "对外可见 → 全局无锁快照读"],
+          painTitle: "痛点：拿等待换确定性（Commit-Wait ≈ 7ms）",
+          pain: "Spanner 用原子钟 TrueTime 的不确定性区间（典型 ~7ms）换取『外部一致性』：提交后必须先睡到确定这个时刻已成为过去，才对外可见——跨区读写事务约 127ms。CockroachDB 用 HLC + Parallel Commits 把 60ms WAN 下跨区写压到 61ms。",
+          latencyFactor: 1,
+          latencyNote: "+ Commit-Wait ~7ms",
+        },
+        calvin: {
+          title: "岔路三 · Calvin / FoundationDB",
+          sub: "先定序消灭 2PC（或减少锁竞争）",
+          tone: "green",
+          flow: ["Sequencer 1 轮共识定死事务输入序", "各分片按同一序确定性执行", "无 2PC 投票、无死锁", "输出结果"],
+          painTitle: "痛点：必须提前声明读写集（或限制事务时长）",
+          pain: "Calvin 把 2PC 那一轮跨区投票省掉，只用 1 轮共识定序（≈65ms），各分片照着同一全序确定性重放，天然无死锁。代价：事务必须『先知』自己要读写哪些 key。FoundationDB 则把冲突检测剥离成纯内存 Resolver，换取单域内极速、但硬限事务活不过 5 秒。",
+          latencyFactor: 1,
+          latencyNote: "1 轮共识定序 ≈ 65ms，之后零 2PC",
+        },
+        saga: {
+          title: "岔路四 · Saga / TCC",
+          sub: "跨异构服务放弃隔离性，用补偿兜底",
+          tone: "amber",
+          flow: ["正向短事务 T1: 下单", "T2: 扣库存", "T3: 调第三方支付", "失败 → 逆向补偿 C2: 回补库存"],
+          painTitle: "痛点：彻底交出 ACID 的『I』，补偿要业务自己写",
+          pain: "跨越支付、库存、航旅等外部服务的长链门锁不住，只能拆成一串本地短事务，失败时反向补偿（Saga）或先做资源预留（TCC）。隔离性没了，业务必须自己补『语义锁、全局幂等表、空回滚占位、防悬挂闸门』——脏写脏读要靠你兜住。",
+          latencyFactor: 1.5,
+          latencyNote: "每步本地提交，但回滚链长",
+        },
+      }[this.path];
+    },
+
+    render() {
+      const cfg = this.lanes();
+      const W = 780, H = 440;
+      let svg = "";
+
+      // Four path selector tiles
+      const paths = [
+        ["percolator", "Percolator/TiDB", "TSO+Primary Lock", "blue"],
+        ["spanner", "Spanner/Cockroach", "TrueTime+共识2PC", "purple"],
+        ["calvin", "Calvin/FDB", "先定序 零2PC", "green"],
+        ["saga", "Saga/TCC", "补偿 弃隔离", "amber"],
+      ];
+      paths.forEach(([id, nm, tag, tone], i) => {
+        const px = 40 + i * 182;
+        const active = this.path === id;
+        svg += sketchRect(px, 26, 168, 66, { seed: `txn-p-${id}`, fill: active ? toneVar(tone, "fill") : "var(--paper-card)", stroke: toneVar(tone, "stroke"), width: active ? 2.6 : 1.8, shadow: active });
+        svg += svgText(px + 84, 52, nm, { size: 11.5, weight: 700, fill: active ? toneVar(tone, "text") : "var(--ink)" });
+        svg += svgText(px + 84, 74, tag, { size: 9, mono: true, fill: "var(--ink-muted)" });
+        svg += `<g class="txn-hit" data-txn="${id}" style="cursor:pointer"><rect x="${px}" y="26" width="168" height="66" fill="transparent"/></g>`;
+      });
+
+      // Flow lanes
+      const fy = 120;
+      cfg.flow.forEach((step, i) => {
+        const lx = 70, lw = 620, ly = fy + i * 54;
+        const isComp = this.path === "saga" && i === 3;
+        const tone = isComp ? "red" : cfg.tone;
+        svg += sketchRect(lx, ly, lw, 40, { seed: `txn-f-${i}`, fill: toneVar(tone, "fill"), stroke: toneVar(tone, "stroke"), width: 2, rx: 8 });
+        svg += svgText(lx + 18, ly + 25, step, { anchor: "start", size: 12, weight: 650, fill: toneVar(tone, "text") });
+        if (i < cfg.flow.length - 1) {
+          svg += sketchArrow(110, ly + 40, 110, ly + 54, { seed: `txn-a-${i}`, stroke: "var(--ink-muted)", width: 1.6, single: true });
+        }
+      });
+
+      // Latency / pain banner
+      const lat = Math.round(this.wanMs * cfg.latencyFactor);
+      svg += `<g><rect x="70" y="${fy + cfg.flow.length * 54 + 8}" width="620" height="34" rx="8" fill="${toneVar(cfg.tone, "fill")}" stroke="${toneVar(cfg.tone, "stroke")}" stroke-width="2.2"/>`;
+      svg += svgText(380, fy + cfg.flow.length * 54 + 30, `跨区提交延迟 ≈ ${lat} ms（WAN RTT=${this.wanMs}ms） · ${cfg.latencyNote}`, { size: 11.5, weight: 700, fill: toneVar(cfg.tone, "text") });
+      svg += `</g>`;
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(`${cfg.painTitle} —— ${cfg.pain}`, false);
+      setPlaybackUI(0, 0, false);
+      $("stage-title").textContent = "分布式事务的四条岔路：每种哲学都标好了它的价格";
+      $("stage-subtitle").textContent = "点上方四张卡片切换流派，调 WAN RTT 看延迟账单；底部红/黄字是这条路必须吞下的代价";
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:${toneVar(cfg.tone, "stroke")}">${esc(cfg.title.split(" · ")[1])}</span>`;
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        "ok",
+        "事务哲学与代价",
+        cfg.title.split(" · ")[1].split("/")[0],
+        [
+          { label: "流派", val: cfg.title.split(" · ")[1], cls: cfg.tone },
+          { label: "跨区提交", val: `≈ ${lat} ms`, cls: "blue" },
+          { label: "一致性强度", val: this.path === "saga" ? "最终一致（弃 I）" : this.path === "percolator" ? "快照隔离（漏写偏斜）" : this.path === "calvin" ? "可串行化（需声明读写集）" : "外部一致性", cls: "amber" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>延迟沙盘</span></div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>跨区 WAN RTT = <strong>${this.wanMs} ms</strong></span></div>
+          <input class="ctrl-slider" type="range" min="1" max="150" step="1" value="${this.wanMs}" data-txn-rtt />
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>点上方四张卡片切换流派，或：</span></div>
+          <div class="btn-row">
+            <button class="action-btn" data-txn-pre="percolator" type="button">Percolator</button>
+            <button class="action-btn" data-txn-pre="spanner" type="button">Spanner</button>
+            <button class="action-btn" data-txn-pre="calvin" type="button">Calvin</button>
+            <button class="action-btn" data-txn-pre="saga" type="button">Saga</button>
+          </div>
+        </div>
+      `;
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "四条岔路的根本分歧是什么？",
+        `<p>2PC + 两阶段锁一遇上跨地域延迟和高争用热键就会在协调者阻塞与锁等待中熄火。四条路是四种破局哲学：</p>
+         <ul>
+           <li><strong>Percolator</strong>：把提交生死折叠进 Primary Key 一行原子写，干掉有状态协调者——偏「去中心提交」。</li>
+           <li><strong>Spanner</strong>：保留 2PC 骨架但把参与者换成 Paxos 组，再用原子钟时间换无锁读与外部一致——偏「时钟换确定」。</li>
+           <li><strong>Calvin</strong>：先用 1 轮共识定死输入序再确定性执行，直接掀翻 2PC——偏「先定序」。</li>
+           <li><strong>Saga</strong>：承认跨系统锁不住，干脆放弃隔离性换可用，用补偿状态机兜最终一致——偏「放手」。</li>
+         </ul>`,
+        "../13-distributed-transactions/",
+        "DIST-13 分布式事务的四条岔路"
+      );
+
+      $("controls-panel").querySelector("[data-txn-rtt]").oninput = (e) => { this.wanMs = Number(e.target.value); this.render(); };
+      $("controls-panel").querySelectorAll("[data-txn-pre]").forEach((b) => { b.onclick = () => { this.path = b.dataset.txnPre; this.render(); }; });
+      $("stage-host").querySelectorAll("[data-txn]").forEach((g) => { g.onclick = () => { this.path = g.dataset.txn; this.render(); }; });
+    },
+    next() {}, prev() {}, seek() {},
+    reset() { stopPlayback(); this.wanMs = 60; this.render(); },
+  };
+
+  /* ========================================================================
+     TAB: 亚稳态故障雪崩（DIST-23）——协议全对，系统照样崩给你看
+     ======================================================================== */
+
+  const tabMetastable = {
+    guard: false,
+    step: 0,
+    getFrames() {
+      const base = [
+        {
+          tag: "① 稳态：绿色畅通",
+          t: "负载 < 服务容量，一切正常",
+          desc: "请求按 SLA 走完。无论有没有护栏，系统都健康——亚稳态的可怕之处在于，它在一次普通抖动后才露出獠牙。",
+          load: 45, queue: 8, retry: 2, throughput: 95, health: "ok",
+        },
+        {
+          tag: "② 抖动：一次 GC / 慢查询 / 网络闪断",
+          t: "服务延迟突然拉高",
+          desc: "触发点很小（一次 Full GC、一条慢 SQL、一次跨区闪断），延迟从 20ms 跳到 400ms。关键问题不是这次抖动，而是下游的反应。",
+          load: 62, queue: 30, retry: 18, throughput: 70, health: "warn",
+        },
+        {
+          tag: "③ 自维持恶性循环",
+          t: "重试风暴 → 队列堆积 → 更慢 → 更多重试",
+          desc: "客户端超时后无脑重试，瞬时流量翻倍；队列和服务线程被塞满，处理更慢，更多请求超时重试……系统被『卡』在高负载低产出的均衡里，即便最初的刺拔掉了也回不去——这就是亚稳态。",
+          load: 95, queue: 92, retry: 78, throughput: 25, health: "danger",
+        },
+        {
+          tag: "④ 崩溃拐点：goodput 趋近 0",
+          t: "服务名义在跑、有效产出近 0",
+          desc: "队列溢出、连接池耗尽、级联超时，产出的有效结果接近 0。多次公开事故根源是这套自维持循环而非协议 bug——每个组件都『正确』，合在一起却雪崩。",
+          load: 100, queue: 100, retry: 100, throughput: 4, health: "danger",
+        },
+      ];
+      const guarded = [
+        base[0],
+        base[1],
+        {
+          tag: "③ 护栏介入：限并发 + 退避 + 弃载",
+          t: "把放回系统的流量按在容量之下",
+          desc: "自适应并发上限只放进 N 个在途请求，多的一律快速失败；重试带指数退避与抖动、吃重试预算；过载时主动弃载保住关键路径。允许少量失败，换系统不失控。",
+          load: 62, queue: 34, retry: 10, throughput: 82, health: "warn",
+        },
+        {
+          tag: "④ 自愈：队列清空回到健康均衡",
+          t: "抖动过后系统自己爬回稳态",
+          desc: "因为放回系统的流量被持续按在容量之下，队列有排空机会；排空后延迟回落、重试停止，自己回到 ① 的绿色稳态。同样抖动，崩 vs 自愈，差别只在闭环反馈控制。",
+          load: 48, queue: 10, retry: 3, throughput: 94, health: "ok",
+        },
+      ];
+      return this.guard ? guarded : base;
+    },
+
+    render() {
+      const frames = this.getFrames();
+      this.step = Math.max(0, Math.min(this.step, frames.length - 1));
+      const f = frames[this.step];
+      const W = 780, H = 440;
+      const tone = f.health === "ok" ? "green" : f.health === "warn" ? "amber" : "red";
+      let svg = "";
+
+      const bars = [["负载", f.load], ["队列堆积", f.queue], ["重试放大", f.retry], ["有效吞吐", f.throughput]];
+      bars.forEach(([nm, val], i) => {
+        const bx = 90 + i * 168;
+        const bh = Math.max(4, (val / 100) * 220);
+        const by = 320 - bh;
+        const btone = nm === "有效吞吐" ? (val > 60 ? "green" : val > 30 ? "amber" : "red") : val > 70 ? "red" : val > 35 ? "amber" : "green";
+        svg += sketchRect(bx, by, 84, bh, { seed: `ms-b-${i}-${this.step}`, fill: toneVar(btone, "fill"), stroke: toneVar(btone, "stroke"), width: 2, rx: 6 });
+        svg += svgText(bx + 42, by - 10, `${val}%`, { size: 11.5, mono: true, weight: 700, fill: toneVar(btone, "text") });
+        svg += svgText(bx + 42, 340, nm, { size: 10.5, fill: "var(--ink-muted)" });
+      });
+
+      if (f.health === "danger" && !this.guard) {
+        svg += `<g><rect x="286" y="30" width="208" height="30" rx="8" fill="var(--red-fill)" stroke="var(--red-stroke)" stroke-width="2.2"/><text x="390" y="50" text-anchor="middle" font-size="12" font-weight="800" fill="var(--red-stroke)">🔥 亚稳态自维持循环</text></g>`;
+      }
+      if (this.guard && this.step === 2) {
+        svg += `<g><rect x="280" y="30" width="220" height="30" rx="8" fill="var(--green-fill)" stroke="var(--green-stroke)" stroke-width="2.2"/><text x="390" y="50" text-anchor="middle" font-size="12" font-weight="800" fill="var(--green-stroke)">🛡 限并发 + 退避 + 弃载</text></g>`;
+      }
+
+      svg += `<g><rect x="${W / 2 - 300}" y="${H - 46}" width="600" height="34" rx="9" fill="${toneVar(tone, "fill")}" stroke="${toneVar(tone, "stroke")}" stroke-width="2.2"/>`;
+      svg += svgText(W / 2, H - 24, f.t, { size: 12, weight: 700, fill: toneVar(tone, "text") });
+      svg += `</g>`;
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(f.desc, f.health === "danger");
+      setPlaybackUI(this.step, frames.length, true);
+      $("stage-title").textContent = "亚稳态故障：协议完全正确，系统照样自维持雪崩";
+      $("stage-subtitle").textContent = this.guard ? "模式：带护栏（限并发/退避/弃载）——看同样的抖动如何自愈" : "模式：无护栏（超时即重试）——看一次小抖动如何锁死集群";
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:${toneVar(tone, "stroke")}">${esc(f.tag.split("：")[0])}</span>`;
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        f.health,
+        "亚稳态 / 过载控制",
+        this.guard ? "护栏 ON" : "护栏 OFF",
+        [
+          { label: "有效吞吐", val: `${f.throughput}%`, cls: f.throughput > 60 ? "green" : "red" },
+          { label: "队列堆积", val: `${f.queue}%`, cls: f.queue > 60 ? "red" : "amber" },
+          { label: "重试放大", val: `${f.retry}%`, cls: f.retry > 40 ? "red" : "" },
+          { label: "状态", val: f.health === "ok" ? "稳态" : f.health === "warn" ? "亚健康" : "亚稳态陷阱", cls: f.health === "ok" ? "green" : "red" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>对照实验</span></div>
+        <div class="ctrl-group">
+          <div class="seg-control">
+            <button class="seg-btn ${!this.guard ? "active danger-active" : ""}" data-ms-guard="0" type="button">无护栏（超时重试）</button>
+            <button class="seg-btn ${this.guard ? "active green-active" : ""}" data-ms-guard="1" type="button">带护栏（限流/弃载）</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>跳到关键帧</span></div>
+          <div class="btn-row">
+            <button class="action-btn" data-ms-jump="2" type="button">③ 自维持循环</button>
+            <button class="action-btn ${this.guard ? "" : "danger"}" data-ms-jump="3" type="button">④ ${this.guard ? "自愈回稳" : "崩溃拐点"}</button>
+          </div>
+        </div>
+      `;
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "为什么协议全对，系统照样崩？",
+        `<p>亚稳态（metastable failure）指系统被卡进一个『高负载、低产出』的自维持均衡：触发点可能很小，但<strong>反馈回路</strong>（重试风暴、排队、资源耗尽）让它在触发条件消失后仍回不去。每个组件的协议都无可指摘，合在一起却雪崩。</p>
+         <ul>
+           <li><strong>破法不是更快，而是控制放回系统的流量</strong>：自适应并发上限、带抖动的指数退避、重试预算、过载弃载。</li>
+           <li><strong>残酷之处</strong>：重启服务往往不够，因为负载还在门口等着——必须把入口流量按到容量之下才有排空机会。</li>
+           <li><strong>工业锚点</strong>：Google adaptive throttling、Netflix 并发限制器、Amazon shuffle sharding 与 token bucket，都在不同位置掐断这条自维持回路。</li>
+         </ul>`,
+        "../23-metastable-overload-control/",
+        "DIST-23 亚稳态与背压控制"
+      );
+
+      $("controls-panel").querySelectorAll("[data-ms-guard]").forEach((b) => {
+        b.onclick = () => { stopPlayback(); this.guard = b.dataset.msGuard === "1"; this.step = 0; this.render(); };
+      });
+      $("controls-panel").querySelectorAll("[data-ms-jump]").forEach((b) => {
+        b.onclick = () => { stopPlayback(); this.step = Number(b.dataset.msJump); this.render(); };
+      });
+    },
+    next() { const len = this.getFrames().length; if (this.step < len - 1) this.step++; else stopPlayback(); this.render(); },
+    prev() { if (this.step > 0) this.step--; this.render(); },
+    seek(i) { this.step = i; this.render(); },
+    reset() { stopPlayback(); this.step = 0; this.render(); },
+  };
+
+  /* ========================================================================
+     TAB: 物理时钟与 TrueTime（DIST-02）——把『现在』变成一个区间
+     ======================================================================== */
+
+  const tabClock2 = {
+    offsetMs: 7,
+    mode: "truetime", // "ntp" | "truetime"
+
+    render() {
+      const W = 780, H = 440;
+      const eps = this.offsetMs;
+      const isTT = this.mode === "truetime";
+      let svg = "";
+
+      const axY = 138;
+      svg += sketchLine(60, axY, W - 50, axY, { seed: "tt-axis", stroke: "var(--ink)", width: 2, single: true });
+      svg += svgText(W - 46, axY - 12, "真实时间 →", { anchor: "end", size: 11, mono: true, fill: "var(--ink-muted)" });
+      const tx = (ms) => 120 + (ms / 30) * 620;
+      for (let m = 0; m <= 30; m += 5) {
+        svg += svgText(tx(m), axY + 24, `${m}ms`, { size: 9.5, mono: true, fill: "var(--ink-muted)" });
+        svg += sketchLine(tx(m), axY - 5, tx(m), axY + 5, { seed: `tt-tk-${m}`, stroke: "var(--paper-border)", width: 1.4, single: true });
+      }
+
+      const commitTs = 14;
+      if (!isTT) {
+        svg += sketchCircle(tx(commitTs), axY, 9, { seed: "tt-ntp", fill: "var(--blue-fill)", stroke: "var(--blue-stroke)", width: 2.2, shadow: true });
+        svg += svgText(tx(commitTs), axY - 22, "NTP 报时是『一个点』，误差方向未知", { size: 11, fill: "var(--blue-stroke)", weight: 700 });
+        svg += svgText(tx(commitTs), axY + 46, "想确定『这一刻已过去』？只能靠信仰", { size: 10, mono: true, fill: "var(--red-stroke)" });
+      } else {
+        const e = Math.max(0, commitTs - eps), l = Math.min(30, commitTs + eps);
+        svg += sketchLine(tx(e), axY, tx(l), axY, { seed: "tt-span", stroke: "var(--purple-stroke)", width: 7, single: true });
+        svg += sketchCircle(tx(e), axY, 8, { seed: "tt-e", fill: "var(--purple-fill)", stroke: "var(--purple-stroke)", width: 2 });
+        svg += sketchCircle(tx(l), axY, 8, { seed: "tt-l", fill: "var(--purple-fill)", stroke: "var(--purple-stroke)", width: 2 });
+        svg += svgText(tx(commitTs), axY - 24, `TrueTime 是区间 [${e.toFixed(0)}, ${l.toFixed(0)}]ms，宽 ±ε = ${eps}ms`, { size: 11, weight: 700, fill: "var(--purple-stroke)" });
+        const cwX2 = tx(l);
+        svg += sketchLine(tx(commitTs), axY + 44, cwX2, axY + 44, { seed: "tt-cw", stroke: "var(--amber-stroke)", width: 2.4, dashed: "5 3" });
+        svg += svgText((tx(commitTs) + cwX2) / 2, axY + 62, `Commit-Wait ≈ ${(l - commitTs + eps).toFixed(0)}ms`, { size: 10.5, mono: true, weight: 700, fill: "var(--amber-stroke)" });
+      }
+
+      svg += sketchRect(70, 246, 640, 138, { seed: "tt-card", fill: isTT ? "var(--purple-fill)" : "var(--blue-fill)", stroke: isTT ? "var(--purple-stroke)" : "var(--blue-stroke)", width: 2.2, shadow: true });
+      const title = isTT ? "Spanner 的觉悟：不追求精确时钟，追求『有界的未知』" : "NTP 的困境：毫秒级漂移，误差方向还不可知";
+      const body = isTT
+        ? "原子钟 + GPS 也给不了零误差。TrueTime 干脆承认这点，返回区间 TT.now()=[earliest, latest]。Spanner 提交后多睡一个 Commit-Wait，直到 TT.after(commit_ts) 为真（真实时间一定越过了提交点）才对外可见——用 ≈7ms 的等待换来『外部一致性』：任何后开始的读都看不到旧值。"
+        : "普通 NTP 每天漂移几十上百毫秒，且报单个时间点，你无法回答『这件事是否一定早于那件』。把它当全局时序依据，跨节点比大小不可靠——所以需要逻辑时钟（DIST-01）或 TrueTime 区间（本章）。";
+      svg += svgText(100, 282, title, { anchor: "start", size: 13, weight: 800, fill: isTT ? "var(--purple-text)" : "var(--blue-text)" });
+      const wrapped = body.match(/.{1,36}/g) || [body];
+      wrapped.forEach((ln, i) => { svg += svgText(100, 310 + i * 24, ln, { anchor: "start", size: 11, weight: 600, fill: "var(--ink)" }); });
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(
+        isTT
+          ? "拨大 ε，Commit-Wait 立刻变长——时钟越『不精确』，外部一致性的延迟税越高。Spanner 用原子钟把 ε 压到 ~7ms，这正是它敢承诺全局一致的底气，也是它的延迟上限。"
+          : "切到 TrueTime：与其假装时钟精确，不如诚实返回一个『真实时间必在其中』的区间，再用等待换取全局可比的因果。",
+        false
+      );
+      setPlaybackUI(0, 0, false);
+      $("stage-title").textContent = "物理时钟与 TrueTime：把『现在』当成诚实的不确定区间";
+      $("stage-subtitle").textContent = "TrueTime 不消灭时钟误差，而用区间 + Commit-Wait 把误差换成可计算的外部一致性";
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:${isTT ? "var(--purple-stroke)" : "var(--blue-stroke)"}">${isTT ? "TrueTime 区间" : "NTP 单点"}</span>`;
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        isTT ? "ok" : "warn",
+        "时钟模型与一致性",
+        isTT ? "区间 + 等待" : "单点 + 信仰",
+        [
+          { label: "时钟源", val: isTT ? "TrueTime（原子钟+GPS）" : "NTP（网络校时）", cls: "blue" },
+          { label: "不确定性 ε", val: `±${this.offsetMs} ms`, cls: this.offsetMs > 15 ? "red" : "amber" },
+          { label: "Commit-Wait", val: isTT ? `≈ ${this.offsetMs} ms` : "无法保证", cls: isTT ? "green" : "red" },
+          { label: "换来的是", val: isTT ? "外部一致性 + 无锁快照读" : "跨节点时序不可靠", cls: isTT ? "green" : "red" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>时钟模型</span></div>
+        <div class="ctrl-group">
+          <div class="seg-control">
+            <button class="seg-btn ${!isTT ? "active danger-active" : ""}" data-tt-m="ntp" type="button">NTP 单点</button>
+            <button class="seg-btn ${isTT ? "active green-active" : ""}" data-tt-m="truetime" type="button">TrueTime 区间</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>不确定性 ε = <strong>${this.offsetMs} ms</strong>（Spanner 典型 ~7ms）</span></div>
+          <input class="ctrl-slider" type="range" min="1" max="15" step="1" value="${this.offsetMs}" data-tt-eps ${isTT ? "" : "disabled"} />
+        </div>
+      `;
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "为什么 TrueTime 是时钟工程的范式转换？",
+        `<p>分布式系统一直想要『全局一致的现在』。NTP 给单点估计、误差方向未知，跨节点比大小不可靠；逻辑时钟能给因果序却映射不回物理时间。</p>
+         <ul>
+           <li><strong>TrueTime 的破局</strong>：不再假装精确，而是返回「真实时间必落其中」的区间。这层诚实的『有界未知』，才是 Spanner 敢承诺外部一致性的根基。</li>
+           <li><strong>代价是等待</strong>：每次提交睡到区间越过提交点（Commit-Wait ≈ ε）。ε 越小等待越短——所以 Spanner 不惜上原子钟和 GPS 把 ε 压到几毫秒。</li>
+           <li><strong>CockroachDB 平替</strong>：没原子钟就用混合逻辑时钟 HLC 逼近，代价是极小概率的时间回退风险。</li>
+         </ul>`,
+        "../02-physical-clocks-hlc/",
+        "DIST-02 物理时钟、TrueTime 与 HLC"
+      );
+
+      $("controls-panel").querySelectorAll("[data-tt-m]").forEach((b) => { b.onclick = () => { this.mode = b.dataset.ttM; this.render(); }; });
+      const epsS = $("controls-panel").querySelector("[data-tt-eps]");
+      if (epsS) epsS.oninput = (e) => { this.offsetMs = Number(e.target.value); this.render(); };
+    },
+    next() {}, prev() {}, seek() {},
+    reset() { stopPlayback(); this.offsetMs = 7; this.render(); },
+  };
+
+  /* ========================================================================
+     TAB: Flexible Paxos（DIST-08）——多数派可以不对称
+     ======================================================================== */
+
+  const tabFlex = {
+    N: 5, q1: 4, q2: 2, // phase1 quorum, phase2 quorum; classic majority = 3,3
+    valid() { return this.q1 + this.q2 > this.N; },
+    render() {
+      const W = 780, H = 440;
+      const N = this.N, q1 = this.q1, q2 = this.q2;
+      const ok = this.valid();
+      const names = ["A", "B", "C", "D", "E", "F", "G"].slice(0, N);
+      let svg = "";
+
+      // N acceptors in a row; color first q1 as phase1, last q2 as phase2 sets
+      const startX = 90, spacing = (620 - 0) / Math.max(1, N - 1);
+      names.forEach((nm, i) => {
+        const x = startX + i * spacing;
+        const inQ1 = i < q1;
+        const inQ2 = i >= N - q2;
+        const both = inQ1 && inQ2;
+        const tone = both ? "amber" : inQ1 ? "blue" : inQ2 ? "green" : "slate";
+        svg += sketchCircle(x, 130, 28, { seed: `fl-n-${i}`, fill: toneVar(tone, "fill"), stroke: toneVar(tone, "stroke"), width: inQ1 || inQ2 ? 2.6 : 2, dashed: !inQ1 && !inQ2, shadow: inQ1 || inQ2 });
+        svg += svgText(x, 134, nm, { size: 14, weight: 700, fill: "var(--ink)" });
+        svg += svgText(x, 172, both ? "两相交集" : inQ1 ? "Phase1" : inQ2 ? "Phase2" : "—", { size: 9.5, mono: true, fill: both ? "var(--amber-stroke)" : "var(--ink-muted)" });
+      });
+
+      // explanation verdict
+      const need = this.N - this.q1 + 1;
+      const verdict = ok
+        ? `✓ q1+q2=${q1}+${q2}=${q1 + q2} > N=${N}：两个法定组必相交，安全成立 —— 法定人数不必相等`
+        : `✗ q1+q2=${q1 + q2} ≤ N=${N}：两相法定组可能完全错开，两个值各自当选，安全破坏`;
+      const vtone = ok ? "green" : "red";
+
+      svg += sketchRect(88, 216, 610, 108, { seed: "fl-card", fill: toneVar(vtone, "fill"), stroke: toneVar(vtone, "stroke"), width: 2.2, shadow: true });
+      svg += svgText(W / 2, 250, `Phase1(读旧值)=${q1}  ·  Phase2(写新值)=${q2}  ·  经典多数派 = ⌊N/2⌋+1 = ${Math.floor(N / 2) + 1}`, { size: 12.5, mono: true, weight: 700, fill: toneVar(vtone, "text") });
+      svg += svgText(W / 2, 282, verdict, { size: 12, weight: 700, fill: toneVar(vtone, "text") });
+      svg += svgText(W / 2, 306, "Flexible Paxos：只要 q1+q2>N，Phase1 和 Phase2 可以用不同大小的法定组", { size: 11, mono: true, fill: "var(--ink-muted)" });
+
+      svg += `<g><rect x="${W / 2 - 300}" y="${H - 46}" width="600" height="34" rx="9" fill="${toneVar(vtone, "fill")}" stroke="${toneVar(vtone, "stroke")}" stroke-width="2.2"/>`;
+      svg += svgText(W / 2, H - 24, ok ? "可调小 q2 让写更便宜（读贵写便宜），或大 q2 调写贵读便宜" : "把 q1/q2 调回满足 q1+q2>N 才安全", { size: 12, weight: 700, fill: toneVar(vtone, "text") });
+      svg += `</g>`;
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(
+        ok
+          ? "蓝=Phase1 法定组、绿=Phase2 法定组、琥珀=强制交集。只要两组的并集覆盖了 N+1 个『席位计数』，任意两个法定组就必相交——后一次的读一定能撞见前一次的写。"
+          : "把法定组调得太小，两个不同法定组可能完全错开：同一个 Paxos 实例里两个值都被多数派『当选』——脑裂。这就是多数派存在的根本原因。",
+        !ok
+      );
+      setPlaybackUI(0, 0, false);
+      $("stage-title").textContent = "Flexible Paxos：法定人数可以不对称，只要 q1+q2>N";
+      $("stage-subtitle").textContent = "拖 q1/q2，看 Phase1 与 Phase2 法定组的交集如何决定安全性，以及读写成本的此消彼长";
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:${ok ? "var(--green-stroke)" : "var(--red-stroke)"}">q1+q2 ${q1 + q2 > N ? ">" : "≤"} N</span>`;
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        ok ? "ok" : "violated",
+        "法定组交集（Safety）",
+        ok ? "相交" : "错开",
+        [
+          { label: "N（接受者）", val: String(N), cls: "blue" },
+          { label: "q1 / q2", val: `${q1} / ${q2}`, cls: "amber" },
+          { label: "q1+q2 vs N", val: `${q1 + q2} ${q1 + q2 > N ? ">" : "≤"} ${N}`, cls: ok ? "green" : "red" },
+          { label: "读写成本", val: `读 q1=${q1} · 写 q2=${q2}`, cls: "" },
+        ]
+      );
+
+      const sld = (k, v) => `<div class="ctrl-group"><div class="ctrl-label"><span>${k} = <strong>${v}</strong></span></div><input class="ctrl-slider" type="range" min="1" max="${N}" step="1" value="${v}" data-fl="${k}" /></div>`;
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>法定组滑块</span></div>
+        <div class="ctrl-group"><div class="ctrl-label"><span>节点数 N = <strong>${N}</strong></span></div><input class="ctrl-slider" type="range" min="3" max="7" step="2" value="${N}" data-fl="N" /></div>
+        ${sld("q1", q1)}${sld("q2", q2)}
+        <div class="ctrl-group"><div class="ctrl-label"><span>典型配置</span></div>
+          <div class="btn-row">
+            <button class="action-btn" data-fl-pre="${N},${Math.floor(N / 2) + 1},${Math.floor(N / 2) + 1}" type="button">经典多数派</button>
+            <button class="action-btn" data-fl-pre="${N},${N},1" type="button">写最便宜(q2=1)</button>
+          </div>
+        </div>
+      `;
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "Flexible Paxos 为什么能解放性能？",
+        `<p>经典 Paxos 要求两阶段都是多数派（⌊N/2⌋+1）。但仔细看不难发现：Phase1（读旧值）和 Phase2（写新值）其实只需要<strong>相交</strong>，并不需要各自过半。Flexible Paxos 证明：只要 <code>q1+q2 &gt; N</code>，两者可用不同法定组。</p>
+         <ul>
+           <li><strong>读写不对称优化</strong>：读多写少的系统把 q2 调小、q1 调大（如 N, N, 1）——写只需 1 个应答，读才要全量。</li>
+           <li><strong>代价</strong>：故障切换时读 Phase1 更贵；这是拿一种成本换另一种成本的显式杆杠，云原生存储跨 AZ 常这么配。</li>
+           <li><strong>同族思想</strong>：存算分离的 Shared Log（CORFU 系）与 Flexible 法定组，一起把『写路径最优化』做成云存储共识的卡位战。</li>
+         </ul>`,
+        "../08-flexible-quorum-shared-log/",
+        "DIST-08 Flexible Paxos 与 Shared Log"
+      );
+
+      $("controls-panel").querySelectorAll("[data-fl]").forEach((s) => {
+        s.oninput = (e) => {
+          const k = e.target.dataset.fl;
+          this[k] = Number(e.target.value);
+          if (this.q1 > this.N) this.q1 = this.N;
+          if (this.q2 > this.N) this.q2 = this.N;
+          this.render();
+        };
+      });
+      $("controls-panel").querySelectorAll("[data-fl-pre]").forEach((b) => {
+        b.onclick = () => { const [n, a, c] = b.dataset.flPre.split(",").map(Number); this.N = n; this.q1 = a; this.q2 = Math.min(c, n); this.render(); };
+      });
+    },
+    next() {}, prev() {}, seek() {},
+    reset() { stopPlayback(); this.N = 5; this.q1 = 4; this.q2 = 2; this.render(); },
+  };
+
+  /* ========================================================================
+     TAB: DRF 主资源公平（DIST-22）——不要一种资源喂饱、另一种饿死
+     ======================================================================== */
+
+  const tabDrf = {
+    jobs: [
+      { name: "训练 A", cpu: 1, gpu: 4, tone: "blue" },
+      { name: "推理 B", cpu: 2, gpu: 1, tone: "green" },
+      { name: "预处理 C", cpu: 4, gpu: 1, tone: "amber" },
+    ],
+    render() {
+      const W = 780, H = 440;
+      const cap = { cpu: 18, gpu: 18 };
+      // Greedy DRF: repeatedly give a slot to the job with the lowest dominant share.
+      const jobs = this.jobs.map((j) => ({ ...j, n: 0, cpu: 0, gpu: 0 }));
+      const capTotal = cap.cpu + cap.gpu;
+      for (let iter = 0; iter < 60; iter++) {
+        let best = null, bestShare = Infinity;
+        for (const j of jobs) {
+          if (j.cpu + j.cpu > cap.cpu || j.gpu + j.gpu > cap.gpu) continue;
+          const domShare = Math.max((j.cpu + j.cpu0 || j.cpu) / cap.cpu, (j.gpu + j.gpu0 || j.gpu) / cap.gpu);
+          const dom = Math.max(j.cpu / cap.cpu, j.gpu / cap.gpu);
+          if (dom < bestShare) { bestShare = dom; best = j; }
+        }
+        if (!best) break;
+        best.n++; best.cpu += this.jobs.find((x) => x.name === best.name).cpu; best.gpu += this.jobs.find((x) => x.name === best.name).gpu;
+      }
+      const usedCpu = jobs.reduce((s, j) => s + j.cpu, 0);
+      const usedGpu = jobs.reduce((s, j) => s + j.gpu, 0);
+
+      let svg = "";
+      // capacity bars
+      svg += sketchRect(60, 40, 300, 40, { seed: "drf-cap-cpu", fill: "var(--paper-card)", stroke: "var(--ink)" });
+      svg += svgText(210, 65, `CPU 容量 ${cap.cpu} 核`, { size: 11, mono: true, weight: 700, fill: "var(--ink)" });
+      svg += sketchRect(60, 92, 300, 40, { seed: "drf-cap-gpu", fill: "var(--paper-card)", stroke: "var(--ink)" });
+      svg += svgText(210, 117, `GPU 容量 ${cap.gpu} 卡`, { size: 11, mono: true, weight: 700, fill: "var(--ink)" });
+
+      svg += svgText(60, 170, "各作业拿到的份数（每份 = 一份 CPU + 一份 GPU 配比）", { anchor: "start", size: 12, hand: true, weight: 700 });
+
+      jobs.forEach((j, i) => {
+        const y = 196 + i * 76;
+        const dom = Math.max(j.cpu / cap.cpu, j.gpu / cap.gpu);
+        svg += svgText(60, y + 20, j.name, { anchor: "start", size: 12, weight: 700, fill: toneVar(j.tone, "text") });
+        // cpu bar
+        svg += sketchRect(168, y, (j.cpu / cap.cpu) * 460, 22, { seed: `drf-cpu-${i}`, fill: toneVar(j.tone, "fill"), stroke: toneVar(j.tone, "stroke"), rx: 5 });
+        svg += svgText(168 + (j.cpu / cap.cpu) * 460 + 14, y + 15, `CPU ${j.cpu}`, { anchor: "start", size: 10, mono: true, fill: "var(--ink-muted)" });
+        // gpu bar
+        svg += sketchRect(168, y + 28, (j.gpu / cap.gpu) * 460, 22, { seed: `drf-gpu-${i}`, fill: toneVar(j.tone, "fill"), stroke: toneVar(j.tone, "stroke"), rx: 5, dashed: true });
+        svg += svgText(168 + (j.gpu / cap.gpu) * 460 + 14, y + 43, `GPU ${j.gpu} · 主占比 ${(dom * 100).toFixed(0)}%`, { anchor: "start", size: 10, mono: true, fill: "var(--ink-muted)" });
+      });
+
+      const verdict = `DRF 贪心分配：CPU 用 ${usedCpu}/${cap.cpu}，GPU 用 ${usedGpu}/${cap.gpu} —— 让各作业的『主资源占比』尽量拉平，没人撑死一种资源、饿死另一种`;
+      svg += `<g><rect x="${W / 2 - 340}" y="${H - 46}" width="680" height="34" rx="9" fill="var(--green-fill)" stroke="var(--green-stroke)" stroke-width="2.2"/>`;
+      svg += svgText(W / 2, H - 24, verdict, { size: 11, weight: 700, fill: "var(--green-text)" });
+      svg += `</g>`;
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption("DRF（Dominant Resource Fairness）：把多资源调度当成『按各自最重的那种资源拉平份额』——训练吃 GPU、预处理吃 CPU，贪心地把每一份给当前主占比最低的作业，直到某种资源打满。这样没人能只占光一种便宜资源。", false);
+      setPlaybackUI(0, 0, false);
+      $("stage-title").textContent = "DRF 主资源公平：多资源调度不按单一维度排队";
+      $("stage-subtitle").textContent = "CPU 条形 + GPU 虚线条形分别显示各作业用量；主占比标注每个作业最紧的那种资源";
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:var(--green-stroke)">DRF · Mesos</span>`;
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        "ok",
+        "DRF 公平性与利用率",
+        "主占比拉平",
+        jobs.map((j) => ({ label: j.name, val: `CPU ${j.cpu}/GPU ${j.gpu} · 主占比 ${(Math.max(j.cpu / cap.cpu, j.gpu / cap.gpu) * 100).toFixed(0)}%`, cls: j.tone }))
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>DRF 说明</span></div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>这是一个静态演示：DRF 已按主占比贪心分配完毕，看左图三种作业的用量如何被拉平。</span></div>
+        </div>
+      `;
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "为什么单一维度排队在多资源世界会翻车？",
+        `<p>只按『CPU 核数』或只按『卡数』排队，总会有一类作业把某种资源占光、让另一类作业拿不到它最需要的资源。DRF 把公平定义换成了『每种作业拿到的最重资源的占比尽量相等』。</p>
+         <ul>
+           <li><strong>训练吃 GPU、预处理吃 CPU</strong>：按 DRF 分，GPU 紧俏时训练的主占比先顶格，把后续份额让给推理/预处理，CPU 很快被打满。</li>
+           <li><strong>满足三个性质</strong>：防欺骗（不会虚报需求更划算）、无嫉妒（没人更想要别人的份额）、帕累托最优（有人多拿必有人受损）。</li>
+           <li><strong>工业映射</strong>：Mesos 的 DRF、K8s 的多维资源请求、YARN 的 Dominant Resource Calculator，都是同一思想的不同实现。</li>
+         </ul>`,
+        "../22-distributed-scheduling-placement/",
+        "DIST-22 分布式调度与容灾放置"
+      );
+    },
+    next() {}, prev() {}, seek() {},
+    reset() { stopPlayback(); this.render(); },
+  };
+
+  const TABS = [tabStory, tabClock, tabCap, tabNwr, tabPaxos, tabGossip, tabCrdt, tabSnapshot, tab0, tab1, tab2, tab3, tab4, tab5, tab6, tab7, tabTimeline, tabTxn, tabMetastable, tabClock2, tabFlex, tabDrf];
 
   function currentTab() {
     return TABS[appState.tab];
