@@ -261,13 +261,74 @@
     return `<div class="svg-stage-wrap"><svg viewBox="0 0 ${vbW} ${vbH}" width="100%" role="img">${inner}</svg></div>`;
   }
 
+  /* -- Achievement Badges (immersive per-tab challenges, localStorage) ---- */
+
+  const BADGES = {
+    byz_flip: { icon: "🏰", name: "搅乱军心", desc: "在拜占庭沙盘把忠诚将军骗到无法一致（N 不足 3f+1）" },
+    lamport_concur: { icon: "⏱", name: "并发侦探", desc: "用向量时钟发现了一个 Lamport 标量看不出的并发事件" },
+    cap_break: { icon: "⚡", name: "三角必塌", desc: "在分区下同时勾住 C 和 A，亲眼看到必塌一个" },
+    nwr_stale: { icon: "📖", name: "读到旧值", desc: "把 Dynamo 调到 W+R≤N，让读副本完全错过最新写" },
+    paxos_livelock: { icon: "⚔", name: "决斗活锁", desc: "在 Paxos 决斗场景看到两个提议者谁也定不下来" },
+    gossip_full: { icon: "🦠", name: "全域感染", desc: "用 Gossip 把一条消息传遍整个集群" },
+    swim_judge: { icon: "🩺", name: "生死判官", desc: "用 SWIM + Phi 怀疑度判定一个节点已死" },
+    crdt_converge: { icon: "🤝", name: "殊途同归", desc: "把两个离线副本合并成同一个收敛结果" },
+    snap_cut: { icon: "✂", name: "一致切面", desc: "用 Chandy-Lamport Marker 切出一个全局一致快照" },
+    fig8_ghost: { icon: "👻", name: "幽灵覆盖", desc: "在 Raft Fig.8 朴素模式下覆写了一条已提交日志" },
+    split_brain: { icon: "🧠", name: "脑裂现场", desc: "在 3PC 分区场景看到两侧各自提交形成脑裂" },
+    tlc_slayer: { icon: "🐛", name: "猎雷手", desc: "在 Mini-DST 或 TLA+ 反例里抓到一个 Safety 违例" },
+  };
+  const BADGE_KEY = "dist-pg-badges-v1";
+
+  function loadBadges() {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(BADGE_KEY) || "[]"));
+    } catch (_e) {
+      return new Set();
+    }
+  }
+  function saveBadges(set) {
+    try {
+      localStorage.setItem(BADGE_KEY, JSON.stringify([...set]));
+    } catch (_e) { /* ignore */ }
+  }
+  function badgeCount() {
+    return loadBadges().size;
+  }
+  function awardBadge(id) {
+    if (!BADGES[id]) return;
+    const set = loadBadges();
+    if (set.has(id)) return;
+    set.add(id);
+    saveBadges(set);
+    const b = BADGES[id];
+    showBadgeToast(b);
+    updateBadgeChip();
+  }
+  function showBadgeToast(b) {
+    let host = $("badge-toast-host");
+    if (!host) {
+      host = document.createElement("div");
+      host.id = "badge-toast-host";
+      document.body.appendChild(host);
+    }
+    const el = document.createElement("div");
+    el.className = "badge-toast badge-pop";
+    el.innerHTML = `<div class="badge-toast-icon">${b.icon}</div><div class="badge-toast-body"><div class="badge-toast-title">解锁徽章 · ${esc(b.name)}</div><div class="badge-toast-desc">${esc(b.desc)}</div></div>`;
+    host.appendChild(el);
+    setTimeout(() => el.classList.add("badge-out"), 3400);
+    setTimeout(() => el.remove(), 3900);
+  }
+  function updateBadgeChip() {
+    const chip = $("badge-count-chip");
+    if (chip) chip.textContent = `徽章 ${badgeCount()}/${Object.keys(BADGES).length}`;
+  }
+
   function renderStatusCard(statusKind, title, badge, metrics) {
     const cells = (metrics || [])
       .map(
         (m) =>
           `<div class="metric-box"><div class="metric-label">${esc(m.label)}</div><div class="metric-val ${m.cls || ""}">${esc(m.val)}</div></div>`
-      )
-      .join("");
+      )      .join("");
     return `
       <div class="panel-heading"><span>实时不变量仪表盘</span></div>
       <div class="status-stamp ${statusKind}">
@@ -608,6 +669,7 @@
 
       // Outcome stamp
       const verdictTone = ok ? "green" : "red";
+      if (!ok && F >= 1) awardBadge("byz_flip");
       const verdictTxt = ok
         ? `✓ N=${N} ≥ ${need}，忠诚将军能一致行动`
         : `✗ N=${N} < ${need}，忠诚将军被骗得互相矛盾`;
@@ -1136,8 +1198,8 @@
 
       $("stage-host").innerHTML = wrapSvg(W, H, svg);
       setCaption(f.caption, f.violated);
+      if (f.violated) awardBadge("fig8_ghost");
       setPlaybackUI(this.step, frames.length, true);
-
       $("invariant-panel").innerHTML = renderStatusCard(
         f.violated ? "violated" : f.warn ? "warn" : "ok",
         f.violated ? "StateMachineSafety 击穿" : f.warn ? "危险：提交了旧任期条目" : "StateMachineSafety 成立",
@@ -2064,6 +2126,7 @@ const tab3 = {
 
       $("stage-host").innerHTML = wrapSvg(W, H, svg);
       setCaption(f.caption, f.status === "violated");
+      if (f.status === "violated" && this.protocol === "3pc") awardBadge("split_brain");
       setPlaybackUI(this.step, frames.length, true);
 
       $("invariant-panel").innerHTML = renderStatusCard(
@@ -2520,6 +2583,7 @@ const tab3 = {
             verdict = `a → ${names[sp][si]}（a happen-before 它）：向量时钟各分量全 ≤，能确认因果`;
             vtone = "green";
           } else if (rel === 0) {
+            awardBadge("lamport_concur");
             verdict = `a ∥ ${names[sp][si]}（并发！）：Lamport 也显示 ${L[ref[0]][ref[1]]}<${L[target[0]][target[1]]}，但它撒谎了——标量比不出并发，向量才能分辨`;
             vtone = "red";
           }
@@ -2663,6 +2727,7 @@ const tab3 = {
         ? "分区下你守住了所选——但你放弃的那个，正是 CAP 逼你割舍的"
         : "矛盾！分区已发生，C 和 A 不可兼得，必须塌掉一个";
       const vtone = !this.partitionOn ? "slate" : ok ? "green" : "red";
+      if (this.partitionOn && !ok) awardBadge("cap_break");
       svg += `<g><rect x="${cx - 320}" y="${H - 40}" width="640" height="30" rx="8" fill="${toneVar(vtone, "fill")}" stroke="${toneVar(vtone, "stroke")}" stroke-width="2"/>`;
       svg += svgText(cx, H - 20, verdict, { size: 11.5, weight: 700, fill: toneVar(vtone, "text") });
       svg += `</g>`;
@@ -2804,6 +2869,7 @@ const tab3 = {
         ? `⚠ 凑巧相交了，但 W+R=${this.W + this.R} ≤ N=${this.N} 不保证——下次可能就错过`
         : `✗ W+R=${this.W}+${this.R}=${this.W + this.R} ≤ N=${this.N}，写副本和读副本完全错开，读到旧值！`;
       const vtone = ok ? "green" : ov ? "amber" : "red";
+      if (!ov && !ok) awardBadge("nwr_stale");
       svg += `<g><rect x="${W / 2 - 350}" y="${H - 46}" width="700" height="34" rx="9" fill="${toneVar(vtone, "fill")}" stroke="${toneVar(vtone, "stroke")}" stroke-width="2.2"/>`;
       svg += svgText(W / 2, H - 24, verdict, { size: 12, weight: 700, fill: toneVar(vtone, "text") });
       svg += `</g>`;
@@ -2999,6 +3065,7 @@ const tab3 = {
 
       // verdict
       const vtone = f.livelock ? "red" : f.decided ? "green" : "slate";
+      if (f.livelock) awardBadge("paxos_livelock");
       const verdict = f.livelock ? "⚠ 活锁：两个提议者互相打断，值永远定不下来" : f.decided ? "✓ 多数派落盘，值被永久选定" : "按播放键看两阶段怎么走";
       svg += `<g><rect x="${W / 2 - 320}" y="${H - 40}" width="640" height="30" rx="8" fill="${toneVar(vtone, "fill")}" stroke="${toneVar(vtone, "stroke")}" stroke-width="2"/>`;
       svg += svgText(W / 2, H - 20, verdict, { size: 12, weight: 700, fill: toneVar(vtone, "text") });
@@ -3114,6 +3181,7 @@ const tab3 = {
       const W = 780, H = 430;
       const pos = this.nodesPos();
       const done = this.infected.size >= this.N;
+      if (done) awardBadge("gossip_full");
       let svg = "";
 
       // cluster ring
@@ -3257,6 +3325,7 @@ const tab3 = {
             this.swimDetected = false;
           } else if (a === "detect") {
             if (this.swimDead >= 0) this.swimDetected = true;
+            if (this.swimDetected) awardBadge("swim_judge");
           }
           this.render();
         };
@@ -3398,9 +3467,9 @@ const tab3 = {
       $("controls-panel").querySelectorAll("[data-crdt]").forEach((s) => {
         s.oninput = (e) => { this[e.target.dataset.crdt === "a" ? "aOps" : "bOps"] = Number(e.target.value); this.merged = false; rer(); };
       });
-      $("controls-panel").querySelector("[data-crdt-act]").onclick = () => { this.merged = !this.merged; rer(); };
+      $("controls-panel").querySelector("[data-crdt-act]").onclick = () => { this.merged = !this.merged; if (this.merged) awardBadge("crdt_converge"); rer(); };
     },
-    next() { if (!this.merged) { this.merged = true; this.render(); } else stopPlayback(); },
+    next() { if (!this.merged) { this.merged = true; awardBadge("crdt_converge"); this.render(); } else stopPlayback(); },
     prev() {},
     seek() {},
     reset() { stopPlayback(); this.merged = false; this.render(); },
@@ -3479,6 +3548,7 @@ const tab3 = {
       }
 
       const done = this.step === frames.length - 1;
+      if (done) awardBadge("snap_cut");
       const vtone = done ? "green" : "slate";
       const verdict = done ? "✓ 进程状态 + 通道消息拼成因果一致全局快照" : "按播放键看 Marker 如何「染色」全图";
       svg += `<g><rect x="${W / 2 - 300}" y="${H - 40}" width="600" height="30" rx="8" fill="${toneVar(vtone, "fill")}" stroke="${toneVar(vtone, "stroke")}" stroke-width="2"/>`;
@@ -4047,6 +4117,7 @@ const tab3 = {
           { label: "冲突日志槽", val: vd?.conflict_index ? `#${vd.conflict_index} @ t=${vd.tick}` : "无", cls: vd?.conflict_index ? "red" : "green" },
         ]
       );
+      if (tr?.violated) awardBadge("tlc_slayer");
 
       $("controls-panel").innerHTML = `
         <div class="panel-heading"><span>1. 一键载入 Python 实测轨迹</span></div>
@@ -4417,6 +4488,7 @@ const tab3 = {
           { label: "目标不变量", val: buggyInfo.violated_invariant, cls: isSafe ? "green" : "red" },
         ]
       );
+      if (!isSafe && isFinalVio) awardBadge("tlc_slayer");
 
       $("controls-panel").innerHTML = `
         <div class="panel-heading"><span>工业魔改案例与护栏开关</span></div>
@@ -4686,6 +4758,7 @@ const tab3 = {
     switchTab(initIdx);
     applyDeepState();
     initShareButton();
+    updateBadgeChip();
     loadTraces();
   }
 
