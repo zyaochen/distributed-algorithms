@@ -1,0 +1,75 @@
+{
+  "type": "evolution_chain",
+  "title": "分布式调度四代演进：从单锁中心、两级悲观到乐观并发、去中心化采样与全局流网络",
+  "subtitle": "调度器的本质矛盾在于「全局视图质量」与「决策吞吐延迟」的拉扯，每一代架构都在拆解上一代撞上的硬墙",
+  "width": 1140,
+  "cols": 2,
+  "steps": [
+    {
+      "era": "第一代 · 2003–2015",
+      "title": "单体中心调度（Borg / kube-scheduler）",
+      "problem": "大规模多租户混部需要同时满足硬隔离、亲和性与高装箱率，人工静态切分机器导致利用率低迷",
+      "breakthrough": "单逻辑调度器掌握全集群缓存视图，以 Filter + Score 管线配合等价类缓存与放松随机采样提速",
+      "new_pain": "所有调度策略塞进单进程单循环，扩展新作业类型困难，面对万级短任务每秒提交时队头阻塞严重",
+      "paper": "Borg EuroSys 2015 / 2020 · Kubernetes Scheduling Framework",
+      "tone": "blue"
+    },
+    {
+      "era": "第二代 · 2011–2013",
+      "title": "两级悲观资源协商（Mesos / YARN）",
+      "problem": "Hadoop、Spark、MPI 与在线服务各要一套调度语义，单体调度器无法替所有框架写死策略",
+      "breakthrough": "底层 Master 按 DRF 公平算法向各框架推送 Resource Offers，上层框架自主决定接受或拒绝",
+      "new_pain": "Offer 在发给某框架期间被悲观锁定，多框架竞争时出现资源扣留、饥饿与局部视野短视问题",
+      "paper": "Mesos & DRF NSDI 2011 · YARN SoCC 2013",
+      "tone": "amber"
+    },
+    {
+      "era": "第三代 · 2013–至今",
+      "title": "共享状态乐观并发（Google Omega / Nomad）",
+      "problem": "两级悲观锁把全集群拆成碎片视野，长服务与批处理互相卡锁，复杂约束根本看不全整池资源",
+      "breakthrough": "全集群状态存入中心 Cell State，多套独立调度器各自读取本地快照并行求解，提交时靠乐观事务 CAS 检测冲突",
+      "new_pain": "高负载高争抢场景下提交冲突率攀升，需要精细化事务粒度拆分与增量状态同步压低重试放大",
+      "paper": "Omega EuroSys 2013 · HashiCorp Nomad Architecture",
+      "tone": "green"
+    },
+    {
+      "era": "第四代 · 2009–2016",
+      "title": "去中心化采样与全局流网络（Sparrow / Firmament）",
+      "problem": "百毫秒级短任务压垮任何中心状态库；另一极端是长作业抢占与数据局部性权衡需要真正的全局最优解",
+      "breakthrough": "两极分化：Sparrow 用 d=2 批采样 + 晚绑定把决策打散到毫秒级；Quincy/Firmament 用最小费用最大流求全局最优",
+      "new_pain": "去中心化采样放弃复杂硬约束与全局紧凑装箱；全局流网络求解对图规模与增量更新算法要求极高",
+      "paper": "Quincy SOSP 09 · Sparrow SOSP 13 · Firmament OSDI 16",
+      "tone": "purple"
+    }
+  ],
+  "branches": [
+    {
+      "title": "高约束长服务线",
+      "detail": "Borg / Kubernetes / Nomad：用采样截断与乐观并发兼顾丰富拓扑约束与万节点扩展",
+      "tone": "blue"
+    },
+    {
+      "title": "极速短任务采样线",
+      "detail": "Sparrow / Apollo：放弃全局锁，靠 Power-of-Two 探测与晚绑定把排队尾延迟压近全局神谕",
+      "tone": "green"
+    },
+    {
+      "title": "确定性容灾放置线",
+      "detail": "Ceph CRUSH / TiKV PD：把多故障域隔离编码进层级伪随机函数或实时约束均衡器",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "没有银弹架构",
+      "text": "Google 论文最终坦诚：Omega 的乐观并发架构后来被反向吸收回 Borg 主干，生产集群并非推倒重来，而是持续融合。",
+      "tone": "amber"
+    },
+    {
+      "title": "d=2 的数学魔力",
+      "text": "随机挑一台机器最深队列随 ln(n)/ln(ln(n)) 增长，只多看一台取较短者立刻指数塌缩到 ln(ln(n))/ln(2)。",
+      "tone": "teal"
+    }
+  ],
+  "note": "示意图，串联 2006–2020 年分布式调度器架构在吞吐、公平性、并发控制与全局最优之间的四代演进。"
+}

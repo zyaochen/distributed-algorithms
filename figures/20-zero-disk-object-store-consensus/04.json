@@ -1,0 +1,73 @@
+{
+  "type": "log_tape",
+  "title": "对象存储上的共享日志形态：不可变编号 Manifest 链 vs 攒包复用与混合热通道",
+  "subtitle": "把“写大段数据”和“原子切指针”彻底解耦，是对象存储既能扛高吞吐又能守线性一致的关键",
+  "width": 1120,
+  "panels": [
+    {
+      "label": "(a) 不可变对象 + 编号 Manifest 链（SlateDB / Iceberg / Delta Lake 通用提交范式）",
+      "replicas": [
+        {
+          "label": "数据段对象池",
+          "role": "任意并发无锁直写",
+          "icon": "server",
+          "tone": "blue",
+          "entries": [
+            {"idx": 1, "cmd": "seg-101.sst", "state": "committed"},
+            {"idx": 2, "cmd": "seg-102.sst", "state": "committed"},
+            {"idx": 3, "cmd": "orphan-A", "state": "ghost"},
+            {"idx": 4, "cmd": "seg-103.sst", "state": "committed"},
+            {"idx": 5, "cmd": "seg-104.sst", "state": "uncommitted"}
+          ]
+        },
+        {
+          "label": "Manifest 链",
+          "role": "If-None-Match:* CAS",
+          "icon": "crown",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "term": 7, "cmd": "M#01->101", "state": "committed"},
+            {"idx": 2, "term": 7, "cmd": "M#02->102", "state": "committed"},
+            {"idx": 3, "term": 7, "cmd": "旧主M#03 412", "state": "conflict"},
+            {"idx": 4, "term": 8, "cmd": "M#03->103", "state": "committed"},
+            {"idx": 5, "term": 8, "cmd": "M#04 待提交", "state": "uncommitted"}
+          ]
+        }
+      ],
+      "callout": "orphan-A 虽已落盘，但因为旧主的 M#03 撞上 412 失败，它永远不被任何有效 Manifest 指针引用，后台 GC 按安全窗口清理即可"
+    },
+    {
+      "label": "(b) 写延迟与 PUT 成本的两种工程解：WarpStream 攒包多路复用 vs AutoMQ EBS 混合热通道",
+      "replicas": [
+        {
+          "label": "WarpStream",
+          "role": "250ms 攒包多分区复用",
+          "icon": "clock",
+          "tone": "amber",
+          "entries": [
+            {"idx": 1, "cmd": "250ms 攒包", "state": "uncommitted"},
+            {"idx": 2, "cmd": "P1+P2+P3合并", "state": "committed"},
+            {"idx": 3, "cmd": "1次 S3 PUT", "state": "committed"},
+            {"idx": 4, "cmd": "控制面定序", "state": "committed"},
+            {"idx": 5, "cmd": "P99~320ms", "state": "committed"}
+          ]
+        },
+        {
+          "label": "AutoMQ 混合层",
+          "role": "EBS WAL + 异步 S3",
+          "icon": "bolt",
+          "tone": "purple",
+          "entries": [
+            {"idx": 1, "cmd": "10ms 写EBS", "state": "committed"},
+            {"idx": 2, "cmd": "单AZ热提交", "state": "committed"},
+            {"idx": 3, "cmd": "P99 <15ms", "state": "committed"},
+            {"idx": 4, "cmd": "异步合大块", "state": "uncommitted"},
+            {"idx": 5, "cmd": "上传 S3 段", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "WarpStream 用 250ms 攒包把 100 MB/s 写入压到每月仅 51.84 美元 PUT 费；AutoMQ 用可切换 EBS WAL 吃掉热写延迟，再靠 S3 扛冷存与弹性"
+    }
+  ],
+  "note": "不可变数据段将崩溃恢复化简为原子指针切换；不同工业系统的分叉点集中在“用多少毫秒攒包去换每千次 0.005 美元的 PUT 账单”。"
+}

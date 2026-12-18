@@ -1,0 +1,75 @@
+{
+  "type": "evolution_chain",
+  "title": "从本地盘多副本到对象存储原生共识：四代云上数据底座的演进",
+  "subtitle": "当跨 AZ 流量账单超过磁盘与计算成本，云原生存储把“多机复制与定序”一步步外包给对象存储",
+  "width": 1140,
+  "cols": 2,
+  "steps": [
+    {
+      "era": "2008–2016 存算一体期",
+      "title": "3-AZ 本地盘 / EBS 多副本复制（Kafka / Multi-Raft）",
+      "problem": "自建机房时代磁盘便宜、机房内网免费，协议默认每台节点自带本地盘并自己跑多副本复制",
+      "breakthrough": "毫秒级低延迟同步提交，无外部存储依赖，状态机与 WAL 同机部署逻辑自洽",
+      "new_pain": "搬上公有云后跨 AZ 流量按 0.02 美元/GB 双边计费，写读复制叠加放大 3.33 倍，扩容必搬数 TB 数据",
+      "paper": "Kafka 2011 · Raft ATC 2014 · AWS EC2 跨 AZ 计费模型",
+      "tone": "slate"
+    },
+    {
+      "era": "2017–2020 分层与共享日志期",
+      "title": "分层存储与云原生共享日志（KIP-405 / Aurora / BookKeeper）",
+      "problem": "热写需要低延迟，但 7 天以上的历史日志与冷数据占满昂贵的 3 副本块存储",
+      "breakthrough": "热数据留本地或专用日志池，冷段异步沉降到 S3，实现“长留存低成本 + 计算无状态扩容”",
+      "new_pain": "热写路径仍需跨越三 AZ 做同步多副本复制，跨 AZ 流量账单依然是头号支出，运维双栈复杂",
+      "paper": "Aurora SIGMOD 2017 · Kafka KIP-405 · BookKeeper",
+      "tone": "blue"
+    },
+    {
+      "era": "2020–2023 强一致破冰期",
+      "title": "S3 强读写一致 + 外部控制面定序（WarpStream / 早期湖仓）",
+      "problem": "S3 长期仅保证最终一致且缺乏原子条件写，无法直接承载共识元数据与实时流定序",
+      "breakthrough": "2020 年 12 月 AWS S3 免费升级强读写一致；无盘流架构把数据直写 S3，绕过跨 AZ 复制",
+      "new_pain": "S3 仍缺原生 CAS，Iceberg / Delta / 自研库只能外挂 DynamoDB、HMS 或 Raft 集群管提交锁",
+      "paper": "AWS S3 Strong Consistency 2020 · WarpStream 2023",
+      "tone": "amber"
+    },
+    {
+      "era": "2024–2026 对象原生共识期",
+      "title": "S3 条件写原语 + 无盘 LSM 与去锁表格式（SlateDB / Iceberg）",
+      "problem": "为了每次提交做一次轻量 CAS 原子换指针，却不得不额外维护一套高可用外部锁服务",
+      "breakthrough": "2024 年 8 月 S3 上线 If-None-Match、11 月补齐 If-Match（与 GCS ifGenerationMatch 齐平），桶本身就是线性 CAS 寄存器",
+      "new_pain": "S3 PUT 延迟在 35–300 ms 量级，多写者并发争抢触发 412 放大，倒逼单写者 Fencing 与攒包批写",
+      "paper": "AWS S3 Conditional Writes Aug/Nov 2024 · SlateDB · AutoMQ",
+      "tone": "green"
+    }
+  ],
+  "branches": [
+    {
+      "title": "纯无盘攒包流路线",
+      "detail": "WarpStream / SlateDB：零本地盘、零跨 AZ 账单，用 100–500 ms 延迟换 10x–20x 成本下降",
+      "tone": "green"
+    },
+    {
+      "title": "混合热通道折中路线",
+      "detail": "AutoMQ / S3 Express：热写走单 AZ 极速盘或 EBS WAL 守住毫秒级，异步压实入 S3",
+      "tone": "blue"
+    },
+    {
+      "title": "去外部锁表格式路线",
+      "detail": "Iceberg / Delta Lake：用 If-None-Match / If-Match 取代 DynamoDB 锁服务，精简湖仓控制面",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "两道历史分水岭",
+      "text": "2020 年 12 月 S3 免费升级强读写一致（去掉读不到刚写对象的噩梦）；2024 年 8 月与 11 月连发 If-None-Match 与 If-Match，补齐共识数 ∞ 的 CAS 拼图。",
+      "tone": "amber"
+    },
+    {
+      "title": "物理代价未消失",
+      "text": "对象存储并没有消灭跨 AZ 同步复制——它只是由云厂商在底层多 AZ 池里规模化摊平，并以每千次 PUT 0.005 美元向你定价。",
+      "tone": "teal"
+    }
+  ],
+  "note": "梳理 2008–2026 年云上存储从存算一体多副本到对象存储原生共识的四次范式切换。"
+}

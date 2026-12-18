@@ -1,0 +1,184 @@
+{
+  "type": "spacetime",
+  "title": "一次复制的三条路径：TCP RPC、双边 RDMA 与单边 RDMA 的微秒级时序拆解",
+  "subtitle": "把内核协议栈和远端 CPU 逐层踢出热路径，才是尾延迟从 2156 µs 收敛到 5.14 µs 的真正原因",
+  "width": 1120,
+  "lane_height": 98,
+  "nodes": [
+    {
+      "id": "leader",
+      "label": "Leader 进程",
+      "role": "发起复制 / 轮询 CQ",
+      "icon": "crown",
+      "tone": "blue"
+    },
+    {
+      "id": "f_rnic",
+      "label": "Follower 网卡",
+      "role": "RNIC DMA 引擎",
+      "icon": "bolt",
+      "tone": "green"
+    },
+    {
+      "id": "f_cpu",
+      "label": "Follower 内核/CPU",
+      "role": "中断 / 调度 / 协议线程",
+      "icon": "zzz",
+      "tone": "purple"
+    },
+    {
+      "id": "f_mem",
+      "label": "Follower 内存 MR",
+      "role": "注册日志缓冲区",
+      "icon": "server",
+      "tone": "teal"
+    }
+  ],
+  "messages": [
+    {
+      "from": "leader",
+      "to": "f_rnic",
+      "t1": 0.4,
+      "t2": 1.2,
+      "label": "① TCP AppendEntries",
+      "tone": "slate",
+      "mono": true,
+      "label_pos": 0.45
+    },
+    {
+      "from": "f_rnic",
+      "to": "f_cpu",
+      "t1": 1.3,
+      "t2": 2.1,
+      "label": "软中断+内核拷贝",
+      "tone": "red",
+      "label_pos": 0.5
+    },
+    {
+      "from": "f_cpu",
+      "to": "f_mem",
+      "t1": 3.5,
+      "t2": 4.1,
+      "label": "反序列化落日志",
+      "tone": "slate",
+      "label_pos": 0.5
+    },
+    {
+      "from": "f_cpu",
+      "to": "leader",
+      "t1": 4.2,
+      "t2": 5.0,
+      "label": "TCP ACK (P99 2156µs)",
+      "tone": "red",
+      "style": "dashed",
+      "label_pos": 0.45
+    },
+    {
+      "from": "leader",
+      "to": "f_rnic",
+      "t1": 5.8,
+      "t2": 6.4,
+      "label": "② 双边 RDMA Send",
+      "tone": "blue",
+      "mono": true,
+      "label_pos": 0.45
+    },
+    {
+      "from": "f_rnic",
+      "to": "f_cpu",
+      "t1": 6.5,
+      "t2": 7.4,
+      "label": "用户态轮询/线程唤醒",
+      "tone": "amber",
+      "label_pos": 0.5
+    },
+    {
+      "from": "f_cpu",
+      "to": "leader",
+      "t1": 7.6,
+      "t2": 8.4,
+      "label": "RDMA Send ACK (P99 96.9µs)",
+      "tone": "blue",
+      "style": "dashed",
+      "label_pos": 0.45
+    },
+    {
+      "from": "leader",
+      "to": "f_rnic",
+      "t1": 9.3,
+      "t2": 9.9,
+      "label": "③ 单边 RDMA Write",
+      "tone": "green",
+      "mono": true,
+      "label_pos": 0.45
+    },
+    {
+      "from": "f_rnic",
+      "to": "f_mem",
+      "t1": 10.0,
+      "t2": 10.5,
+      "label": "PCIe DMA 直写 MR",
+      "tone": "green",
+      "label_pos": 0.55
+    },
+    {
+      "from": "f_rnic",
+      "to": "leader",
+      "t1": 10.6,
+      "t2": 11.4,
+      "label": "NIC 硬件 ACK (P99 5.14µs)",
+      "tone": "green",
+      "mono": true,
+      "label_pos": 0.48
+    }
+  ],
+  "events": [
+    {
+      "node": "f_cpu",
+      "t": 2.2,
+      "t2": 3.4,
+      "kind": "gc_pause",
+      "label": "内核调度/GC 卡顿",
+      "tone": "purple",
+      "pos": "below"
+    },
+    {
+      "node": "f_cpu",
+      "t": 9.6,
+      "t2": 11.2,
+      "kind": "gc_pause",
+      "label": "远端 CPU 休眠不影响单边写",
+      "tone": "teal",
+      "pos": "above"
+    },
+    {
+      "node": "leader",
+      "t": 11.6,
+      "kind": "commit",
+      "label": "多数派 ACK 即提交",
+      "tone": "green",
+      "pos": "above"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "f_cpu",
+      "t": 2.8,
+      "text": "TCP 路径：每次复制都撞上系统调用、内核协议栈与 CPU 调度，P99 尾延迟被拉到 2.15 ms。",
+      "tone": "red"
+    },
+    {
+      "node": "f_cpu",
+      "t": 7.0,
+      "text": "双边 RDMA：绕过了内核拷贝，却没绕过远端 CPU 线程调度，仍是「更快的 Socket」。",
+      "tone": "amber"
+    },
+    {
+      "node": "f_rnic",
+      "t": 10.5,
+      "text": "单边 RDMA（Mu）：Follower 网卡直接 DMA 落盘/落 MR 并硬件回 ACK，CPU 零参与，P99 收敛到 5.14 µs。",
+      "tone": "green"
+    }
+  ],
+  "note": "延迟数字对照 tools/sim.py rdma_consensus 输出（1000 次样本仿真）；横轴为逻辑阶段示意，未按物理时间等比缩放。"
+}

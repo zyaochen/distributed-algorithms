@@ -679,6 +679,384 @@ def sim_dst(seed: int) -> dict:
     }
 
 
+def sim_zero_disk(seed: int) -> dict:
+    """Zero-Disk S3 CAS vs Multi-Raft 3-AZ cross-AZ cost, flush latency, and CAS retries."""
+    rng = random.Random(seed)
+    ingest_mb_s = 100.0
+    seconds_per_month = 30 * 86400
+    monthly_ingest_gb = ingest_mb_s * seconds_per_month / 1024.0
+    # 3-AZ Kafka/Multi-Raft: ~2/3 producer cross-AZ + 2x replication cross-AZ + ~2/3 consumer cross-AZ
+    cross_az_multiplier = 2.0 / 3.0 + 2.0 + 2.0 / 3.0
+    cross_az_price_per_gb = 0.02  # $0.01/GB egress + $0.01/GB ingress across AZs
+    classic_cross_az_usd = round(
+        monthly_ingest_gb * cross_az_multiplier * cross_az_price_per_gb, 2
+    )
+    ebs_3x_storage_usd = round(
+        monthly_ingest_gb * 3 * 0.08 / 30.0 * 7.0, 2
+    )  # 7d retain
+
+    # S3 Zero-Disk: $0 cross-AZ, S3 Standard $0.023/GB-mo (7d retain), PUT $0.005 / 1k
+    s3_storage_usd = round(monthly_ingest_gb * 0.023 / 30.0 * 7.0, 2)
+    flush_tradeoffs = []
+    for flush_ms in (10, 50, 100, 250, 500):
+        puts_per_sec = 1000.0 / flush_ms
+        monthly_puts = puts_per_sec * seconds_per_month
+        s3_put_usd = round(monthly_puts / 1000.0 * 0.005, 2)
+        batch_mb = round(ingest_mb_s * flush_ms / 1000.0, 2)
+        # S3 PUT latency ~ 35ms base + size/100MB/s + batching wait
+        est_p99_ms = round(flush_ms + 35.0 + batch_mb * 1.4, 1)
+        flush_tradeoffs.append(
+            {
+                "flush_interval_ms": flush_ms,
+                "batch_size_mb": batch_mb,
+                "monthly_s3_put_usd": s3_put_usd,
+                "monthly_total_s3_usd": round(s3_storage_usd + s3_put_usd, 2),
+                "estimated_p99_commit_ms": est_p99_ms,
+            }
+        )
+
+    # Simulate S3 If-None-Match CAS contention with K concurrent writers competing for next log epoch
+    cas_contention = []
+    rounds = 400
+    for writers in (1, 2, 4, 8):
+        total_attempts = 0
+        total_commits = 0
+        for _ in range(rounds):
+            # Each active writer attempts CAS on next epoch; 1 wins, rest get 412 Precondition Failed
+            active = sum(1 for _ in range(writers) if rng.random() < 0.85)
+            if active == 0:
+                continue
+            total_attempts += active
+            total_commits += 1
+        cas_contention.append(
+            {
+                "concurrent_writers": writers,
+                "avg_put_attempts_per_commit": round(
+                    total_attempts / max(1, total_commits), 2
+                ),
+                "wasted_412_rate_pct": round(
+                    100.0 * (total_attempts - total_commits) / max(1, total_attempts),
+                    1,
+                ),
+            }
+        )
+
+    return {
+        "monthly_ingest_tb": round(monthly_ingest_gb / 1024.0, 1),
+        "classic_3az_cross_az_usd": classic_cross_az_usd,
+        "classic_3az_ebs_7d_usd": ebs_3x_storage_usd,
+        "classic_3az_total_usd": round(classic_cross_az_usd + ebs_3x_storage_usd, 2),
+        "s3_storage_7d_usd": s3_storage_usd,
+        "zero_disk_flush_tradeoffs": flush_tradeoffs,
+        "cas_if_none_match_contention": cas_contention,
+    }
+
+
+def sim_rdma_consensus(seed: int) -> dict:
+    """Compare TCP RPC Raft, Two-Sided RDMA, and One-Sided RDMA (Mu-style) commit latency."""
+    rng = random.Random(seed)
+    n_samples = 1000
+
+    def sample_pcts(base_us: float, jitter_us: float, tail_prob: float, tail_us: float):
+        vals = []
+        for _ in range(n_samples):
+            v = base_us + rng.expovariate(1.0 / jitter_us)
+            if rng.random() < tail_prob:
+                v += tail_us * (0.5 + rng.random())
+            vals.append(v)
+        vals.sort()
+        return {
+            "p50_us": round(vals[int(0.50 * n_samples)], 2),
+            "p99_us": round(vals[int(0.99 * n_samples)], 2),
+            "p999_us": round(vals[int(0.999 * n_samples)], 2),
+        }
+
+    # 3-node replication commit latency models (same-rack / same-cluster)
+    tcp_raft = sample_pcts(
+        base_us=140.0, jitter_us=45.0, tail_prob=0.02, tail_us=1800.0
+    )
+    rdma_two_sided = sample_pcts(
+        base_us=14.0, jitter_us=3.5, tail_prob=0.01, tail_us=90.0
+    )
+    rdma_one_sided_mu = sample_pcts(
+        base_us=2.4, jitter_us=0.5, tail_prob=0.002, tail_us=8.0
+    )
+
+    # Leader failover: heartbeat-timeout vs Mu permission-switch (ModifyQP / Memory Region revoke)
+    failover_us = {
+        "tcp_raft_heartbeat_failover_us": 150_000,  # ~150ms election timeout
+        "rdma_mu_permission_revoke_failover_us": 950,  # sub-ms permission revoke + RDMA pull
+        "speedup_ratio": round(150_000 / 950, 1),
+    }
+
+    # CXL shared memory pool: 1-hop load/store (~350ns) vs shared-nothing fault isolation
+    cxl_comparison = {
+        "local_dram_ns": 90,
+        "cxl_single_switch_ns": 350,
+        "rdma_one_sided_ns": 2400,
+        "shared_pool_single_switch_blast_radius_pct": 100.0,
+        "three_rack_shared_nothing_blast_radius_pct": 33.3,
+    }
+    return {
+        "tcp_rpc_raft": tcp_raft,
+        "rdma_two_sided": rdma_two_sided,
+        "rdma_one_sided_mu": rdma_one_sided_mu,
+        "failover": failover_us,
+        "cxl_vs_rdma": cxl_comparison,
+    }
+
+
+def sim_scheduling(seed: int) -> dict:
+    """Power-of-Two-Choices (Sparrow) vs Random placement, DRF fairness, and Multi-AZ spread."""
+    rng = random.Random(seed)
+    n_machines = 200
+    n_tasks = 2000
+
+    def run_placement(choices: int) -> dict:
+        loads = [0] * n_machines
+        for _ in range(n_tasks):
+            if choices == 0:  # global oracle
+                idx = min(range(n_machines), key=lambda i: loads[i])
+            else:
+                cands = rng.sample(range(n_machines), choices)
+                idx = min(cands, key=lambda i: loads[i])
+            loads[idx] += 1
+        loads.sort()
+        return {
+            "max_queue_depth": loads[-1],
+            "p99_queue_depth": loads[int(0.99 * n_machines)],
+            "mean_queue_depth": round(sum(loads) / n_machines, 2),
+        }
+
+    # DRF (Dominant Resource Fairness): cluster has 90 CPUs, 180 GB RAM
+    # User A needs (1 CPU, 4 GB) -> dominant share = RAM (4/180 = 2.22%)
+    # User B needs (3 CPU, 1 GB) -> dominant share = CPU (3/90 = 3.33%)
+    cap_cpu, cap_mem = 90, 180
+    used_cpu, used_mem = 0, 0
+    alloc_a, alloc_b = 0, 0
+    while True:
+        dom_a = max((alloc_a * 1) / cap_cpu, (alloc_a * 4) / cap_mem)
+        dom_b = max((alloc_b * 3) / cap_cpu, (alloc_b * 1) / cap_mem)
+        if dom_a <= dom_b and used_cpu + 1 <= cap_cpu and used_mem + 4 <= cap_mem:
+            alloc_a += 1
+            used_cpu += 1
+            used_mem += 4
+        elif used_cpu + 3 <= cap_cpu and used_mem + 1 <= cap_mem:
+            alloc_b += 1
+            used_cpu += 3
+            used_mem += 1
+        else:
+            break
+
+    # Multi-AZ 3-replica placement across 3 AZs (12 hosts: 4 per AZ)
+    hosts = [(i, f"az-{i % 3}") for i in range(12)]
+    naive_az_violations = 0
+    constrained_az_violations = 0
+    for _ in range(500):
+        pick_naive = rng.sample(hosts, 3)
+        if len({az for _, az in pick_naive}) < 3:
+            naive_az_violations += 1
+        # Constrained: 1 host per AZ
+        pick_az = [
+            rng.choice([h for h in hosts if h[1] == f"az-{k}"]) for k in range(3)
+        ]
+        if len({az for _, az in pick_az}) < 3:
+            constrained_az_violations += 1
+
+    return {
+        "placement_tail_200_machines_2000_tasks": {
+            "random_d1": run_placement(1),
+            "power_of_two_d2": run_placement(2),
+            "sparrow_batch_d4": run_placement(4),
+            "global_oracle": run_placement(0),
+        },
+        "drf_allocation_90cpu_180gb": {
+            "user_a_tasks_1cpu_4gb": alloc_a,
+            "user_b_tasks_3cpu_1gb": alloc_b,
+            "user_a_dominant_share": round(
+                max(alloc_a / cap_cpu, alloc_a * 4 / cap_mem), 3
+            ),
+            "user_b_dominant_share": round(
+                max(alloc_b * 3 / cap_cpu, alloc_b / cap_mem), 3
+            ),
+            "cluster_cpu_util_pct": round(100.0 * used_cpu / cap_cpu, 1),
+            "cluster_mem_util_pct": round(100.0 * used_mem / cap_mem, 1),
+        },
+        "multi_az_3replica_500_trials": {
+            "naive_random_az_collision_pct": round(
+                100.0 * naive_az_violations / 500, 1
+            ),
+            "az_constrained_collision_pct": round(
+                100.0 * constrained_az_violations / 500, 1
+            ),
+        },
+    }
+
+
+def sim_metastable(seed: int) -> dict:
+    """Metastable retry storm trap vs Adaptive Concurrency Limit + Shuffle Sharding."""
+    rng = random.Random(seed)
+    capacity = 100.0  # req/tick
+
+    def run_overload(with_protection: bool) -> dict:
+        queue = 0.0
+        retry_backlog = 0.0
+        post_trigger_peak_q = 0.0
+        recovered_tick = None
+        for tick in range(1, 121):
+            # Normal load 68 req/tick; trigger spike 135 req/tick during ticks 15..29
+            base_in = 135.0 if 15 <= tick < 30 else 68.0
+            if with_protection:
+                # Adaptive concurrency limit sheds excess and caps retry budget at 10%
+                admitted_retries = min(retry_backlog, base_in * 0.10)
+                retry_backlog = max(0.0, retry_backlog - admitted_retries)
+                incoming = min(base_in + admitted_retries, capacity * 0.96)
+            else:
+                # Unbounded retries: timed-out work keeps re-entering
+                incoming = base_in + retry_backlog
+                retry_backlog = 0.0
+
+            queue = max(0.0, queue + incoming - capacity)
+            # Requests waiting > 40 units time out and trigger client retries (up to 2x)
+            if queue > 40.0:
+                timed_out = min(incoming, (queue - 40.0) * 0.55)
+                if not with_protection:
+                    retry_backlog = min(140.0, retry_backlog + timed_out * 1.45)
+                else:
+                    retry_backlog = min(15.0, retry_backlog + timed_out * 0.15)
+
+            if tick >= 35:
+                post_trigger_peak_q = max(post_trigger_peak_q, queue)
+                if recovered_tick is None and queue < 5.0:
+                    recovered_tick = tick
+
+        return {
+            "final_queue_at_tick_120": round(queue, 1),
+            "post_trigger_peak_queue": round(post_trigger_peak_q, 1),
+            "trapped_in_metastable_state": queue > 30.0,
+            "recovered_tick": recovered_tick,
+        }
+
+    # Shuffle Sharding: 32 workers, 4 workers per tenant, 1000 tenants; 1 toxic tenant kills its shard
+    n_workers = 32
+    shard_size = 4
+    n_tenants = 1000
+    shards = [set(rng.sample(range(n_workers), shard_size)) for _ in range(n_tenants)]
+    toxic = shards[0]
+    fully_impacted = sum(1 for s in shards[1:] if s.issubset(toxic))
+    zero_overlap = sum(1 for s in shards[1:] if not (s & toxic))
+
+    return {
+        "without_protection_retry_storm": run_overload(False),
+        "with_adaptive_limit_and_retry_budget": run_overload(True),
+        "shuffle_sharding_32w_4per_tenant": {
+            "total_possible_combinations": math.comb(n_workers, shard_size),
+            "other_tenants_tested": n_tenants - 1,
+            "other_tenants_completely_knocked_out": fully_impacted,
+            "other_tenants_zero_overlap_pct": round(
+                100.0 * zero_overlap / (n_tenants - 1), 1
+            ),
+            "shared_pool_blast_radius_pct": 100.0,
+        },
+    }
+
+
+def sim_ai_cluster(seed: int) -> dict:
+    """Ring vs Tree AllReduce scaling, Straggler tail, DiLoCo WAN reduction, Prefix routing."""
+    rng = random.Random(seed)
+    # 1) AllReduce latency model: alpha=15us per hop, B=50 GB/s (400 Gbps RoCE/IB effective)
+    alpha_ms = 0.015
+    bw_gb_s = 50.0
+    allreduce_table = []
+    for n_gpus in (8, 64, 512, 4096):
+        # Small tensor (16 MB) vs Large tensor (2 GB)
+        rows = {}
+        for label, size_gb in (("16MB", 0.016), ("2GB", 2.0)):
+            ring_ms = (
+                2.0 * (n_gpus - 1) / n_gpus * (size_gb / bw_gb_s) * 1000.0
+                + 2.0 * (n_gpus - 1) * alpha_ms
+            )
+            tree_ms = (
+                2.0 * (size_gb / bw_gb_s) * 1000.0 * 1.15
+                + 2.0 * math.log2(n_gpus) * alpha_ms
+            )
+            rows[label] = {
+                "ring_ms": round(ring_ms, 2),
+                "tree_ms": round(tree_ms, 2),
+            }
+        allreduce_table.append({"n_gpus": n_gpus, **rows})
+
+    # 2) Synchronous barrier straggler amplification across N GPUs
+    straggler_slowdown = []
+    for n_gpus in (8, 64, 512, 4096):
+        # Base step 100ms + 0.5% chance a GPU suffers a 15-45ms network/thermal hiccup
+        worst_steps = []
+        for _ in range(80):
+            slowest = 100.0
+            for _ in range(n_gpus):
+                t = 100.0 + rng.gauss(0.0, 1.5)
+                if rng.random() < 0.002:
+                    t += rng.uniform(18.0, 48.0)
+                slowest = max(slowest, t)
+            worst_steps.append(slowest)
+        straggler_slowdown.append(
+            {
+                "n_gpus": n_gpus,
+                "mean_barrier_step_ms": round(sum(worst_steps) / len(worst_steps), 1),
+                "straggler_overhead_pct": round(
+                    sum(worst_steps) / len(worst_steps) - 100.0, 1
+                ),
+            }
+        )
+
+    # 3) DiLoCo / Local SGD cross-DC WAN communication compression
+    param_gb = 14.0  # 7B bf16
+    diloco = [
+        {
+            "local_steps_H": h,
+            "wan_gb_per_global_step_per_replica": round(2.0 * param_gb, 1),
+            "wan_gb_amortized_per_step": round(2.0 * param_gb / h, 4),
+            "compression_vs_sync_ddp": f"{h}x",
+        }
+        for h in (1, 50, 500)
+    ]
+
+    # 4) Distributed Prefix-Cache (Radix Tree) routing across 16 decode/prefill workers
+    n_workers = 16
+    n_prefixes = 40
+    rr_hits, prefix_hits = 0, 0
+    rr_cache = [set() for _ in range(n_workers)]
+    pa_cache = [set() for _ in range(n_workers)]
+    for req_i in range(800):
+        # Zipf-like hot system prompts (20% prompts carry 80% requests)
+        pid = rng.randrange(8) if rng.random() < 0.8 else rng.randrange(n_prefixes)
+        w_rr = req_i % n_workers
+        if pid in rr_cache[w_rr]:
+            rr_hits += 1
+        else:
+            if len(rr_cache[w_rr]) >= 6:
+                rr_cache[w_rr].pop()
+            rr_cache[w_rr].add(pid)
+
+        w_pa = pid % n_workers  # prefix-hash affinity routing
+        if pid in pa_cache[w_pa]:
+            prefix_hits += 1
+        else:
+            if len(pa_cache[w_pa]) >= 6:
+                pa_cache[w_pa].pop()
+            pa_cache[w_pa].add(pid)
+
+    return {
+        "allreduce_ring_vs_tree_ms": allreduce_table,
+        "barrier_straggler_scaling": straggler_slowdown,
+        "diloco_wan_compression": diloco,
+        "prefix_cache_routing_16_workers": {
+            "round_robin_hit_rate_pct": round(100.0 * rr_hits / 800, 1),
+            "prefix_affinity_hit_rate_pct": round(100.0 * prefix_hits / 800, 1),
+        },
+    }
+
+
 SIMS: dict[str, SimSpec] = {
     "lamport": SimSpec("DIST-01: Lamport 逻辑时钟 vs 向量时钟并发判别", sim_lamport),
     "hlc": SimSpec("DIST-02: 物理时钟漂移下的 HLC 与 CockroachDB 读重启率", sim_hlc),
@@ -716,6 +1094,24 @@ SIMS: dict[str, SimSpec] = {
         "DIST-17: 3f+1 拜占庭交集证人与 PBFT/HotStuff 视图切换复杂度", sim_bft
     ),
     "dst": SimSpec("DIST-18: 确定性仿真测试（DST）同一种子 100% 复现故障轨迹", sim_dst),
+    "zero_disk": SimSpec(
+        "DIST-20: S3 条件写无盘共识 vs Multi-Raft 跨 AZ 账单与 CAS 冲突", sim_zero_disk
+    ),
+    "rdma_consensus": SimSpec(
+        "DIST-21: TCP Raft / 双边 RDMA / Mu 单边 RDMA 微秒级提交与故障切换",
+        sim_rdma_consensus,
+    ),
+    "scheduling": SimSpec(
+        "DIST-22: Sparrow 二选一、DRF 多维公平分配与跨 AZ 容灾放置", sim_scheduling
+    ),
+    "metastable": SimSpec(
+        "DIST-23: 亚稳态重试风暴死锁、自适应限流恢复与 Shuffle Sharding",
+        sim_metastable,
+    ),
+    "ai_cluster": SimSpec(
+        "DIST-24: Ring/Tree AllReduce、慢卡拖尾、DiLoCo 通信压缩与 Prefix 路由",
+        sim_ai_cluster,
+    ),
 }
 
 

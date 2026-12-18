@@ -1,0 +1,90 @@
+{
+  "type": "matrix_diff",
+  "title": "微秒级硬件共识与远程内存系统工业对照：FaRM、Derecho、Mu、PolarFS 与 CXL 池化方案",
+  "subtitle": "同样踩在高速互联底座上，六条工程路线在单双边原语、Fencing 手段、吞吐定位与故障域上走向了截然不同的设计",
+  "width": 1220,
+  "name_col_title": "系统 / 论文",
+  "name_col_width": 192,
+  "col_weights": [1.1, 1.1, 1.05, 1.25],
+  "columns": [
+    "底层硬件与通信原语",
+    "防脑裂 / 并发控制手段",
+    "延迟与吞吐核心特征",
+    "故障切换与主要工程代价"
+  ],
+  "rows": [
+    {
+      "name": "Microsoft FaRM / FaRMv2",
+      "subtitle": "NSDI 2014 / SOSP 2015",
+      "badge": "单边读 + OCC + 2PC",
+      "tone": "blue",
+      "cells": [
+        "RDMA 单边 Read 读远程对象 + RDMA Write 写环形日志；配合电池备电非易失 DRAM（UPS）免落盘",
+        "乐观并发控制（OCC）+ 对象版本号校验；提交阶段用单边 RDMA Write 并行跑 Lock/Validate/Commit",
+        "事务读几乎零对端 CPU 开销，单集群实现千万级 TPS 与数十微秒分布式事务提交",
+        "依赖机架级电池备电保证断电不丢 DRAM；引入配置管理器（CM）与精准租约回收故障节点"
+      ]
+    },
+    {
+      "name": "Cornell Derecho",
+      "subtitle": "ACM TOCS 2019",
+      "badge": "SST 无锁状态表",
+      "tone": "teal",
+      "cells": [
+        "控制面用 RDMA 单边 Write 维护共享状态表（SST）；数据面用 RDMA 多播（RDMC）分块流水线传输",
+        "基于单调递增视图与 SST 谓词单调评估（无锁轮询），把定序与大数据传输彻底拆成异步数据流",
+        "100Gbps RDMA 下单分片峰值吞吐高达 16 GB/s，面向大块流式状态复制与 AI/边缘高吞吐场景",
+        "极简控制流偏重高吞吐与大载荷，小消息单笔延迟高于 Mu；成员视图重配仍需暂停发包切视图"
+      ]
+    },
+    {
+      "name": "EPFL Mu",
+      "subtitle": "USENIX OSDI 2020",
+      "badge": "单边写 + 权限吊销",
+      "tone": "green",
+      "cells": [
+        "稳态纯单边 RDMA Write 直写 Follower 内存日志区；后台轻量 RDMA Read 监控心跳槽位",
+        "本地 ModifyQP 硬件级吊销旧主写权（Revoke-Before-Grant），网卡入口硬拒滞后旧主报文",
+        "小消息内存复制低至 1.3 µs（P99 1.6 µs），仿真 P50 2.75 µs / P99 5.14 µs，切主 < 1 ms",
+        "依赖同构内存 MR 与可信 RNIC 硬件权限语义；强绑定内存状态机，落盘持久化需另接持久介质"
+      ]
+    },
+    {
+      "name": "Alibaba PolarFS",
+      "subtitle": "PVLDB 2018（PolarDB）",
+      "badge": "RDMA + SPDK + ParallelRaft",
+      "tone": "amber",
+      "cells": [
+        "全用户态网络与存储栈：RDMA（RoCEv2）+ NVMe + SPDK 轮询，零内核拷贝直通裸盘 Chunk",
+        "ParallelRaft 放宽 Raft 串行提交，用 Look-Behind 缓冲区允许无 LBA 地址冲突的日志乱序确认",
+        "解除块存储高并发 I/O 队头阻塞，把云原生数据库共享存储的微秒级 NVMe 性能真正释放出来",
+        "选主必须新增 Merge 阶段收拢并抚平乱序空洞，状态机复杂度远超标准 Raft；强依赖专用硬件底座"
+      ]
+    },
+    {
+      "name": "DARE / APUS",
+      "subtitle": "HPDC 2015 / SoCC 2017",
+      "badge": "早期单边与透明代理",
+      "tone": "purple",
+      "cells": [
+        "DARE 用纯单边 RDMA 写日志加 CAS 辅助选主；APUS 在用户态拦截 Socket 并用 RDMA 复制输入流",
+        "DARE 采用无等待（Wait-Free）日志槽位与环形覆盖保护；APUS 用 Fast Paxos 并发定序降低争用",
+        "DARE 率先证明纯单边 RDMA SMR 可行；APUS 让未修改的 Redis / MySQL 直接享受微秒级复制",
+        "DARE 早期版本未用 ModifyQP 细粒度权限切换，切主更重；APUS 透明拦截层仍引入额外代理开销"
+      ]
+    },
+    {
+      "name": "Pond / TPP / Hydra",
+      "subtitle": "FAST 2022 / ASPLOS 2023",
+      "badge": "CXL 池化与远程韧性",
+      "tone": "red",
+      "cells": [
+        "Pond / TPP 面向 CXL.mem 缓存一致总线（~350 ns）；Hydra 面向 RDMA 远程内存施加在线纠删码",
+        "TPP 用 Linux 透明页迁移（冷降热升）隔离延迟；Hydra 用 CodingSets 放置算法降低多机共死丢数率",
+        "Pond 削减云平台 7% DRAM 成本且性能损耗 1–5%；Hydra 比全内存多副本节省 1.6 倍内存开销",
+        "单 CXL 交换机内存池打破无共享隔离（100% 爆炸半径），不可替代多机架共识"
+      ]
+    }
+  ],
+  "note": "数据与机制整理自各系统一手公开论文（NSDI 14、SOSP 15、HPDC 15、SoCC 17、PVLDB 18、TOCS 19、OSDI 20、FAST 22、ASPLOS 23）。"
+}

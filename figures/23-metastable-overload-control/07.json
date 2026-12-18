@@ -1,0 +1,63 @@
+{
+  "type": "decision_tree",
+  "title": "亚稳态防线与过载控制：四问架构选型决策树",
+  "subtitle": "没有一招鲜能同时治好重试风暴、多租户毒流量与长尾慢节点，必须按故障放大器精准布防",
+  "width": 1220,
+  "nodes": [
+    {
+      "id": "q1",
+      "kind": "question",
+      "label": "首要风险是「单租户毒流量跨租户传染」，还是「全局过载与慢下游雪崩」？"
+    },
+    {
+      "id": "q2",
+      "kind": "question",
+      "label": "共享 Worker 集群规模是否 ≥ 16–32 台，且单租户无需独占全部机器？"
+    },
+    {
+      "id": "q3",
+      "kind": "question",
+      "label": "下游容量是否高度动态（多依赖抖动/查询复杂度跨度大），难以维护静态 QPS 阈值？"
+    },
+    {
+      "id": "c_shuffle",
+      "kind": "choice",
+      "label": "Shuffle Sharding + P2C 绕行",
+      "detail": "32 机每租户抽 4 台压出 35,960 虚拟分片，配健康检查绕开中毒单机"
+    },
+    {
+      "id": "c_cell",
+      "kind": "choice",
+      "label": "物理 Cell 分舱 / 专用隔离池",
+      "detail": "小集群组合空间不足，直接按大客户或地域做硬边界隔离"
+    },
+    {
+      "id": "c_adaptive",
+      "kind": "choice",
+      "label": "Vegas / Gradient2 + CoDel LIFO + 10% Retry Budget",
+      "detail": "观测 RTT 梯度动态收敛并发上限，配合客户端节流与全抖动退避彻底断环"
+    },
+    {
+      "id": "c_static",
+      "kind": "choice",
+      "label": "静态令牌桶 / 固定并发池 + Deadline 透传",
+      "detail": "计算耗时极稳定的窄接口或第三方刚性配额，简单可控、零控制环振荡风险"
+    },
+    {
+      "id": "a_bad",
+      "kind": "anti_pattern",
+      "label": "反模式：静态高阈值 + 逐跳无限重试 + FIFO 长队列",
+      "detail": "典型亚稳态自杀三件套：尖峰退去后重试把队列堆成死锁，Goodput 长期归零"
+    }
+  ],
+  "edges": [
+    {"from": "q1", "to": "q2", "label": "多租户毒流量隔离", "tone": "blue"},
+    {"from": "q1", "to": "q3", "label": "过载雪崩 / 慢下游", "tone": "green"},
+    {"from": "q2", "to": "c_shuffle", "label": "是（≥16–32 台）", "tone": "green"},
+    {"from": "q2", "to": "c_cell", "label": "否（小集群）", "tone": "amber"},
+    {"from": "q3", "to": "c_adaptive", "label": "是（容量动态漂移）", "tone": "purple"},
+    {"from": "q3", "to": "c_static", "label": "否（耗时恒定/硬配额）", "tone": "teal"},
+    {"from": "q3", "to": "a_bad", "label": "盲目叠重试", "tone": "red"}
+  ],
+  "note": "任何架构下都应标配「仅最外层带 Full Jitter 重试 + ≤10% Retry Budget + 端到端 Deadline 透传」作为最低安全基线。"
+}

@@ -1,0 +1,63 @@
+{
+  "type": "decision_tree",
+  "title": "AI 集群训练与推理分布式算法选型决策树：拓扑、带宽与状态亲和的四步裁决",
+  "subtitle": "不要用一种协议硬套全部场景——先分清训练还是推理，再按物理互联带宽、跨地域边界与缓存复用特征逐层落子",
+  "width": 1220,
+  "nodes": [
+    {
+      "id": "q_root",
+      "kind": "question",
+      "label": "核心负载是大规模模型训练，还是在线大模型推理？"
+    },
+    {
+      "id": "q_train_dc",
+      "kind": "question",
+      "label": "全部算力是否位于同一高带宽 RDMA 集群（未碰单机房供电墙）？"
+    },
+    {
+      "id": "q_infer_prefix",
+      "kind": "question",
+      "label": "在线请求是否具备高复用长前缀（System Prompt / 多轮 / Agent）？"
+    },
+    {
+      "id": "c_sync_3d",
+      "kind": "choice",
+      "label": "单机房强同步：NCCL Tree/Ring + 3D 并行",
+      "detail": "TP 锁死机内 NVLink，PP/DP/FSDP 走机间 RDMA + 异步分层 Checkpointing；控制面用 etcd 管 Rendezvous"
+    },
+    {
+      "id": "c_diloco",
+      "kind": "choice",
+      "label": "跨机房联邦训练：DiLoCo / Local SGD",
+      "detail": "单岛内跑常规同步训练，岛间每 H=50~500 步聚合一次伪梯度并用外层 Nesterov 动量矫正漂移"
+    },
+    {
+      "id": "c_prefix",
+      "kind": "choice",
+      "label": "Prefix-Cache 亲和路由 + PD 分离",
+      "detail": "近似 Radix 树命中率拉升至 95%+，叠加队列长度阈值回退 P2C 防止爆款前缀打爆单机"
+    },
+    {
+      "id": "c_p2c",
+      "kind": "choice",
+      "label": "无状态 P2C / Least-Loaded 路由",
+      "detail": "短 Prompt 或前缀复用率低时，免除维护前缀索引开销，专注压低队列排队尾延迟"
+    },
+    {
+      "id": "a_bad",
+      "kind": "anti_pattern",
+      "label": "双反模式：强一致管梯度 / 无状态轮询扛长前缀",
+      "detail": "拿 Raft 管每步张量直接卡死算力；高复用推理只做轮询会白烧一半以上 Prefill 算力"
+    }
+  ],
+  "edges": [
+    {"from": "q_root", "to": "q_train_dc", "label": "训练集群", "tone": "blue"},
+    {"from": "q_root", "to": "q_infer_prefix", "label": "在线推理", "tone": "purple"},
+    {"from": "q_train_dc", "to": "c_sync_3d", "label": "是（单集群高带宽）", "tone": "green"},
+    {"from": "q_train_dc", "to": "c_diloco", "label": "否（跨地域算力拼盘）", "tone": "amber"},
+    {"from": "q_infer_prefix", "to": "c_prefix", "label": "是（高复用长前缀）", "tone": "purple"},
+    {"from": "q_infer_prefix", "to": "c_p2c", "label": "否（短独立请求）", "tone": "teal"},
+    {"from": "q_infer_prefix", "to": "a_bad", "label": "盲目套用旧架构", "tone": "red"}
+  ],
+  "note": "控制面与数据面职责划分铁律：凡涉及成员纪元、快照提交点与权重版本切换，留给强一致 Raft/etcd；凡涉及高频梯度与缓存路由，让给拓扑感知与弱一致状态机。"
+}

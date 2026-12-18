@@ -1,0 +1,152 @@
+{
+  "type": "spacetime",
+  "title": "用 S3 条件写取代外部锁：If-None-Match 抢占 Manifest 与 Epoch Fencing 时序",
+  "subtitle": "新写者通过原子条件写推进 Manifest 纪元，旧写者 GC 苏醒后的迟到提交被 S3 当场返回 412 拦截",
+  "width": 1120,
+  "lane_height": 98,
+  "nodes": [
+    {
+      "id": "wa",
+      "label": "旧写者 Writer-A",
+      "role": "持有 Epoch=7",
+      "icon": "crown",
+      "tone": "blue"
+    },
+    {
+      "id": "s3",
+      "label": "S3 条件写层",
+      "role": "强一致线性 CAS",
+      "icon": "server",
+      "tone": "green"
+    },
+    {
+      "id": "wb",
+      "label": "新写者 Writer-B",
+      "role": "故障接管 Epoch=8",
+      "icon": "bolt",
+      "tone": "purple"
+    },
+    {
+      "id": "rd",
+      "label": "只读节点 Reader",
+      "role": "无状态直读对象",
+      "icon": "server",
+      "tone": "teal"
+    }
+  ],
+  "messages": [
+    {
+      "from": "wa",
+      "to": "s3",
+      "t1": 0.5,
+      "t2": 1.5,
+      "label": "PUT wal/042.sst (不可变)",
+      "tone": "blue",
+      "mono": true
+    },
+    {
+      "from": "wa",
+      "to": "s3",
+      "t1": 1.8,
+      "t2": 2.7,
+      "label": "PUT manifest/007 If-None-Match:*",
+      "tone": "blue",
+      "mono": true
+    },
+    {
+      "from": "s3",
+      "to": "wa",
+      "t1": 2.9,
+      "t2": 3.6,
+      "label": "200 OK (提交成功)",
+      "tone": "green",
+      "style": "dashed"
+    },
+    {
+      "from": "wb",
+      "to": "s3",
+      "t1": 4.4,
+      "t2": 5.5,
+      "label": "PUT manifest/008 (epoch=8, INM:*)",
+      "tone": "purple",
+      "mono": true
+    },
+    {
+      "from": "s3",
+      "to": "wb",
+      "t1": 5.7,
+      "t2": 6.4,
+      "label": "200 OK (栅栏生效)",
+      "tone": "green",
+      "style": "dashed"
+    },
+    {
+      "from": "wa",
+      "to": "s3",
+      "t1": 6.9,
+      "t2": 8.0,
+      "label": "迟到 PUT manifest/008 -> 412",
+      "tone": "red",
+      "style": "drop"
+    },
+    {
+      "from": "wb",
+      "to": "s3",
+      "t1": 7.6,
+      "t2": 8.6,
+      "label": "PUT wal/043 + manifest/009",
+      "tone": "purple",
+      "mono": true
+    },
+    {
+      "from": "rd",
+      "to": "s3",
+      "t1": 8.9,
+      "t2": 9.7,
+      "label": "GET manifest/009 读到一致快照",
+      "tone": "teal"
+    }
+  ],
+  "events": [
+    {
+      "node": "wa",
+      "t": 3.9,
+      "t2": 6.4,
+      "kind": "gc_pause",
+      "label": "STW GC / 网络假死",
+      "pos": "above",
+      "tone": "purple"
+    },
+    {
+      "node": "s3",
+      "t": 5.6,
+      "kind": "commit",
+      "label": "008 占位锁死",
+      "pos": "above",
+      "tone": "green"
+    },
+    {
+      "node": "wa",
+      "t": 8.2,
+      "kind": "crash",
+      "label": "收到 412 自杀停写",
+      "pos": "above",
+      "tone": "red"
+    }
+  ],
+  "callouts": [
+    {
+      "node": "s3",
+      "t": 5.6,
+      "text": "对象存储承担存储侧 Fencing：哪怕 Writer-A 写出了孤儿数据段 wal/043-a.sst，只要 manifest/008 已被 Writer-B 抢先占位，旧写者永远无法把它挂入可见状态树。",
+      "tone": "amber"
+    },
+    {
+      "node": "rd",
+      "t": 9.3,
+      "text": "无状态读路径极度精简：Reader 只需定位最大编号 Manifest 并按引用读取不可变段，借助 S3 强读写一致保证线性可见性，无须向写者发 RPC。",
+      "tone": "teal"
+    }
+  ],
+  "note": "展示 AWS S3 If-None-Match: *（及 GCS ifGenerationMatch=0）如何作为分布式线性 CAS 寄存器实现零外部锁服务的脑裂防护。"
+}

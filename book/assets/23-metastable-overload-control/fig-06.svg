@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="660" viewBox="0 0 1160 660" role="img" aria-label="五大工业界亚稳态与过载治理体系横向对照" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, BlinkMacSystemFont, sans-serif">
+<defs>
+<pattern id="dotgrid" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="11" cy="11" r="1.0" fill="#E7E1D3"/></pattern>
+<clipPath id="hc1"><rect x="30.0" y="100.0" width="1100.0" height="36.0" rx="8.0"/></clipPath>
+</defs>
+<rect x="0" y="0" width="1160" height="660" rx="12" fill="#FCFBF7" stroke="#DFD8C8" stroke-width="1.5"/>
+<rect x="10" y="10" width="1140" height="640" rx="8" fill="url(#dotgrid)" opacity="0.7"/>
+<path d="M 31.0 34.4 Q 271.8 30.2, 512.6 33.8" fill="none" stroke="#FFE66D" stroke-width="13.7" stroke-linecap="round" opacity="0.52"/>
+<text x="34.0" y="38.0" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="700" fill="#2B2D42">五大工业界亚稳态与过载治理体系横向对照</text>
+<rect x="1014.3" y="18.0" width="111.7" height="26.0" rx="13.0" fill="#EDE9FE" fill-opacity="0.9"/><path d="M 1020.3 18.0 Q 1070.8 17.1, 1119.1 17.5 Q 1126.6 17.5, 1126.5 25.0 Q 1126.0 30.1, 1125.5 37.5 Q 1125.4 44.5, 1120.0 44.2 Q 1071.2 44.1, 1021.2 43.4 Q 1014.9 44.5, 1013.9 37.0 Q 1014.3 30.2, 1014.7 24.6 Q 1014.8 17.9, 1020.5 18.1" fill="none" stroke="#6D28D9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/><path d="M 1020.9 17.9 Q 1071.4 17.0, 1119.6 18.9 Q 1126.1 18.9, 1126.9 25.0 Q 1125.0 29.8, 1125.6 38.4 Q 1125.5 44.5, 1119.1 44.4 Q 1069.0 42.6, 1020.1 44.4 Q 1015.0 44.1, 1015.2 36.8 Q 1014.0 32.3, 1014.6 23.8 Q 1013.5 18.8, 1020.5 18.7" fill="none" stroke="#6D28D9" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+<text x="1070.1" y="35.5" text-anchor="middle" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="700" fill="#4C1D95">企业魔改对照</text>
+<text x="34.0" y="62.0" font-size="13.5" fill="#5C6378">同样面对重试风暴、慢节点与多租户毒流量，五家头部基础设施分别在隔离、队列、限流与熔断上亮出绝活</text>
+<path d="M 33.8 81.9 C 394.4 81.4, 765.6 80.4, 1126.0 82.2" fill="none" stroke="#D4CBB8" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<rect x="30.0" y="100.0" width="1100.0" height="36.0" rx="8.0" fill="#EDE9FE" fill-opacity="0.9"/><path d="M -6.8 136.0 L 25.4 100.0 M 2.2 136.0 L 32.9 100.0 M 11.5 136.0 L 41.7 100.0 M 20.1 136.0 L 51.4 100.0 M 29.0 136.0 L 60.9 100.0 M 38.5 136.0 L 69.1 100.0 M 46.7 136.0 L 77.4 100.0 M 56.2 136.0 L 86.9 100.0 M 64.2 136.0 L 96.4 100.0 M 73.8 136.0 L 106.1 100.0 M 84.0 136.0 L 113.5 100.0 M 92.4 136.0 L 122.9 100.0 M 100.7 136.0 L 131.4 100.0 M 110.0 136.0 L 140.4 100.0 M 119.3 136.0 L 148.3 100.0 M 128.7 136.0 L 158.2 100.0 M 138.0 136.0 L 168.1 100.0 M 147.6 136.0 L 176.8 100.0 M 156.0 136.0 L 185.3 100.0 M 164.5 136.0 L 195.9 100.0 M 174.2 136.0 L 205.4 100.0 M 183.4 136.0 L 213.5 100.0 M 192.8 136.0 L 223.0 100.0 M 202.3 136.0 L 233.0 100.0 M 210.9 136.0 L 241.1 100.0 M 220.1 136.0 L 249.4 100.0 M 229.0 136.0 L 258.5 100.0 M 237.8 136.0 L 268.7 100.0 M 246.8 136.0 L 278.0 100.0 M 257.6 136.0 L 286.6 100.0 M 266.9 136.0 L 295.7 100.0 M 275.2 136.0 L 305.2 100.0 M 283.3 136.0 L 315.5 100.0 M 293.4 136.0 L 323.1 100.0 M 301.4 136.0 L 332.8 100.0 M 310.5 136.0 L 341.0 100.0 M 319.1 136.0 L 349.3 100.0 M 328.7 136.0 L 357.6 100.0 M 338.2 136.0 L 367.7 100.0 M 347.5 136.0 L 378.0 100.0 M 355.8 136.0 L 388.1 100.0 M 364.4 136.0 L 396.1 100.0 M 374.4 136.0 L 403.4 100.0 M 382.1 136.0 L 413.9 100.0 M 392.5 136.0 L 421.4 100.0 M 402.0 136.0 L 431.5 100.0 M 410.2 136.0 L 441.2 100.0 M 418.7 136.0 L 450.5 100.0 M 427.9 136.0 L 459.8 100.0 M 437.8 136.0 L 466.7 100.0 M 445.7 136.0 L 475.7 100.0 M 453.9 136.0 L 485.1 100.0 M 463.5 136.0 L 495.0 100.0 M 473.2 136.0 L 503.1 100.0 M 482.0 136.0 L 512.4 100.0 M 491.3 136.0 L 522.1 100.0 M 499.8 136.0 L 530.7 100.0 M 509.2 136.0 L 539.5 100.0 M 518.2 136.0 L 548.4 100.0 M 527.9 136.0 L 557.7 100.0 M 537.3 136.0 L 566.8 100.0 M 545.5 136.0 L 575.4 100.0 M 554.4 136.0 L 585.9 100.0 M 563.4 136.0 L 595.1 100.0 M 574.1 136.0 L 603.1 100.0 M 581.5 136.0 L 612.9 100.0 M 589.7 136.0 L 621.7 100.0 M 599.8 136.0 L 629.4 100.0 M 608.5 136.0 L 639.1 100.0 M 617.9 136.0 L 647.4 100.0 M 626.4 136.0 L 655.4 100.0 M 635.9 136.0 L 665.0 100.0 M 644.4 136.0 L 673.4 100.0 M 652.5 136.0 L 683.1 100.0 M 661.3 136.0 L 692.2 100.0 M 671.7 136.0 L 700.6 100.0 M 680.5 136.0 L 711.0 100.0 M 689.3 136.0 L 719.7 100.0 M 698.6 136.0 L 729.5 100.0 M 707.8 136.0 L 738.8 100.0 M 718.0 136.0 L 747.0 100.0 M 726.3 136.0 L 757.2 100.0 M 736.1 136.0 L 766.3 100.0 M 745.2 136.0 L 776.7 100.0 M 755.9 136.0 L 784.9 100.0 M 764.2 136.0 L 795.5 100.0 M 773.0 136.0 L 803.8 100.0 M 782.7 136.0 L 812.5 100.0 M 792.6 136.0 L 822.0 100.0 M 801.3 136.0 L 831.8 100.0 M 810.2 136.0 L 842.0 100.0 M 818.6 136.0 L 850.3 100.0 M 828.2 136.0 L 857.2 100.0 M 835.3 136.0 L 866.8 100.0 M 844.2 136.0 L 875.4 100.0 M 853.7 136.0 L 883.9 100.0 M 862.4 136.0 L 892.4 100.0 M 870.6 136.0 L 902.8 100.0 M 879.8 136.0 L 911.7 100.0 M 888.8 136.0 L 921.1 100.0 M 897.6 136.0 L 929.2 100.0 M 907.4 136.0 L 938.2 100.0 M 916.7 136.0 L 946.7 100.0 M 925.4 136.0 L 954.8 100.0 M 932.3 136.0 L 964.7 100.0 M 942.9 136.0 L 973.2 100.0 M 952.6 136.0 L 982.9 100.0 M 960.0 136.0 L 991.9 100.0 M 968.6 136.0 L 999.8 100.0 M 977.2 136.0 L 1007.9 100.0 M 985.5 136.0 L 1017.3 100.0 M 994.3 136.0 L 1025.4 100.0 M 1004.2 136.0 L 1034.9 100.0 M 1012.5 136.0 L 1043.1 100.0 M 1020.5 136.0 L 1052.6 100.0 M 1031.4 136.0 L 1060.9 100.0 M 1039.8 136.0 L 1072.1 100.0 M 1049.2 136.0 L 1080.0 100.0 M 1057.9 136.0 L 1089.9 100.0 M 1067.9 136.0 L 1098.8 100.0 M 1076.9 136.0 L 1108.7 100.0 M 1087.8 136.0 L 1116.9 100.0 M 1095.6 136.0 L 1127.5 100.0 M 1103.6 136.0 L 1135.8 100.0 M 1113.9 136.0 L 1144.5 100.0 M 1122.0 136.0 L 1153.3 100.0 M 1133.0 136.0 L 1161.8 100.0 M 1141.8 136.0 L 1171.9 100.0 M 1150.9 136.0 L 1180.6 100.0 M 1159.1 136.0 L 1189.1 100.0" clip-path="url(#hc1)" fill="none" stroke="#2B2D42" stroke-width="1.2" stroke-linecap="round" opacity="0.22"/><path d="M 37.3 100.2 Q 581.2 99.0, 1121.8 99.7 Q 1129.3 99.9, 1130.3 107.4 Q 1130.5 117.3, 1129.9 128.5 Q 1130.4 136.3, 1122.3 136.6 Q 579.9 136.3, 38.4 135.9 Q 29.4 136.4, 29.7 127.5 Q 30.9 116.7, 29.7 107.6 Q 29.3 99.9, 38.6 99.6" fill="none" stroke="#2B2D42" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/><path d="M 38.3 100.3 Q 580.5 101.5, 1121.8 99.1 Q 1129.4 99.6, 1129.6 107.8 Q 1129.2 118.5, 1130.7 128.9 Q 1129.7 135.9, 1122.7 136.3 Q 578.3 136.6, 38.0 136.4 Q 29.7 136.2, 29.6 128.5 Q 28.9 117.3, 30.4 108.9 Q 29.8 99.4, 37.7 100.0" fill="none" stroke="#2B2D42" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+<text x="42.0" y="123.0" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.5" font-weight="700" fill="#2B2D42">体系 / 权威出处</text>
+<path d="M 212.2 104.5 C 211.6 113.2, 211.5 122.8, 211.8 131.6" fill="none" stroke="#B4AEC8" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="222.0" y="123.0" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="700" fill="#2B2D42">核心防线与代表算法</text>
+<path d="M 443.6 104.2 C 444.9 113.2, 443.9 122.8, 444.3 132.0" fill="none" stroke="#B4AEC8" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="454.1" y="123.0" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="700" fill="#2B2D42">如何掐断正反馈放大器</text>
+<path d="M 687.2 104.5 C 686.8 113.2, 687.5 122.8, 687.2 131.9" fill="none" stroke="#B4AEC8" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="696.8" y="123.0" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="700" fill="#2B2D42">部署层级与工程形态</text>
+<path d="M 908.8 104.3 C 908.9 113.2, 907.8 122.8, 908.9 131.5" fill="none" stroke="#B4AEC8" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="918.4" y="123.0" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13" font-weight="700" fill="#2B2D42">适用前提与典型代价</text>
+<rect x="30.0" y="144.0" width="1100.0" height="92.0" rx="8.0" fill="#FFFFFF" fill-opacity="0.9"/><path d="M 37.8 143.7 Q 579.4 144.3, 1121.3 143.6 Q 1130.2 144.2, 1130.5 152.4 Q 1129.8 190.3, 1129.3 228.4 Q 1129.6 236.1, 1122.0 236.6 Q 580.9 235.5, 38.2 236.6 Q 30.3 236.4, 29.8 228.4 Q 30.7 189.1, 29.6 152.6 Q 29.5 143.8, 37.6 144.1" fill="none" stroke="#CFC7B6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/><path d="M 38.1 144.2 Q 578.5 143.6, 1122.7 143.2 Q 1130.7 144.3, 1129.8 151.7 Q 1129.7 188.3, 1129.5 228.1 Q 1129.2 236.0, 1122.5 236.5 Q 579.7 234.5, 37.8 236.8 Q 29.4 236.2, 29.9 228.7 Q 29.1 190.4, 29.7 151.7 Q 30.9 143.2, 37.8 143.3" fill="none" stroke="#CFC7B6" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+<rect x="32.0" y="146.0" width="6" height="88.0" rx="3" fill="#2563EB" opacity="0.82"/>
+<text x="46.0" y="165.0" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.5" font-weight="700" fill="#1E3A8A">AWS</text>
+<text x="46.0" y="184.0" font-size="11" fill="#5C6378">Builders' Library</text>
+<rect x="46.0" y="189.0" width="120.2" height="18" rx="9" fill="#DBEAFE" stroke="#2563EB" stroke-width="1"/><text x="106.1" y="201.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1E3A8A">Shuffle Sharding</text>
+<path d="M 211.7 149.6 C 212.1 176.4, 211.3 203.6, 211.7 230.3" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="222.0" y="165.0" font-size="12.2" fill="#2B2D42">Shuffle Sharding 组合隔离 +</text>
+<text x="222.0" y="183.0" font-size="12.2" fill="#2B2D42">Cell 细胞架构 + Full/</text>
+<text x="222.0" y="201.0" font-size="12.2" fill="#2B2D42">Decorrelated Jitter 退避 + 优</text>
+<text x="222.0" y="219.0" font-size="12.2" fill="#2B2D42">先级卸载</text>
+<path d="M 444.6 150.1 C 443.3 176.4, 444.7 203.6, 444.5 230.2" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="454.1" y="165.0" font-size="12.2" fill="#2B2D42">毒租户只打穿自己 4/32 台虚拟分</text>
+<text x="454.1" y="183.0" font-size="12.2" fill="#2B2D42">片；随机全抖动打散重试波峰，防</text>
+<text x="454.1" y="201.0" font-size="12.2" fill="#2B2D42">止全网惊群共振</text>
+<path d="M 687.2 149.7 C 687.7 176.4, 685.9 203.6, 686.4 230.5" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="696.8" y="165.0" font-size="12.2" fill="#2B2D42">Route 53 / Hyperplane 等多租</text>
+<text x="696.8" y="183.0" font-size="12.2" fill="#2B2D42">户接入与控制面底层，配合客户</text>
+<text x="696.8" y="201.0" font-size="12.2" fill="#2B2D42">端 SDK 令牌桶限重试</text>
+<path d="M 908.4 150.2 C 908.3 176.4, 908.2 203.6, 908.6 230.1" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="918.4" y="165.0" font-size="12.2" fill="#2B2D42">需要足够大的 Worker 池（通常</text>
+<text x="918.4" y="183.0" font-size="12.2" fill="#2B2D42">≥16–32 台）与状态外置，路由</text>
+<text x="918.4" y="201.0" font-size="12.2" fill="#2B2D42">层需感知租户分片映射</text>
+<rect x="30.0" y="244.0" width="1100.0" height="78.0" rx="8.0" fill="#FBF8F1" fill-opacity="0.9"/><path d="M 38.6 243.5 Q 579.0 244.9, 1121.6 244.1 Q 1129.4 243.4, 1130.1 251.4 Q 1131.1 283.1, 1129.8 314.5 Q 1129.9 321.7, 1122.5 322.4 Q 580.2 322.8, 38.0 322.4 Q 29.6 321.6, 29.4 314.3 Q 29.6 282.9, 29.7 252.0 Q 30.1 243.4, 38.2 244.6" fill="none" stroke="#CFC7B6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/><path d="M 37.1 243.4 Q 581.2 243.0, 1122.4 244.0 Q 1129.7 243.3, 1130.2 252.8 Q 1131.1 284.3, 1129.7 314.5 Q 1129.6 322.2, 1121.4 321.9 Q 581.1 322.1, 37.7 322.6 Q 30.4 322.9, 30.9 314.6 Q 30.4 282.3, 30.3 252.8 Q 30.5 243.3, 37.9 243.8" fill="none" stroke="#CFC7B6" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+<rect x="32.0" y="246.0" width="6" height="74.0" rx="3" fill="#B45309" opacity="0.82"/>
+<text x="46.0" y="265.0" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.5" font-weight="700" fill="#78350F">Netflix</text>
+<text x="46.0" y="284.0" font-size="11" fill="#5C6378">concurrency-limits</text>
+<rect x="46.0" y="289.0" width="127.3" height="18" rx="9" fill="#FEF3C7" stroke="#B45309" stroke-width="1"/><text x="109.6" y="301.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#78350F">Vegas / Gradient2</text>
+<path d="M 212.4 249.6 C 212.7 271.8, 211.6 294.2, 211.7 316.5" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="222.0" y="265.0" font-size="12.2" fill="#2B2D42">基于 Little's Law 的自适应并发</text>
+<text x="222.0" y="283.0" font-size="12.2" fill="#2B2D42">限制（AIMD / TCP Vegas /</text>
+<text x="222.0" y="301.0" font-size="12.2" fill="#2B2D42">Gradient2）+ 滑动窗口 minRTT</text>
+<path d="M 444.1 249.9 C 444.3 271.8, 443.8 294.2, 443.9 315.9" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="454.1" y="265.0" font-size="12.2" fill="#2B2D42">不靠写死的 QPS 阈值，一检测到排</text>
+<text x="454.1" y="283.0" font-size="12.2" fill="#2B2D42">队导致 RTT/minRTT 梯度劣化便立</text>
+<text x="454.1" y="301.0" font-size="12.2" fill="#2B2D42">即收紧并发窗口</text>
+<path d="M 686.5 250.4 C 687.6 271.8, 686.4 294.2, 686.7 316.1" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="696.8" y="265.0" font-size="12.2" fill="#2B2D42">开源 Java 库与 Envoy</text>
+<text x="696.8" y="283.0" font-size="12.2" fill="#2B2D42">Adaptive Concurrency Filter，</text>
+<text x="696.8" y="301.0" font-size="12.2" fill="#2B2D42">部署在微服务入口与网关层</text>
+<path d="M 908.1 249.9 C 909.4 271.8, 909.4 294.2, 908.8 316.2" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="918.4" y="265.0" font-size="12.2" fill="#2B2D42">minRTT 漂移需周期性重采样校</text>
+<text x="918.4" y="283.0" font-size="12.2" fill="#2B2D42">准；多跳服务串联开启时需错开</text>
+<text x="918.4" y="301.0" font-size="12.2" fill="#2B2D42">采样窗防级联振荡</text>
+<rect x="30.0" y="330.0" width="1100.0" height="78.0" rx="8.0" fill="#FFFFFF" fill-opacity="0.9"/><path d="M 37.9 330.6 Q 581.0 330.0, 1122.0 330.0 Q 1129.5 330.4, 1129.8 338.3 Q 1129.4 367.9, 1130.0 399.9 Q 1130.1 407.8, 1122.4 407.9 Q 579.1 407.4, 38.4 408.1 Q 29.9 408.4, 30.1 400.4 Q 30.8 369.5, 30.4 338.3 Q 29.4 329.7, 37.4 329.5" fill="none" stroke="#CFC7B6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/><path d="M 38.2 329.5 Q 579.5 330.6, 1121.6 329.9 Q 1129.3 330.8, 1129.8 338.2 Q 1129.9 369.3, 1129.4 399.3 Q 1129.6 407.7, 1122.7 408.4 Q 579.2 407.8, 38.0 407.1 Q 29.4 408.8, 29.2 400.8 Q 31.2 369.6, 30.9 338.1 Q 30.0 329.7, 37.5 329.3" fill="none" stroke="#CFC7B6" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+<rect x="32.0" y="332.0" width="6" height="74.0" rx="3" fill="#15803D" opacity="0.82"/>
+<text x="46.0" y="351.0" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.5" font-weight="700" fill="#14532D">Google SRE</text>
+<text x="46.0" y="370.0" font-size="11" fill="#5C6378">SRE Book Ch.21 / 22</text>
+<rect x="46.0" y="375.0" width="122.2" height="18" rx="9" fill="#DCFCE7" stroke="#15803D" stroke-width="1"/><text x="107.1" y="387.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#14532D">Client Throttling</text>
+<path d="M 211.5 335.8 C 212.1 357.8, 211.5 380.2, 211.5 402.4" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="222.0" y="351.0" font-size="12.2" fill="#2B2D42">自适应客户端节流（按 requests</text>
+<text x="222.0" y="369.0" font-size="12.2" fill="#2B2D42">与 K×accepts 概率丢弃）+ 按重</text>
+<text x="222.0" y="387.0" font-size="12.2" fill="#2B2D42">要性分级的 Load Shedding</text>
+<path d="M 444.0 335.9 C 443.2 357.8, 445.0 380.2, 444.4 401.6" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="454.1" y="351.0" font-size="12.2" fill="#2B2D42">在客户端本地直接拒单，避免后端</text>
+<text x="454.1" y="369.0" font-size="12.2" fill="#2B2D42">连解析/鉴权/返回 503 的 CPU 都</text>
+<text x="454.1" y="387.0" font-size="12.2" fill="#2B2D42">被海量重试榨干</text>
+<path d="M 686.3 336.3 C 687.1 357.8, 686.1 380.2, 687.2 401.6" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="696.8" y="351.0" font-size="12.2" fill="#2B2D42">Stubby / gRPC 客户端拦截器 +</text>
+<text x="696.8" y="369.0" font-size="12.2" fill="#2B2D42">后端服务端 LIFO 队列与</text>
+<text x="696.8" y="387.0" font-size="12.2" fill="#2B2D42">Deadline 级联透传</text>
+<path d="M 908.8 336.1 C 908.4 357.8, 908.2 380.2, 908.0 402.3" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="918.4" y="351.0" font-size="12.2" fill="#2B2D42">要求全链路严格透传 Request</text>
+<text x="918.4" y="369.0" font-size="12.2" fill="#2B2D42">Criticality 与 Deadline，老旧</text>
+<text x="918.4" y="387.0" font-size="12.2" fill="#2B2D42">第三方客户端难以统一改造</text>
+<rect x="30.0" y="416.0" width="1100.0" height="78.0" rx="8.0" fill="#FBF8F1" fill-opacity="0.9"/><path d="M 38.1 416.0 Q 580.2 415.9, 1121.4 416.5 Q 1129.5 415.8, 1129.9 424.4 Q 1130.5 454.4, 1129.9 486.7 Q 1130.1 493.8, 1122.6 494.3 Q 580.7 492.9, 38.3 493.9 Q 29.9 494.0, 30.0 486.1 Q 30.0 453.7, 29.9 424.4 Q 29.5 415.6, 38.2 415.9" fill="none" stroke="#CFC7B6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/><path d="M 38.3 416.2 Q 579.5 416.6, 1121.5 416.3 Q 1129.5 416.4, 1129.3 423.2 Q 1128.7 455.3, 1129.8 485.8 Q 1130.1 494.4, 1122.2 494.0 Q 580.7 493.2, 37.8 493.8 Q 29.8 493.9, 30.2 485.5 Q 29.7 455.0, 30.1 424.4 Q 30.1 416.4, 37.3 416.3" fill="none" stroke="#CFC7B6" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+<rect x="32.0" y="418.0" width="6" height="74.0" rx="3" fill="#6D28D9" opacity="0.82"/>
+<text x="46.0" y="437.0" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.5" font-weight="700" fill="#4C1D95">Meta / Facebook</text>
+<text x="46.0" y="456.0" font-size="11" fill="#5C6378">HotOS 21 / OSDI 22</text>
+<rect x="46.0" y="461.0" width="103.6" height="18" rx="9" fill="#EDE9FE" stroke="#6D28D9" stroke-width="1"/><text x="97.8" y="473.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#4C1D95">亚稳态力学建模</text>
+<path d="M 211.7 421.5 C 211.3 443.8, 211.9 466.2, 212.3 488.4" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="222.0" y="437.0" font-size="12.2" fill="#2B2D42">三段式亚稳态故障框架（脆弱态→</text>
+<text x="222.0" y="455.0" font-size="12.2" fill="#2B2D42">触发→自维持回路）+ 自适应</text>
+<text x="222.0" y="473.0" font-size="12.2" fill="#2B2D42">LIFO CoDel + 缓存池防穿透</text>
+<path d="M 444.3 421.6 C 444.8 443.8, 444.8 466.2, 444.4 487.9" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="454.1" y="437.0" font-size="12.2" fill="#2B2D42">系统性识别重试/缓存/连接/GC 四</text>
+<text x="454.1" y="455.0" font-size="12.2" fill="#2B2D42">大放大器，通过限流卸载与冷缓存</text>
+<text x="454.1" y="473.0" font-size="12.2" fill="#2B2D42">回源保护打破降解盆地</text>
+<path d="M 686.7 422.4 C 687.2 443.8, 687.0 466.2, 686.8 488.1" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="696.8" y="437.0" font-size="12.2" fill="#2B2D42">跨 Memcache / TAO / Thrift</text>
+<text x="696.8" y="455.0" font-size="12.2" fill="#2B2D42">/ 边缘接入层全栈治理，配合混</text>
+<text x="696.8" y="473.0" font-size="12.2" fill="#2B2D42">沌测试主动探测脆弱态边界</text>
+<path d="M 908.4 422.2 C 907.8 443.8, 907.5 466.2, 908.8 488.4" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="918.4" y="437.0" font-size="12.2" fill="#2B2D42">排查依赖端到端放大因子观测，</text>
+<text x="918.4" y="455.0" font-size="12.2" fill="#2B2D42">单纯增加硬件冗余往往只会把悬</text>
+<text x="918.4" y="473.0" font-size="12.2" fill="#2B2D42">崖往后推而不会消除</text>
+<rect x="30.0" y="502.0" width="1100.0" height="92.0" rx="8.0" fill="#FFFFFF" fill-opacity="0.9"/><path d="M 38.4 501.9 Q 579.0 502.7, 1121.7 501.7 Q 1130.1 501.5, 1129.8 510.6 Q 1129.9 548.1, 1130.5 585.6 Q 1129.5 594.5, 1122.2 594.7 Q 579.4 594.7, 38.0 593.9 Q 29.9 593.5, 30.3 585.5 Q 29.5 547.5, 30.3 510.0 Q 29.8 501.9, 37.7 501.7" fill="none" stroke="#CFC7B6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/><path d="M 38.8 502.6 Q 581.2 502.4, 1122.9 502.2 Q 1130.8 501.5, 1129.8 510.1 Q 1131.6 546.8, 1130.7 586.2 Q 1130.3 593.5, 1121.3 593.6 Q 581.6 595.3, 37.9 594.4 Q 30.3 593.9, 30.5 585.5 Q 28.9 546.9, 29.2 509.3 Q 30.2 501.8, 38.4 502.8" fill="none" stroke="#CFC7B6" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+<rect x="32.0" y="504.0" width="6" height="88.0" rx="3" fill="#0F766E" opacity="0.82"/>
+<text x="46.0" y="523.0" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.5" font-weight="700" fill="#134E4A">Envoy / Finagle</text>
+<text x="46.0" y="542.0" font-size="11" fill="#5C6378">Service Mesh / RPC</text>
+<rect x="46.0" y="547.0" width="137.3" height="18" rx="9" fill="#CCFBF1" stroke="#0F766E" stroke-width="1"/><text x="114.7" y="559.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#134E4A">P2C + Retry Budget</text>
+<path d="M 212.4 507.8 C 212.3 534.4, 212.4 561.6, 212.2 588.1" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="222.0" y="523.0" font-size="12.2" fill="#2B2D42">Power of Two Choices (P2C) +</text>
+<text x="222.0" y="541.0" font-size="12.2" fill="#2B2D42">Peak EWMA 负载均衡 + Retry</text>
+<text x="222.0" y="559.0" font-size="12.2" fill="#2B2D42">Budget（默认 ≤10–20%）+ 离群</text>
+<text x="222.0" y="577.0" font-size="12.2" fill="#2B2D42">摘除</text>
+<path d="M 444.1 507.6 C 444.7 534.4, 443.7 561.6, 444.4 588.1" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="454.1" y="523.0" font-size="12.2" fill="#2B2D42">微秒级将流量从响应变慢的亚健康</text>
+<text x="454.1" y="541.0" font-size="12.2" fill="#2B2D42">节点切走；重试占比一旦碰顶直接</text>
+<text x="454.1" y="559.0" font-size="12.2" fill="#2B2D42">熔断重试，绝不火上浇油</text>
+<path d="M 686.5 507.6 C 686.3 534.4, 686.9 561.6, 686.4 587.9" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="696.8" y="523.0" font-size="12.2" fill="#2B2D42">Sidecar 代理（Envoy /</text>
+<text x="696.8" y="541.0" font-size="12.2" fill="#2B2D42">Linkerd）与 RPC 框架（</text>
+<text x="696.8" y="559.0" font-size="12.2" fill="#2B2D42">Twitter Finagle）内置开箱即</text>
+<text x="696.8" y="577.0" font-size="12.2" fill="#2B2D42">用</text>
+<path d="M 908.7 507.6 C 909.5 534.4, 909.1 561.6, 908.7 588.3" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="918.4" y="523.0" font-size="12.2" fill="#2B2D42">Peak EWMA 对低 QPS 冷节点</text>
+<text x="918.4" y="541.0" font-size="12.2" fill="#2B2D42">采样噪声敏感；需与上游单层重</text>
+<text x="918.4" y="559.0" font-size="12.2" fill="#2B2D42">试规范配合，禁止逐跳叠重试</text>
+<rect x="34.0" y="606.0" width="1092.0" height="34.5" rx="8.0" fill="#F7F3E8" fill-opacity="0.9"/><path d="M 42.5 605.8 Q 580.0 605.9, 1118.3 605.5 Q 1126.1 605.5, 1125.4 614.7 Q 1125.2 622.5, 1125.5 632.9 Q 1126.6 640.4, 1118.4 640.2 Q 579.4 640.3, 42.7 641.2 Q 34.2 640.1, 33.7 632.8 Q 34.7 623.4, 33.8 614.2 Q 33.4 606.5, 42.0 605.8" fill="none" stroke="#C7BEAA" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/><path d="M 42.9 605.3 Q 580.7 605.8, 1118.9 606.3 Q 1125.9 606.2, 1125.8 613.7 Q 1125.0 623.7, 1125.4 632.5 Q 1125.3 640.6, 1118.0 641.1 Q 581.2 641.8, 41.3 641.1 Q 34.7 641.4, 34.2 632.6 Q 34.1 623.0, 33.2 614.9 Q 34.5 605.2, 41.4 605.7" fill="none" stroke="#C7BEAA" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+<text x="46.0" y="626.0" font-size="12.5" fill="#5C6378">注：五套体系互补而非互斥：生产高可用架构通常在入口用 Shuffle Sharding 隔离，代理层用 P2C + Retry Budget，服务端用 CoDel/LIFO + Gradient2。</text>
+</svg>

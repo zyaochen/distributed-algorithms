@@ -1,0 +1,75 @@
+{
+  "type": "evolution_chain",
+  "title": "微秒级共识的硬件跃迁：从内核 TCP 协议栈到单边 RDMA 与 CXL 内存池",
+  "subtitle": "当网卡与总线延迟压进微秒乃至亚微秒级，软件协议栈与远端 CPU 调度依次变成系统最大瓶颈",
+  "width": 1120,
+  "cols": 2,
+  "steps": [
+    {
+      "era": "2000s–2014 内核态基线",
+      "title": "TCP/IP + RPC 耦合状态机（Paxos / Raft）",
+      "problem": "报文往返需穿越系统调用、内核协议栈、中断调度与序列化拷贝，远端 GC 抖动拉爆尾延迟",
+      "breakthrough": "通用以太网即可部署，容错语义清晰、跨机房易排障，成为控制面与存储的默认共识方案",
+      "new_pain": "同机柜下 P50 仍卡在约 173 µs、P99 飙到 2.15 ms，软件协议开销压倒 NVMe 与内存本身",
+      "paper": "Barroso et al. CACM 2017 · Killer Microseconds",
+      "tone": "slate"
+    },
+    {
+      "era": "2014–2016 绕过内核",
+      "title": "双边 RDMA Send/Recv 与用户态轮询",
+      "problem": "内核态上下文切换与数据拷贝吃掉 80% 以上微秒预算，传统 Socket 无法喂饱 100GbE 网卡",
+      "breakthrough": "内核旁路 + 零拷贝直通网卡队列（QP），FaSST / eRPC 用轻量数据报将 P50 压到约 16 µs",
+      "new_pain": "仍需对端 CPU 主动轮询 Recv 队列并执行协议逻辑，一旦对端线程抢占或休眠，P99 立刻冲近 100 µs",
+      "paper": "Kalia et al. ATC 2016 / OSDI 2016 / NSDI 2019",
+      "tone": "blue"
+    },
+    {
+      "era": "2015–2020 绕过远端 CPU",
+      "title": "单边 RDMA Write + 硬件权限吊销（FaRM / DARE / Mu）",
+      "problem": "绕过对端 CPU 后失去进程级 Fencing 守门员，卡顿旧主手持写权限会静默写花新主共享日志",
+      "breakthrough": "利用本地网卡 ModifyQP 吊销旧主内存写权，稳态单边写提交压至 1.3–2.7 µs，切主缩至亚毫秒",
+      "new_pain": "强依赖 RoCEv2 无损流控（PFC / DCQCN）或 InfiniBand，同城跨区仍撞 5 µs/km 光速硬墙",
+      "paper": "FaRM SOSP 2015 · Derecho TOCS 2019 · Mu OSDI 2020",
+      "tone": "green"
+    },
+    {
+      "era": "2022–2026 总线级共享",
+      "title": "CXL 2.0/3.0 池化共享内存（Pond / TPP / Hydra）",
+      "problem": "RDMA 单边写仍需 2.4 µs 网络封包与异步完成队列轮询，且各机 DRAM 利用率冷热不均形成内存孤岛",
+      "breakthrough": "基于 PCIe 物理层的缓存一致 Load/Store 语义，单跳池化访问低至约 350 ns，逼近本地 DRAM（90 ns）",
+      "new_pain": "彻底打破 Shared-Nothing 故障隔离假设，单 CXL 交换机或共享池掉电即酿成 100% 爆炸半径",
+      "paper": "Hydra FAST 2022 · Pond & TPP ASPLOS 2023",
+      "tone": "purple"
+    }
+  ],
+  "branches": [
+    {
+      "title": "单边权限隔离派（Mu / DARE）",
+      "detail": "稳态一轮 RDMA Write 直写日志，异常靠网卡级权限吊销做 Fencing，专攻极低尾延迟 SMR",
+      "tone": "green"
+    },
+    {
+      "title": "高吞吐流与存储派（Derecho / PolarFS）",
+      "detail": "用共享状态表 SST 或 RDMA + SPDK + ParallelRaft 解除串行队头阻塞，榨干 100Gbps 带宽",
+      "tone": "blue"
+    },
+    {
+      "title": "池化分层内存派（Pond / TPP / Hydra）",
+      "detail": "把 CXL 当透明扩展内存池并用纠删码隔离单点风险，切忌把单交换机池误当多副本容灾",
+      "tone": "purple"
+    }
+  ],
+  "sticky_notes": [
+    {
+      "title": "杀手微秒（Killer Microseconds）",
+      "text": "纳秒级靠 CPU 乱序执行掩盖，毫秒级靠操作系统线程切换掩盖；唯独 1–50 µs 既太长又太短，传统内核软件栈在此彻底失灵。",
+      "tone": "amber"
+    },
+    {
+      "title": "5 µs/km 物理光速墙",
+      "text": "光纤中光速约 200 km/ms（单程 5 µs/km）。两座相距 30 km 的机房单程传播就需 150 µs，硬件协议再快也跨不过物理定律。",
+      "tone": "teal"
+    }
+  ],
+  "note": "示意图，串联 2014–2026 年内核 TCP 共识、双边 RDMA、单边 RDMA 权限隔离与 CXL 池化内存的四代演进与代价转移。"
+}

@@ -1,0 +1,119 @@
+{
+  "type": "log_tape",
+  "title": "多维资源公平分配对比：DRF 如何在 90 CPU / 180 GB 集群将主导份额严格拉平在 0.667",
+  "subtitle": "对应 tools/sim.py scheduling 实测场景：用户 A 内存密集 (1C, 4GB)，用户 B 计算密集 (3C, 1GB)",
+  "width": 1120,
+  "panels": [
+    {
+      "label": "面板 A：集群资源池与两类异构任务的主导资源（Dominant Resource）占比",
+      "replicas": [
+        {
+          "label": "总资源池",
+          "role": "90 CPU · 180 GB",
+          "icon": "server",
+          "tone": "slate",
+          "entries": [
+            {"idx": 1, "cmd": "CPU=90核", "state": "empty"},
+            {"idx": 2, "cmd": "MEM=180GB", "state": "empty"},
+            {"idx": 3, "cmd": "A主导=MEM", "state": "uncommitted"},
+            {"idx": 4, "cmd": "B主导=CPU", "state": "ghost"}
+          ]
+        },
+        {
+          "label": "用户 A 单任务",
+          "role": "(1 CPU, 4 GB)",
+          "tone": "blue",
+          "entries": [
+            {"idx": 1, "cmd": "1/90=1.11%", "state": "empty"},
+            {"idx": 2, "cmd": "4/180=2.22%", "state": "uncommitted"},
+            {"idx": 3, "cmd": "Dom=2.22%", "state": "uncommitted"},
+            {"idx": 4, "cmd": "内存敏感型", "state": "empty"}
+          ]
+        },
+        {
+          "label": "用户 B 单任务",
+          "role": "(3 CPU, 1 GB)",
+          "tone": "amber",
+          "entries": [
+            {"idx": 1, "cmd": "3/90=3.33%", "state": "ghost"},
+            {"idx": 2, "cmd": "1/180=0.56%", "state": "empty"},
+            {"idx": 3, "cmd": "Dom=3.33%", "state": "ghost"},
+            {"idx": 4, "cmd": "算力敏感型", "state": "empty"}
+          ]
+        }
+      ],
+      "callout": "单维 Max-Min 若按 CPU 平分（各 45 核），用户 A 只能跑 45 任务却需 180GB 瞬间撑爆整池内存，用户 B 寸步难行"
+    },
+    {
+      "label": "面板 B：单维按任务数均分（各 22 个任务）→ 违背无嫉妒与高利用",
+      "replicas": [
+        {
+          "label": "用户 A (22任务)",
+          "role": "22C / 88GB",
+          "tone": "blue",
+          "entries": [
+            {"idx": 1, "cmd": "CPU 24.4%", "state": "empty"},
+            {"idx": 2, "cmd": "MEM 48.9%", "state": "uncommitted"},
+            {"idx": 3, "cmd": "Dom=0.489", "state": "conflict"},
+            {"idx": 4, "cmd": "羡慕用户B", "state": "conflict"}
+          ]
+        },
+        {
+          "label": "用户 B (22任务)",
+          "role": "66C / 22GB",
+          "tone": "amber",
+          "entries": [
+            {"idx": 1, "cmd": "CPU 73.3%", "state": "ghost"},
+            {"idx": 2, "cmd": "MEM 12.2%", "state": "empty"},
+            {"idx": 3, "cmd": "Dom=0.733", "state": "conflict"},
+            {"idx": 4, "cmd": "多占主导额", "state": "conflict"}
+          ]
+        }
+      ],
+      "callout": "简单按任务个数平分时，用户 A 主导份额仅 0.489 而用户 B 高达 0.733，且剩余 2 核 CPU 与 70 GB 内存被浪费"
+    },
+    {
+      "label": "面板 C：DRF 渐进注水均衡（sim.py 实测）→ 主导份额齐平 0.667 且 CPU 跑满 100%",
+      "replicas": [
+        {
+          "label": "用户 A (30任务)",
+          "role": "30C / 120GB",
+          "icon": "crown",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "cmd": "CPU 33.3%", "state": "committed"},
+            {"idx": 2, "cmd": "MEM 66.7%", "state": "committed"},
+            {"idx": 3, "cmd": "Dom=0.667", "state": "committed"},
+            {"idx": 4, "cmd": "无嫉妒/帕累托", "state": "committed"}
+          ]
+        },
+        {
+          "label": "用户 B (20任务)",
+          "role": "60C / 20GB",
+          "icon": "crown",
+          "tone": "green",
+          "entries": [
+            {"idx": 1, "cmd": "CPU 66.7%", "state": "committed"},
+            {"idx": 2, "cmd": "MEM 11.1%", "state": "committed"},
+            {"idx": 3, "cmd": "Dom=0.667", "state": "committed"},
+            {"idx": 4, "cmd": "防策略作弊", "state": "committed"}
+          ]
+        },
+        {
+          "label": "集群总水位",
+          "role": "90C / 140GB",
+          "icon": "server",
+          "tone": "teal",
+          "entries": [
+            {"idx": 1, "cmd": "CPU=100.0%", "state": "committed"},
+            {"idx": 2, "cmd": "MEM=77.8%", "state": "committed"},
+            {"idx": 3, "cmd": "零闲置CPU", "state": "committed"},
+            {"idx": 4, "cmd": "共享激励成立", "state": "committed"}
+          ]
+        }
+      ],
+      "callout": "DRF 每次把下一任务发给当前主导份额最小者，最终解出 30:20 配比，两用户主导份额严格相等且均超过静态切分下限 50%"
+    }
+  ],
+  "note": "数值与 tools/sim.py scheduling 输出 100% 一致：user_a=30, user_b=20, dominant_share=0.667, cluster_cpu=100.0%, cluster_mem=77.8%。"
+}

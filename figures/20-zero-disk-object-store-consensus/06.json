@@ -1,0 +1,78 @@
+{
+  "type": "matrix_diff",
+  "title": "五大对象存储原生共识工业系统横向解剖",
+  "subtitle": "从消息流、嵌入式 LSM 到向量检索与数据湖表格式，五类工业系统在“延迟—成本—外部锁依赖”三角中各有落子",
+  "width": 1160,
+  "name_col_width": 176,
+  "name_col_title": "系统 / 定位",
+  "col_weights": [1.15, 1.05, 1.1, 1.1],
+  "columns": [
+    "定序与共识机制",
+    "对象存储条件写用法",
+    "典型延迟与成本取舍",
+    "主要工程代价与适用场景"
+  ],
+  "rows": [
+    {
+      "name": "WarpStream",
+      "subtitle": "BYOC 无盘 Kafka",
+      "badge": "零盘零跨区",
+      "tone": "green",
+      "cells": [
+        "无状态 Agent 攒包直写 S3；独立元数据控制面按批次注册文件偏移与全局定序，彻底移除 ZK/KRaft 与副本间复制",
+        "数据段不可变写入 S3 Standard 或 Express；控制面元数据与对象注册解耦，避开客户端直接争抢同一前缀",
+        "P99 端到端约 250–500 ms；跨 AZ 流量费归零，100 MB/s 规模相比传统 3-AZ Kafka 成本低一个数量级",
+        "不适合 <20 ms 强实时流；高度依赖控制面可用性与多分区合并文件以压低 PUT 账单"
+      ]
+    },
+    {
+      "name": "AutoMQ",
+      "subtitle": "存算分离 Kafka · S3Stream",
+      "badge": "EBS + S3 混合",
+      "tone": "blue",
+      "cells": [
+        "保留 KRaft 控制面管理元数据；数据面由 S3Stream 库接管，热写走单 AZ EBS WAL（或可选 S3 直写）再异步合并入 S3",
+        "冷段与共享对象不可变写入 S3；跨 Broker 故障接管靠多挂载/重挂 EBS 卷与对象段元数据切换，无数据搬迁",
+        "EBS 热通道 P99 可压至个位数到十余毫秒；比 3 副本本地盘少两份热盘与跨 AZ 复制费，秒级无搬迁 Rebalance",
+        "引入云厂商 EBS 卷挂载切换链路；纯 S3 模式与 EBS 模式需按业务延迟 SLA 明确选档"
+      ]
+    },
+    {
+      "name": "SlateDB",
+      "subtitle": "嵌入式无盘 LSM-Tree",
+      "badge": "纯 S3 CAS 引擎",
+      "tone": "purple",
+      "cells": [
+        "将 WAL、SSTable 与 Manifest 全部放入对象存储；通过单写者 Epoch Fencing 取代传统多副本 Raft 运维",
+        "核心依赖 If-None-Match:* / If-Match ETag（及 GCS ifGenerationMatch）做单写者抢占与 Manifest 原子翻页",
+        "批量刷盘延迟数十至数百毫秒；无须养三节点存储集群，靠本地 NVMe/内存读缓存补齐点查延迟",
+        "写吞吐受单写者与 S3 PUT 间隔制约；高频小事务或强并发多写者会触发严重 412 冲突放大"
+      ]
+    },
+    {
+      "name": "Turbopuffer",
+      "subtitle": "对象存储向量与全文检索",
+      "badge": "冷热分层检索",
+      "tone": "amber",
+      "cells": [
+        "将海量多租户向量/倒排索引持久保存在对象存储，按命名空间单写者攒包构建不可变索引段并原子发布",
+        "利用对象存储强一致读与条件写原子更新索引元数据指针，实现零副本复制的无限冷命名空间弹性",
+        "冷查询首包需从 S3 拉索引页（数百毫秒），热命名空间驻留本地 NVMe SSD 缓存可压至十余毫秒",
+        "长尾冷启动延迟明显高于纯内存向量库；靠激进冷热分层把大规模长尾索引成本压低约一个数量级"
+      ]
+    },
+    {
+      "name": "Iceberg / Delta",
+      "subtitle": "湖仓表格式原子提交",
+      "badge": "去外部锁服务",
+      "tone": "teal",
+      "cells": [
+        "乐观并发控制（OCC）：各计算引擎并行写 Parquet 数据文件，最终通过原子提交新元数据 JSON / 日志版本定序",
+        "2024 年 S3 上线 If-None-Match:* 后，Delta log 编号文件与 Iceberg Catalog 可原生防覆盖，摆脱 DynamoDB / HMS 锁",
+        "提交耗时百毫秒至秒级，面向批流一体分析与 TB/PB 级表扫描；零长驻锁服务成本",
+        "高频小批次多引擎同表提交仍会撞 412 触发 OCC 重试，需要合并提交或按分区拆分写入"
+      ]
+    }
+  ],
+  "note": "对比五套代表性公开架构（均基于 2024–2026 年公开文档与源码特性），覆盖消息流、嵌入式 KV、向量检索与数据湖表格式四大赛道。"
+}

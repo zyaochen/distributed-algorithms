@@ -1,0 +1,121 @@
+{
+  "type": "state_machine",
+  "title": "亚稳态故障三段式力学模型：为什么触发器消失后系统照样死锁",
+  "subtitle": "隐含正反馈工作放大器让系统跌入降解盆地，不主动腰斩负载或掐断放大环就永不自愈",
+  "width": 1100,
+  "row_height": 176,
+  "states": [
+    {
+      "id": "normal",
+      "label": "正常稳态（Normal）",
+      "sub": "负载 68 < 容量 100，队列为 0",
+      "icon": "server",
+      "row": 0,
+      "col": 0,
+      "tone": "green"
+    },
+    {
+      "id": "vulnerable",
+      "label": "脆弱态（Vulnerable）",
+      "sub": "暗藏重试/缓存/GC 放大器",
+      "icon": "clock",
+      "row": 0,
+      "col": 1,
+      "tone": "amber"
+    },
+    {
+      "id": "triggered",
+      "label": "瞬时触发（Trigger）",
+      "sub": "15 tick 尖峰 135 或冷启动",
+      "icon": "bolt",
+      "row": 0,
+      "col": 2,
+      "tone": "red"
+    },
+    {
+      "id": "recovery",
+      "label": "破环恢复（Intervention）",
+      "sub": "自适应限流 + 10% Retry Budget",
+      "icon": "crown",
+      "row": 1,
+      "col": 0,
+      "tone": "teal"
+    },
+    {
+      "id": "sustaining",
+      "label": "自维持正反馈回路",
+      "sub": "超时重试 / 缓存穿透 / 锁护航 / GC 塌陷",
+      "icon": "zzz",
+      "row": 1,
+      "col": 1,
+      "tone": "purple"
+    },
+    {
+      "id": "metastable",
+      "label": "降解亚稳态盆地",
+      "sub": "有效负载 > 容量，队列冲至 11987.8",
+      "icon": "crash",
+      "row": 1,
+      "col": 2,
+      "tone": "red"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "normal",
+      "to": "vulnerable",
+      "label": "负载爬升至脆弱区间",
+      "curve": -18,
+      "tone": "amber"
+    },
+    {
+      "from": "vulnerable",
+      "to": "triggered",
+      "label": "短暂尖峰 / 慢查 / GC 抖动",
+      "curve": -18,
+      "tone": "red"
+    },
+    {
+      "from": "triggered",
+      "to": "metastable",
+      "label": "队列越过超时线，放大器点燃",
+      "curve": 22,
+      "tone": "red"
+    },
+    {
+      "from": "metastable",
+      "to": "sustaining",
+      "label": "尖峰退去仍持续超时重发",
+      "curve": 55,
+      "tone": "purple"
+    },
+    {
+      "from": "sustaining",
+      "to": "metastable",
+      "label": "重试/穿透反灌，吞吐继续塌陷",
+      "curve": 55,
+      "tone": "red"
+    },
+    {
+      "from": "metastable",
+      "to": "recovery",
+      "label": "外部重启 / 腰斩流量 / 限流熔断",
+      "curve": 135,
+      "style": "dashed",
+      "tone": "teal"
+    },
+    {
+      "from": "recovery",
+      "to": "normal",
+      "label": "队列排空归零（tick 35 恢复）",
+      "curve": -22,
+      "tone": "green"
+    }
+  ],
+  "guards": [
+    "亚稳态判据（HotOS 2021）：即使触发器完全消失、外部输入回落到正常水位（68 < 100），有效入流（原流量 + 放大工作）仍大于降解后容量",
+    "四大典型工作放大器：无预算重试风暴（Retry Storm）、缓存失效全量穿透 DB、连接超时重连 TLS 握手风暴、内存积压诱发连续 Full GC",
+    "唯一出路：要么在入口用自适应限流把准入压回安全水位，要么用 Retry Budget 强行剪断正反馈环，绝不能指望「等几分钟自己好」"
+  ],
+  "note": "依据 Bronson et al. (HotOS 2021) 与 Huang et al. (OSDI 2022) 三段式模型绘制；数值与 tools/sim.py metastable 仿真一致。"
+}

@@ -1,0 +1,120 @@
+{
+  "type": "state_machine",
+  "title": "Mu 硬件权限切换状态机：本地 ModifyQP 吊销如何将切主从 150 ms 压到 950 µs",
+  "subtitle": "平时热路径只跑零 CPU 参与的单边 RDMA Write，唯独在异常切主时短暂唤醒控制面，通过网卡硬件权限完成原子交接",
+  "width": 1100,
+  "row_height": 172,
+  "states": [
+    {
+      "id": "steady",
+      "label": "稳态单边复制",
+      "sub": "仅 Leader QP 持 WRITE 权；Follower CPU 零参与",
+      "icon": "bolt",
+      "row": 0,
+      "col": 0,
+      "tone": "green"
+    },
+    {
+      "id": "suspect",
+      "label": "拉取探测异常",
+      "sub": "后台监控线程周期 RDMA Read 发现心跳计数器停滞",
+      "icon": "clock",
+      "row": 0,
+      "col": 1,
+      "tone": "amber"
+    },
+    {
+      "id": "revoke",
+      "label": "本地权限吊销",
+      "sub": "Follower 调 ModifyQP 剥夺旧主 REMOTE_WRITE",
+      "icon": "crash",
+      "row": 0,
+      "col": 2,
+      "tone": "red"
+    },
+    {
+      "id": "grant",
+      "label": "授权与选主确认",
+      "sub": "多数派批准新 Ballot，授予新主唯一 WRITE 权",
+      "icon": "crown",
+      "row": 1,
+      "col": 2,
+      "tone": "purple"
+    },
+    {
+      "id": "scan",
+      "label": "单边扫尾定界",
+      "sub": "新主用 RDMA Read 扫描多数派日志并补齐尾部空洞",
+      "icon": "server",
+      "row": 1,
+      "col": 1,
+      "tone": "blue"
+    },
+    {
+      "id": "resume",
+      "label": "切换热路径",
+      "sub": "全流程约 950 µs 收敛，重新进入单边直写循环",
+      "icon": "bolt",
+      "row": 1,
+      "col": 0,
+      "tone": "teal"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "steady",
+      "to": "steady",
+      "label": "1 RTT RDMA Write (P50 2.75 µs)",
+      "tone": "green"
+    },
+    {
+      "from": "steady",
+      "to": "suspect",
+      "label": "读心跳槽位连续未递增",
+      "curve": -18,
+      "tone": "amber"
+    },
+    {
+      "from": "suspect",
+      "to": "revoke",
+      "label": "触发快速权限切换",
+      "curve": -18,
+      "tone": "red"
+    },
+    {
+      "from": "revoke",
+      "to": "grant",
+      "label": "旧主在网卡入口被硬截断",
+      "curve": 24,
+      "tone": "purple"
+    },
+    {
+      "from": "grant",
+      "to": "scan",
+      "label": "凑齐多数派写入独占权",
+      "curve": 20,
+      "tone": "blue"
+    },
+    {
+      "from": "scan",
+      "to": "resume",
+      "label": "确认最大 Ballot 已提交前缀",
+      "curve": 20,
+      "tone": "teal"
+    },
+    {
+      "from": "resume",
+      "to": "steady",
+      "label": "恢复单边热路径 (< 1 ms)",
+      "curve": 24,
+      "style": "dashed",
+      "tone": "green"
+    }
+  ],
+  "guards": [
+    "单写者硬件不变式：任意时刻每个 Follower 日志区至多只对一个远程 QP 开放 REMOTE_WRITE 权限",
+    "先吊销后授权（Revoke-Before-Grant）：Follower 必须等本地 ModifyQP 返回成功，才能向新主授出写权与承诺 Ballot",
+    "热冷路径彻底分离：常规写请求绝不触发 ModifyQP，把数百微秒的网卡上下文修改成本完全锁死在罕见切主路径内"
+  ],
+  "note": "依据 Mu (USENIX OSDI 2020) 协议流程绘制；对比 tools/sim.py rdma_consensus：TCP 心跳切主 150,000 µs vs Mu 权限切换 950 µs（157.9x 提速）。"
+}

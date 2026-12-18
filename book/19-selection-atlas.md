@@ -47,6 +47,11 @@
 | [DIST-16 全局快照与流式容错](./16-snapshots-streaming.md) | 大规模集群与前沿 | 1985 Chandy-Lamport [[2]](https://doi.org/10.1145/214451.214456)；2017 Flink ABS | 停机备份断业务，流重放丢重数 | FIFO Marker 一致割集 + Watermark + Sink 2PC | 强依赖 FIFO 通道；反压需切非对齐快照 |
 | [DIST-17 拜占庭容错的复活](./17-bft-evolution.md) | 大规模集群与前沿 | 1999 PBFT；2019 HotStuff [[24]](https://arxiv.org/abs/1803.05069) | 崩溃共识防不住叛徒，PBFT 切主 $`O(n^3)`$ | 门限签名 QC + 流水线压至 $`O(n)`$，衍生 DAG-BFT | $`3f+1`$ 冗余与验签开销高，互信集群纯属负优化 |
 | [DIST-18 分布式算法的验钞机](./18-verification-testing.md) | 大规模集群与前沿 | 2002 TLA+；2021 FoundationDB [[25]](https://dl.acm.org/doi/10.1145/3448016.3457559)；Jepsen [[26]](https://jepsen.io/) | 并发轨迹爆炸，单测压测撞不到 | TLA+ 穷举 + 确定性仿真复现 + 黑盒验历史 | 规约与源码易漂移，DST 要求初期抽象全部 I/O |
+| [DIST-20 对象存储原生共识](./20-zero-disk-object-store-consensus.md) | 前沿番外 | 2024 S3 `If-None-Match` / `If-Match`；WarpStream / SlateDB | 3-AZ Multi-Raft 跨区流量费远超磁盘 | 对象存储条件写 CAS + 无盘不可变分段日志 | 写提交延迟底线 50–500 ms，多写者直抢 412 放大 |
+| [DIST-21 微秒级硬件共识](./21-rdma-cxl-microsecond-consensus.md) | 前沿番外 | 2014 FaRM；2019 Derecho；2020 Mu；2023 CXL Pond | 内核协议栈与对端 CPU 调度钉死百微秒下限 | 单边 RDMA 写 + 网卡权限吊销（ModifyQP） | 限于同机房无损 RDMA，CXL 池化放大共享故障域 |
+| [DIST-22 分布式调度与容灾放置](./22-distributed-scheduling-placement.md) | 前沿番外 | 2006 CRUSH；2011 DRF；2013 Omega / Sparrow；2015 Borg | 单锁调度吞吐瓶颈，随机放置跨 AZ 碰撞率 71% | 乐观并发、二选一批采样、DRF 与故障域约束 | 分布式采样丢全局视角，约束越细调度耗时越长 |
+| [DIST-23 亚稳态故障与背压控制](./23-metastable-overload-control.md) | 前沿番外 | 2012 CoDel；2021 HotOS / 2022 OSDI Metastable | 协议完全正确却因重试风暴跌入自维持雪崩 | P2C + EWMA、Shuffle Sharding、Vegas/Gradient2 | 过激限流易误伤正当突发，分片过细增加冷尾 |
+| [DIST-24 万卡 AI 集群分布式算法](./24-ai-cluster-distributed-algorithms.md) | 前沿番外 | 2019 NCCL Tree；2023 DiLoCo；2024 Llama 3 / SGLang | 万卡 Ring 延迟爆炸、慢卡拖尾与 Prefix 命中低 | Tree/RHD AllReduce、DiLoCo 500× 压缩与亲和路由 | 同步屏障受极值慢卡牵制，亲和路由需防热点倾斜 |
 
 ---
 
@@ -217,17 +222,19 @@
 
 ---
 
-## 五、`tools/sim.py` 全书 18 个可运行仿真速查与验证路线
+## 五、`tools/sim.py` 全书 23 个可运行仿真速查、工程实战套件与验证路线
 
-仓库自带零外部依赖的 Python 仿真套件 `tools/sim.py`，将 `DIST-01` 至 `DIST-18` 的核心机制与反例全部做成了可确定性复跑的命令行实验。执行 `--list` 可查看全部十八个子命令，任意子命令均支持 `--seed <int>`（默认 `42`）逐字节复现：
+仓库自带零外部依赖的 Python 仿真套件 `tools/sim.py`，将 `DIST-01` 至 `DIST-18` 与前沿番外 `DIST-20` 至 `DIST-24` 的核心机制与反例全部做成了可确定性复跑的命令行实验。执行 `--list` 可查看全部二十三个子命令，任意子命令均支持 `--seed <int>`（默认 `42`）逐字节复现；仓库还附带了可直接动手猎雷与跑 TLC 模型检测的实战套件（[`labs/mini-dst/`](../labs/mini-dst/README.md) 与 [`labs/tla/`](../labs/tla/README.md)）以及零依赖手绘风交互游乐场（[在线打开 Playground](https://zyaochen.github.io/distributed-algorithms/playground/)）：
 
 ```bash
 python3 tools/sim.py --list
 python3 tools/sim.py raft --seed 42
-python3 tools/sim.py dst --seed 42
+python3 tools/sim.py zero_disk --seed 42
+python3 labs/mini-dst/mini_dst.py hunt --bug stale-matched-idx --seeds 120
+python3 labs/tla/run_tlc.py --verify
 ```
 
-下表给出全部十八个子命令在默认 `seed=42` 下的真实输出指标与工程解读。
+下表给出全部二十三个子命令在默认 `seed=42` 下的真实输出指标与工程解读。
 
 | 子命令 | 章节 | 演示机制 / 反例 | 默认 `seed=42` 真实运行输出 | 核心工程启示 |
 |---|---|---|---|---|
@@ -249,6 +256,11 @@ python3 tools/sim.py dst --seed 42
 | `python3 tools/sim.py snapshot` | [DIST-16](./16-snapshots-streaming.md) | Chandy-Lamport 在途守恒 | 初始 `1000`，忽略通道仅 `900`；Chandy-Lamport 录得 `A=400, B=550, in_flight=50` 守恒 `1000` | 一致割集必把跨割集在途消息纳入全局账本 |
 | `python3 tools/sim.py bft` | [DIST-17](./17-bft-evolution.md) | $`3f+1`$ 证人与切主复杂度 | `f=1/2/3` 对应 `N=4/7/10` 恒保 `1` 诚实证人；切主阶数 PBFT `64/343/1000` vs HotStuff `4/7/10` | 视图切换从立方压到线性，百节点 BFT 才可落地 |
 | `python3 tools/sim.py dst` | [DIST-18](./18-verification-testing.md) | 确定性仿真同种子 100% 复现 | `seed=42` 录制 `13` 条乱序丢包事件，二次重放 `deterministic_replay_identical=true` | 把偶发海森堡 Bug 变成固定种子，排障效率跃迁 |
+| `python3 tools/sim.py zero_disk` | [DIST-20](./20-zero-disk-object-store-consensus.md) | 无盘 S3 CAS 跨 AZ 账单与 412 冲突 | 100 MB/s 月总计：3-AZ 经典 `$31,050` vs S3 250ms 攒包 `$1,410.28`（22×）；8 写者 412 率 `85.4%` | 跨 AZ 流量是云上隐形大头，CAS 只适合单写者 Fencing |
+| `python3 tools/sim.py rdma_consensus` | [DIST-21](./21-rdma-cxl-microsecond-consensus.md) | TCP / 双边 RDMA / Mu 单边延迟 | 提交 P99：`2156.54 / 96.89 / 5.14 µs`；权限吊销切主 `950 µs`（快 `157.9×`）；CXL 单池爆炸半径 `100%` | 绕过对端 CPU 必配网卡权限隔离，CXL 池不等于多机架容灾 |
+| `python3 tools/sim.py scheduling` | [DIST-22](./22-distributed-scheduling-placement.md) | Sparrow 二选一、DRF 与跨 AZ 放置 | 最大队列 `d=1/2/4/Oracle`：`17/12/11/10`；DRF `30:20` 主导份额 `0.667`；3 AZ 随机碰撞 `71.4%` vs `0.0%` | 二选一以极低开销逼近全局最优，三副本放置必须显式约束 AZ |
+| `python3 tools/sim.py metastable` | [DIST-23](./23-metastable-overload-control.md) | 亚稳态重试风暴与 Shuffle Sharding | 无保护尖峰后永久困死（队列 `11987.8`）；限流+10% 重试预算第 `35` tick 归零；Shuffle 零重叠 `59.0%` | 重试放大器会把短尖峰锁成永久雪崩，需自适应并发限流掐断 |
+| `python3 tools/sim.py ai_cluster` | [DIST-24](./24-ai-cluster-distributed-algorithms.md) | Ring/Tree、慢卡、DiLoCo 与 Prefix | 4096 卡 16MB：Ring `123.49ms` vs Tree `1.10ms`；慢卡拖慢 `44.8%`；DiLoCo 压 `500×`；Prefix 命中 `44.1%→95.2%` | 万卡同步被延迟项与极值慢卡夹击，推理需亲和路由配合背压 |
 
 若团队需要真正修改或自研生产级协议，验证必须从单机玩具仿真升级为工业级「验钞三步曲」流水线。
 
@@ -314,4 +326,4 @@ python3 tools/sim.py dst --seed 42
 
 ---
 
-[上一篇：DIST-18 分布式算法的验钞机](./18-verification-testing.md) ｜ [目录](./README.md)
+[上一篇：DIST-18 分布式算法的验钞机](./18-verification-testing.md) ｜ [目录](./README.md) ｜ [前沿番外起点：DIST-20 对象存储原生共识](./20-zero-disk-object-store-consensus.md)
