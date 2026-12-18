@@ -30,43 +30,47 @@
   <main class="app-shell">
     <div id="cors-notice" class="notice-banner hidden" role="status">
       <div>
-        <strong>本地 file:// 访问提示：</strong>浏览器安全策略拦截了 <code>./data/traces.json</code> 读取。Tab 1–6 与 Tab 7 浏览器现跑猎雷仍可正常游玩；如需加载真实 Python Mini-DST / OpenJDK TLC 轨迹，请在仓库根目录执行：
+        <strong>本地 file:// 访问提示：</strong>浏览器安全策略拦截了 <code>./data/traces.json</code> 读取。Tab 1–7 与 Tab 8 浏览器现跑猎雷仍可正常游玩；如需加载真实 Python Mini-DST / OpenJDK TLC 轨迹，请在仓库根目录执行：
         <code>python3 -m http.server 8000</code> 后访问 <code>http://localhost:8000/playground/</code>。
       </div>
       <button id="dismiss-notice" class="pb-btn" type="button">知道了</button>
     </div>
 
     <nav class="tab-nav" id="tab-nav" aria-label="交互模块导航">
-      <button class="tab-btn active" data-tab="0" data-tone="blue" type="button">
+      <button class="tab-btn active" data-tab="0" data-tone="amber" type="button">
         <span class="tab-num">01</span>
+        <span class="tab-label">拜占庭故事与 Raft 优势</span>
+      </button>
+      <button class="tab-btn" data-tab="1" data-tone="blue" type="button">
+        <span class="tab-num">02</span>
         <span class="tab-label">Raft Fig.8 幽灵覆盖</span>
       </button>
-      <button class="tab-btn" data-tab="1" data-tone="teal" type="button">
-        <span class="tab-num">02</span>
+      <button class="tab-btn" data-tab="2" data-tone="teal" type="button">
+        <span class="tab-num">03</span>
         <span class="tab-label">Pre-Vote 选主风暴</span>
       </button>
-      <button class="tab-btn" data-tab="2" data-tone="purple" type="button">
-        <span class="tab-num">03</span>
+      <button class="tab-btn" data-tab="3" data-tone="purple" type="button">
+        <span class="tab-num">04</span>
         <span class="tab-label">Redlock GC 与 Fencing</span>
       </button>
-      <button class="tab-btn" data-tab="3" data-tone="amber" type="button">
-        <span class="tab-num">04</span>
+      <button class="tab-btn" data-tab="4" data-tone="amber" type="button">
+        <span class="tab-num">05</span>
         <span class="tab-label">2PC 阻塞 vs 3PC 脑裂</span>
       </button>
-      <button class="tab-btn" data-tab="4" data-tone="green" type="button">
-        <span class="tab-num">05</span>
+      <button class="tab-btn" data-tab="5" data-tone="green" type="button">
+        <span class="tab-num">06</span>
         <span class="tab-label">一致性哈希与 Jump Hash</span>
       </button>
-      <button class="tab-btn" data-tab="5" data-tone="slate" type="button">
-        <span class="tab-num">06</span>
+      <button class="tab-btn" data-tab="6" data-tone="slate" type="button">
+        <span class="tab-num">07</span>
         <span class="tab-label">S3 无盘共识账本</span>
       </button>
-      <button class="tab-btn" data-tab="6" data-tone="red" type="button">
-        <span class="tab-num">07</span>
+      <button class="tab-btn" data-tab="7" data-tone="red" type="button">
+        <span class="tab-num">08</span>
         <span class="tab-label">Mini-DST 混沌猎雷台</span>
       </button>
-      <button class="tab-btn" data-tab="7" data-tone="blue" type="button">
-        <span class="tab-num">08</span>
+      <button class="tab-btn" data-tab="8" data-tone="blue" type="button">
+        <span class="tab-num">09</span>
         <span class="tab-label">TLA+ 工业魔改反例</span>
       </button>
     </nav>
