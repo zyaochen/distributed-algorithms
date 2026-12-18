@@ -1,14 +1,22 @@
 /* ==========================================================================
    《分布式算法演进录》手绘交互游乐场 · Core App (Zero-CDN Pure ES6 + Sketch SVG)
-   8 Interactive Modules:
-     01. Raft Figure 8 幽灵覆盖 (DIST-06)
-     02. Pre-Vote 孤岛选主风暴 (DIST-06)
-     03. Redlock + GC 停顿与 Fencing Token (DIST-14)
-     04. 2PC 协调者阻塞 vs 3PC 分区脑裂 (DIST-12)
-     05. 一致性哈希、虚拟节点与 Jump Hash (DIST-09)
-     06. S3 原生 CAS 无盘共识 vs Multi-Raft 账本实验室 (DIST-20)
-     07. Mini-DST 浏览器混沌猎雷台 + Python 实测轨迹回放 (DIST-06/07/18)
-     08. TLA+ 工业魔改反例播放器 · 真实 OpenJDK TLC 轨迹 (DIST-07/13/18)
+   16 Interactive Modules:
+     01. 拜占庭将军故事 → 为什么需要 Raft (DIST-17/06)
+     02. Lamport 标量时钟 vs 向量时钟 (DIST-01)
+     03. CAP / PACELC 三角：分区下必塌一个 (DIST-03)
+     04. Dynamo NWR 与 Sloppy Quorum 滑块 (DIST-10)
+     05. Paxos 两阶段、决斗与活锁 (DIST-04)
+     06. Gossip 谣言传播 + SWIM 故障检测 (DIST-15)
+     07. CRDT 无冲突合并：G-Counter / OR-Set (DIST-11)
+     08. Chandy-Lamport 全局快照：Marker 切割 (DIST-16)
+     09. Raft Figure 8 幽灵覆盖 (DIST-06)
+     10. Pre-Vote 孤岛选主风暴 (DIST-06)
+     11. Redlock + GC 停顿与 Fencing Token (DIST-14)
+     12. 2PC 协调者阻塞 vs 3PC 分区脑裂 (DIST-12)
+     13. 一致性哈希、虚拟节点与 Jump Hash (DIST-09)
+     14. S3 原生 CAS 无盘共识 vs Multi-Raft 账本实验室 (DIST-20)
+     15. Mini-DST 浏览器混沌猎雷台 + Python 实测轨迹回放 (DIST-06/07/18)
+     16. TLA+ 工业魔改反例播放器 · 真实 OpenJDK TLC 轨迹 (DIST-07/13/18)
    ========================================================================== */
 (function () {
   "use strict";
@@ -2764,6 +2772,660 @@ const tab3 = {
   };
 
   /* ========================================================================
+     TAB: Paxos 两阶段（DIST-04）——和 Raft 对照着看
+     ======================================================================== */
+
+  const tabPaxos = {
+    step: 0,
+    scenario: "smooth", // "smooth" | "duel"
+    getFrames() {
+      const smooth = [
+        {
+          tag: "① Prepare：提议者把提案号 n=1 广播给 Acceptors",
+          phase: "prepare",
+          n: 1, promised: 0, accepted: 0, decided: false,
+          caption: "提议者 P 选一个唯一递增提案号 n=1，向 5 个 Acceptor 广播 Prepare(1)：『凡是编号 <1 的提案你们都别理，>=1 的请先承诺』（阶段一）。",
+          note: "Prepare 不携带值，只 lock 一个编号——先把比它小的旧提案全部作废。",
+        },
+        {
+          tag: "② Promise：多数派（3/5）承诺不再接受更小编号",
+          phase: "promise",
+          n: 1, promised: 3, accepted: 0, decided: false,
+          caption: "A1/A2/A3 回复 Promise(1)：『我承诺不再接受任何编号 <1 的提案』。拿到多数派承诺，P 才能进入阶段二；少数派 A4/A5 暂时不影响。",
+          note: "多数派是 Paxos 的安全根基：任意两个多数派必相交，后一个 Prepare 一定能「撞见」前一个已接受的值。",
+        },
+        {
+          tag: "③ Accept：提议者发 Accept(1, v=X) 请多数派落盘",
+          phase: "accept",
+          n: 1, promised: 3, accepted: 3, decided: false,
+          caption: "P 携带值 v=X 发 Accept(1,X)。A1/A2/A3 检查自己没承诺过更大编号，于是把 (1,X) 落盘（Accepted）。",
+          note: "值 X 其实是「自由的」：因为阶段一没有 Acceptor 报告它已接受过别的值，提议者可以提任意值。",
+        },
+        {
+          tag: "④ Learn：多数派落盘即「被选定 (Chosen)」，值 X 达成一致",
+          phase: "learn",
+          n: 1, promised: 3, accepted: 3, decided: true,
+          caption: "当 (1,X) 被多数派接受，X 就被「选定」。此后任何 Prepare(2) 的提议者都会从多数派那里撞见 X，被迫沿用 X——共识永久锁定。",
+          note: "这就是 Paxos 的核心：一次多数派写穿透，值就不可再变，后续只是不断「确认并沿用」。",
+        },
+      ];
+      const duel = [
+        smooth[0],
+        {
+          tag: "② 决斗！另一个提议者 Q 用更大编号 n=2 同时 Prepare",
+          phase: "prepare",
+          n: 1, n2: 2, promised: 2, accepted: 0, decided: false, duel: true,
+          caption: "P 拿到 n=1 的多数派前，Q 用 n=2 抢先 Prepare。Acceptor 遇见更大编号，立刻撕毁对 n=1 的承诺，改承诺 n=2。",
+          note: "Paxos 允许「抢占」：更大编号永远赢。这保证活性有希望，却也埋下活锁——两人轮流用更大编号互相打断（决斗问题）。",
+        },
+        {
+          tag: "③ 活锁风险：P 再用 n=3 抢回，Q 用 n=4 再抢……谁也落不了盘",
+          phase: "accept",
+          n: 3, n2: 4, promised: 2, accepted: 0, decided: false, duel: true, livelock: true,
+          caption: "P/Q 不断抬高编号互相打断，阶段二永远走不完整，值始终无法被选定——这就是让 Paxos 工程上头疼的活锁。",
+          note: "Multi-Paxos 的解法：选一个稳定的主（Leader）独占提案权，把两次网络往返合并成一次，顺便消灭决斗——Raft 正是把「稳定唯一主」做成了协议的第一公民。",
+        },
+        {
+          tag: "④ 破局：只留一个稳定主发号施令 → 退化为顺滑的 Multi-Paxos（≈Raft）",
+          phase: "learn",
+          n: 5, promised: 5, accepted: 5, decided: true, duel: true,
+          caption: "一旦只让 Q 当稳定主，后续提案号单调递增、无抢占，第一轮就多数派落盘选定——这正是 Multi-Paxos，思想上已经逼近 Raft 的「单主 + 任期 + 日志复制」。",
+          note: "对照 Raft：Raft 用任期（Term）当提案号、用 Leader 唯一性消灭决斗、用日志匹配保证各副本前缀一致——把 Paxos 里「谁都能提案」的自由换成了「人能懂、能写对」。",
+        },
+      ];
+      return this.scenario === "duel" ? duel : smooth;
+    },
+
+    render() {
+      const frames = this.getFrames();
+      this.step = Math.max(0, Math.min(this.step, frames.length - 1));
+      const f = frames[this.step];
+      const W = 780, H = 430;
+      let svg = "";
+
+      // proposer box
+      const proposerX = 120, proposerY = 210;
+      const props = f.duel ? [["P", f.n, "blue"], ["Q", f.n2 || 2, "red"]] : [["P", f.n, "blue"]];
+      props.forEach(([nm, nn, tone], pi) => {
+        const py = proposerY - (props.length - 1) * 40 + pi * 80;
+        svg += sketchRect(46, py - 34, 148, 68, { seed: `px-p-${nm}`, fill: toneVar(tone, "fill"), stroke: toneVar(tone, "stroke"), width: 2.2, shadow: true });
+        svg += svgText(120, py - 6, `提议者 ${nm}`, { size: 13.5, hand: true, weight: 700, fill: toneVar(tone, "text") });
+        svg += svgText(120, py + 16, `提案号 n=${nn}`, { size: 11.5, mono: true, fill: "var(--ink-muted)" });
+      });
+
+      // acceptors
+      const accX = 470;
+      const accNames = ["A1", "A2", "A3", "A4", "A5"];
+      const promisedSet = f.promised >= 3 ? 3 : f.promised;
+      accNames.forEach((nm, i) => {
+        const y = 60 + i * 74;
+        const inQuorum = i < 3;
+        const accepted = f.accepted >= 3 && inQuorum && (f.phase === "accept" || f.phase === "learn");
+        const promised = inQuorum && f.promised >= 3 && f.phase !== "prepare";
+        const tone = accepted || f.decided ? "green" : promised ? "amber" : "slate";
+        svg += sketchCircle(accX + (i % 2) * 150 + (i >= 3 ? 75 : 0), y + 24, 26, {
+          seed: `px-a-${nm}`,
+          fill: toneVar(tone, "fill"),
+          stroke: toneVar(tone, "stroke"),
+          width: 2,
+          dashed: !inQuorum,
+          shadow: inQuorum,
+        });
+        const ax = accX + (i % 2) * 150 + (i >= 3 ? 75 : 0);
+        svg += svgText(ax, y + 28, nm, { size: 12.5, weight: 700, fill: "var(--ink)" });
+        const st = f.decided && inQuorum ? "Chosen" : accepted ? "Accepted" : promised ? "Promised" : inQuorum ? "Idle" : "旁观者";
+        svg += svgText(ax, y + 62, st, { size: 9.5, mono: true, fill: accepted || f.decided ? "var(--green-stroke)" : "var(--ink-muted)" });
+      });
+
+      // phase arrows from proposer group to first acceptor area
+      const arrowColor = f.phase === "prepare" ? "blue" : f.phase === "accept" || f.phase === "learn" ? "green" : "amber";
+      svg += sketchArrow(200, proposerY, 446, 120, { seed: "px-flow", stroke: toneVar(arrowColor, "stroke"), width: 2.4, head: 11 });
+      svg += svgText(320, 148, f.phase === "prepare" ? `Prepare(${f.n})` : f.phase === "promise" ? "Promise ✓" : f.phase === "accept" ? `Accept(${f.n}, X)` : "Chosen ✓", {
+        size: 12, mono: true, weight: 700, fill: toneVar(arrowColor, "stroke"),
+      });
+
+      // verdict
+      const vtone = f.livelock ? "red" : f.decided ? "green" : "slate";
+      const verdict = f.livelock ? "⚠ 活锁：两个提议者互相打断，值永远定不下来" : f.decided ? "✓ 多数派落盘，值被永久选定" : "按播放键看两阶段怎么走";
+      svg += `<g><rect x="${W / 2 - 320}" y="${H - 40}" width="640" height="30" rx="8" fill="${toneVar(vtone, "fill")}" stroke="${toneVar(vtone, "stroke")}" stroke-width="2"/>`;
+      svg += svgText(W / 2, H - 20, verdict, { size: 12, weight: 700, fill: toneVar(vtone, "text") });
+      svg += `</g>`;
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(f.caption, !!f.livelock);
+      setPlaybackUI(this.step, frames.length, true);
+      $("stage-title").textContent = this.scenario === "duel" ? "Paxos 决斗与活锁 → 为什么需要稳定主" : "Paxos 两阶段：Prepare / Promise / Accept / Learn";
+      $("stage-subtitle").textContent = this.scenario === "duel" ? "看提议者互相打断如何造成活锁，以及 Multi-Paxos/Raft 怎么破" : "多数派如何一步步把一个值「永久锁定」";
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:${f.decided ? "var(--green-stroke)" : "var(--blue-stroke)"}">${esc(f.tag.split("：")[0])}</span>`;
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        f.livelock ? "violated" : f.decided ? "ok" : "warn",
+        f.livelock ? "活锁（Liveness 受损）" : f.decided ? "值已选定（Consensus 达成）" : "共识进行中",
+        f.livelock ? "LIVELOCK" : f.decided ? "CHOSEN" : "IN PROGRESS",
+        [
+          { label: "阶段", val: f.phase.charAt(0).toUpperCase() + f.phase.slice(1), cls: "blue" },
+          { label: "提案号", val: f.duel ? `${f.n} vs ${f.n2 || "-"}` : `n=${f.n}`, cls: "amber" },
+          { label: "多数派", val: "3/5", cls: "" },
+          { label: "和 Raft 对照", val: this.scenario === "duel" ? "Raft 单主消灭决斗" : "Raft ≈ 顺畅 Multi-Paxos", cls: "green" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>场景切换</span></div>
+        <div class="ctrl-group">
+          <div class="seg-control">
+            <button class="seg-btn ${this.scenario === "smooth" ? "active green-active" : ""}" data-px-sc="smooth" type="button">顺畅两阶段</button>
+            <button class="seg-btn ${this.scenario === "duel" ? "active danger-active" : ""}" data-px-sc="duel" type="button">决斗与活锁</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>快速跳转</span></div>
+          <div class="btn-row">
+            <button class="action-btn" data-px-jump="1" type="button">阶段一 Promise</button>
+            <button class="action-btn" data-px-jump="3" type="button">值被选定</button>
+          </div>
+        </div>
+      `;
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "Paxos 为什么难、Raft 又简化了什么？",
+        `<p>${esc(f.note)}</p>
+         <ul>
+           <li><strong>Paxos 的自由也是它的坑</strong>：任何节点都能随时提案、任何值都可能被改提，编号可跳跃——理论上极简，工程上却难懂难写对（决斗/活锁、多值纠缠）。</li>
+           <li><strong>Multi-Paxos</strong> 先选一个稳定主，把 Prepare 合并、让提案号单调，消灭了决斗；但它仍没规定「各副本日志长什么样」。</li>
+           <li><strong>Raft 补上最后一块</strong>：把「稳定唯一主 + 任期提案号 + 日志前缀匹配」打包成协议本体，换来可理解性与工业可写对性——代价是更强的单主假设。</li>
+         </ul>`,
+        "../04-paxos-origins/",
+        "DIST-04 Paxos 的九年漂流"
+      );
+
+      $("controls-panel").querySelectorAll("[data-px-sc]").forEach((b) => {
+        b.onclick = () => { stopPlayback(); this.scenario = b.dataset.pxSc; this.step = 0; this.render(); };
+      });
+      $("controls-panel").querySelectorAll("[data-px-jump]").forEach((b) => {
+        b.onclick = () => { stopPlayback(); this.step = Number(b.dataset.pxJump); this.render(); };
+      });
+    },
+    next() { const len = this.getFrames().length; if (this.step < len - 1) this.step++; else stopPlayback(); this.render(); },
+    prev() { if (this.step > 0) this.step--; this.render(); },
+    seek(i) { this.step = i; this.render(); },
+    reset() { stopPlayback(); this.step = 0; this.render(); },
+  };
+
+  /* ========================================================================
+     TAB: Gossip 感染扩散 / SWIM（DIST-15）——谣言几轮传遍集群
+     ======================================================================== */
+
+  const tabGossip = {
+    N: 16,
+    fanout: 2,
+    round: 0,
+    infected: null, // Set of node indices
+    rumoring: false,
+    swimDead: -1, // node idx killed in SWIM probe demo
+    swimDetected: false,
+
+    nodesPos() {
+      const arr = [];
+      const cx = 250, cy = 220, R = 150;
+      for (let i = 0; i < this.N; i++) {
+        const ang = -Math.PI / 2 + (i * 2 * Math.PI) / this.N;
+        arr.push({ x: cx + R * Math.cos(ang), y: cy + R * Math.sin(ang) });
+      }
+      return arr;
+    },
+    init() {
+      this.infected = new Set([0]);
+      this.round = 0;
+      this.swimDetected = false;
+    },
+    spreadRound() {
+      // Each infected gossips to `fanout` random peers (deterministic via mkRng)
+      const rng = mkRng(`g-${this.round}-${this.N}-${this.fanout}`);
+      const newly = new Set(this.infected);
+      for (const src of this.infected) {
+        for (let k = 0; k < this.fanout; k++) {
+          const dst = Math.floor(rng() * this.N);
+          newly.add(dst);
+        }
+      }
+      this.infected = newly;
+      this.round++;
+    },
+    roundsToFull() {
+      return Math.ceil(Math.log2(this.N) * 1.6);
+    },
+
+    render() {
+      if (!this.infected) this.init();
+      const W = 780, H = 430;
+      const pos = this.nodesPos();
+      const done = this.infected.size >= this.N;
+      let svg = "";
+
+      // cluster ring
+      pos.forEach((p, i) => {
+        const inf = this.infected.has(i);
+        const dead = this.swimDead === i;
+        const tone = dead ? "slate" : inf ? "red" : "green";
+        svg += sketchCircle(p.x, p.y, 16, {
+          seed: `g-n-${i}`,
+          fill: toneVar(tone, "fill"),
+          stroke: toneVar(tone, "stroke"),
+          width: inf ? 2.4 : 2,
+          dashed: dead,
+          shadow: !dead,
+        });
+        if (dead) {
+          svg += sketchLine(p.x - 10, p.y - 10, p.x + 10, p.y + 10, { stroke: "var(--red-stroke)", width: 2.4, single: true });
+          svg += sketchLine(p.x + 10, p.y - 10, p.x - 10, p.y + 10, { stroke: "var(--red-stroke)", width: 2.4, single: true });
+        }
+        svg += svgText(p.x, p.y + 4, String(i), { size: 10, mono: true, weight: 700, fill: inf ? "var(--red-text)" : "var(--ink)" });
+      });
+
+      // a few gossip links this round (deterministic illustration)
+      const rngL = mkRng(`gl-${this.round}-${this.N}`);
+      for (let k = 0; k < 6; k++) {
+        const a = Math.floor(rngL() * this.N);
+        const b = Math.floor(rngL() * this.N);
+        if (a !== b) {
+          svg += sketchArrow(pos[a].x, pos[a].y, pos[b].x, pos[b].y, { seed: `g-l-${this.round}-${k}`, stroke: "var(--paper-border)", width: 1.2, dashed: "3 3" });
+        }
+      }
+
+      // right panel: explanation of SWIM probe
+      svg += sketchRect(486, 60, 268, 320, { seed: "g-panel", fill: "var(--paper-card)", stroke: "var(--ink)", shadow: true });
+      svg += svgText(504, 92, "SWIM 故障检测（右栏）", { anchor: "start", size: 13.5, hand: true, weight: 700 });
+      const swimLines = this.swimDead >= 0
+        ? this.swimDetected
+        ? [`已隔离节点 ${this.swimDead}`, "间接 ping-req 绕过闪断", "Phi 怀疑度越过阈值", "→ 判定失败并 Gossip 广播"]
+        : [`节点 ${this.swimDead} 无响应…`, "直接 ping 超时", "→ 转请伙伴节点间接 ping-req", "（避免不对称网络误判）"]
+        : ["每周期随机 ping 1 个目标", "失败→间接 ping-req", "靠捎带(piggyback)传八卦", "点击「击杀一个节点」演示"];
+      swimLines.forEach((ln, i) => {
+        svg += svgText(504, 122 + i * 30, ln, { anchor: "start", size: 11, fill: i === swimLines.length - 1 && this.swimDetected ? "var(--red-stroke)" : "var(--ink-muted)" });
+      });
+      // Phi meter
+      svg += svgText(504, 122 + swimLines.length * 30 + 8, "Phi 怀疑度", { anchor: "start", size: 11, mono: true, fill: "var(--ink-muted)" });
+      const phiW = 190;
+      const phiFill = this.swimDead < 0 ? 30 : this.swimDetected ? 180 : 95;
+      svg += sketchRect(504, 122 + swimLines.length * 30 + 16, phiW, 16, { seed: "g-phi-bg", fill: "var(--paper-panel)", stroke: "var(--paper-border)", rx: 5 });
+      svg += sketchRect(504, 122 + swimLines.length * 30 + 16, phiFill, 16, { seed: "g-phi-fg", fill: this.swimDetected ? "var(--red-fill)" : "var(--amber-fill)", stroke: this.swimDetected ? "var(--red-stroke)" : "var(--amber-stroke)", rx: 5 });
+      svg += svgText(504 + phiW + 16, 122 + swimLines.length * 30 + 29, this.swimDetected ? "φ 超阈" : "φ", { anchor: "start", size: 10, mono: true, fill: "var(--ink-muted)" });
+
+      // verdict
+      const pct = Math.round((this.infected.size / this.N) * 100);
+      const verdict = done
+        ? `✓ 第 ${this.round} 轮全员感染（≈O(log N) 轮覆盖 ${this.N} 节点）`
+        : `第 ${this.round} 轮：已感染 ${this.infected.size}/${this.N}（${pct}%）—— 点「扩散一轮」`;
+      const vtone = done ? "green" : "slate";
+      svg += `<g><rect x="${W / 2 - 320}" y="${H - 40}" width="640" height="30" rx="8" fill="${toneVar(vtone, "fill")}" stroke="${toneVar(vtone, "stroke")}" stroke-width="2"/>`;
+      svg += svgText(W / 2, H - 20, verdict, { size: 11.5, weight: 700, fill: toneVar(vtone, "text") });
+      svg += `</g>`;
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(
+        this.swimDead >= 0
+          ? "SWIM 把『探活』和『传八卦』拆开：每周期只随机 ping 一个目标，失败就委托几个伙伴间接 ping-req 再确认，靠消息捎带免广播风暴；Phi Accrual 把『非死即活』变成连续怀疑度，抖动期不死杀健康节点。"
+          : "Gossip 像传染病：一个知情者每轮向固定扇出的随机同伴散布，感染数指数增长，O(log N) 轮就覆盖全网；右栏是配套的 SWIM 故障检测器。",
+        false
+      );
+      setPlaybackUI(0, 0, false);
+      $("stage-title").textContent = "Gossip 谣言传播 + SWIM 成员故障检测";
+      $("stage-subtitle").textContent = "左：红点=已感染节点，点「扩散一轮」看指数覆盖；右：SWIM 如何探活、Phi 如何分级怀疑";
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:${done ? "var(--green-stroke)" : "var(--red-stroke)"}">${pct}% 已感染</span>`;
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        done ? "ok" : "warn",
+        "Gossip 收敛与 SWIM 判定",
+        done ? "全覆盖" : "扩散中",
+        [
+          { label: "集群规模 N", val: String(this.N), cls: "blue" },
+          { label: "扇出 fanout", val: String(this.fanout), cls: "amber" },
+          { label: "已感染 / 轮次", val: `${this.infected.size}/${this.N} · r${this.round}`, cls: this.infected.size >= this.N ? "green" : "red" },
+          { label: "SWIM 状态", val: this.swimDead < 0 ? "待机" : this.swimDetected ? `节点${this.swimDead} 已判定失败` : `探测节点${this.swimDead} 中`, cls: this.swimDetected ? "red" : "" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>Gossip 沙盘</span></div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>集群规模 N = <strong>${this.N}</strong></span></div>
+          <input class="ctrl-slider" type="range" min="8" max="24" step="1" value="${this.N}" data-g="n" />
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>扇出 fanout = <strong>${this.fanout}</strong></span></div>
+          <input class="ctrl-slider" type="range" min="1" max="4" step="1" value="${this.fanout}" data-g="f" />
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>手动推进</span></div>
+          <div class="btn-row">
+            <button class="action-btn" data-g-act="spread" type="button">扩散一轮</button>
+            <button class="action-btn" data-g-act="restart" type="button">重启疫情</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>SWIM 故障检测演示</span></div>
+          <div class="btn-row">
+            <button class="action-btn danger" data-g-act="kill" type="button">击杀一个节点</button>
+            <button class="action-btn" data-g-act="detect" type="button">触发判定</button>
+          </div>
+        </div>
+      `;
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "为什么 Gossip 是万级集群的花名册管理员？",
+        `<p>中心化心跳在五千台机器上是 O(N²) 的带宽悬崖，单主 Raft 又扛不住几万节点。Gossip 换成「弱一致 + 流行病扩散」：每节点每轮只联系固定扇出的随机同伴，O(log N) 轮覆盖全网，单点没了、带宽摊平，还天然活过网络分区。</p>
+         <ul>
+           <li><strong>Push-Pull 推拉结合</strong>：前期靠 Push 指数爆发，后期靠 Pull 双指数扫尾，Karp/Shenker 证明 log₃N 轮高概率全覆盖。</li>
+           <li><strong>SWIM 把探活和传谣言解耦</strong>：恒定 O(1) 探活负载，间接 ping-req 绕过不对称闪断，捎带免广播风暴。</li>
+           <li><strong>Lifeguard / Phi</strong>：CPU/GC 卡顿不再误杀邻居；φ 怀疑度让「降权、暂停写、驱逐」分级响应。代价：Gossip 管不了强一致拓扑——现代系统是「3–5 节点共识管真相 + Gossip 管发现」的双层架构。</li>
+         </ul>`,
+        "../15-gossip-membership/",
+        "DIST-15 Gossip、SWIM 与 Phi Accrual"
+      );
+
+      $("controls-panel").querySelectorAll("[data-g]").forEach((s) => {
+        s.oninput = (e) => {
+          const k = e.target.dataset.g;
+          if (k === "n") this.N = Number(e.target.value);
+          else this.fanout = Number(e.target.value);
+          this.init();
+          this.render();
+        };
+      });
+      $("controls-panel").querySelectorAll("[data-g-act]").forEach((b) => {
+        b.onclick = () => {
+          const a = b.dataset.gAct;
+          if (a === "spread") this.spreadRound();
+          else if (a === "restart") this.init();
+          else if (a === "kill") {
+            const alive = [...Array(this.N).keys()].filter((i) => i !== this.swimDead);
+            this.swimDead = alive[Math.floor(alive.length / 2)];
+            this.swimDetected = false;
+          } else if (a === "detect") {
+            if (this.swimDead >= 0) this.swimDetected = true;
+          }
+          this.render();
+        };
+      });
+    },
+    next() { this.spreadRound(); this.render(); },
+    prev() {},
+    seek() {},
+    reset() { stopPlayback(); this.swimDead = -1; this.init(); this.render(); },
+  };
+
+  /* ========================================================================
+     TAB: CRDT 无冲突合并（DIST-11）——离线各自改，一合就收敛
+     ======================================================================== */
+
+  const tabCrdt = {
+    kind: "gcounter", // "gcounter" | "orset"
+    aOps: 3,
+    bOps: 2,
+    merged: false,
+
+    aVal() { return this.kind === "gcounter" ? this.aOps : `+${this.aOps}果`; },
+    bVal() { return this.kind === "gcounter" ? this.bOps : `+${this.bOps}蔬`; },
+
+    render() {
+      const W = 780, H = 430;
+      const isG = this.kind === "gcounter";
+      let svg = "";
+
+      // Two replicas
+      const mkReplica = (x, name, ops, tone) => {
+        svg += sketchRect(x - 95, 60, 190, 150, { seed: `crdt-r-${name}`, fill: toneVar(tone, "fill"), stroke: toneVar(tone, "stroke"), width: 2.2, shadow: true });
+        svg += svgText(x, 90, name, { size: 14, hand: true, weight: 700, fill: toneVar(tone, "text") });
+        if (isG) {
+          svg += svgText(x, 128, `计数 = ${ops}`, { size: 20, mono: true, weight: 800, fill: "var(--ink)" });
+          svg += svgText(x, 152, `本地自增向量 [${name.endsWith("A") ? ops : 0}, ${name.endsWith("B") ? ops : 0}]`, { size: 9.5, mono: true, fill: "var(--ink-muted)" });
+        } else {
+          const items = name.endsWith("A") ? ["苹果", "香蕉", "牛奶"].slice(0, ops) : ["胡萝卜", "西兰花"].slice(0, ops);
+          svg += svgText(x, 124, items.join(" · ") || "（空）", { size: 12, weight: 700, fill: "var(--ink)" });
+          svg += svgText(x, 152, `各自带唯一 tag 的 add 集`, { size: 9.5, mono: true, fill: "var(--ink-muted)" });
+        }
+        svg += svgText(x, 186, "离线可写 · 无需协调", { size: 10.5, fill: "var(--ink-muted)" });
+      };
+      mkReplica(200, "副本 A", this.aOps, "blue");
+      mkReplica(580, "副本 B", this.bOps, "green");
+
+      // merge arrow + result
+      const midY = 300;
+      svg += sketchArrow(200, 210, 388, midY - 14, { seed: "crdt-ma", stroke: "var(--purple-stroke)", width: 2.4 });
+      svg += sketchArrow(580, 210, 392, midY - 14, { seed: "crdt-mb", stroke: "var(--purple-stroke)", width: 2.4 });
+      svg += svgText(390, midY - 40, this.merged ? "merge ✓" : "点「合并」", { size: 12, mono: true, weight: 700, fill: "var(--purple-stroke)" });
+
+      const resX = 390, resY = midY + 6;
+      svg += sketchRect(resX - 130, resY - 6, 260, 96, { seed: "crdt-res", fill: "var(--purple-fill)", stroke: "var(--purple-stroke)", width: 2.4, shadow: true });
+      if (this.merged) {
+        const res = isG ? this.aOps + this.bOps : "苹果·香蕉·牛奶·胡萝卜·西兰花";
+        svg += svgText(resX, resY + 26, "合并结果", { size: 12, hand: true, weight: 700, fill: "var(--purple-text)" });
+        svg += svgText(resX, resY + 56, isG ? `计数 = ${res}` : res, { size: 13.5, mono: true, weight: 800, fill: "var(--purple-text)" });
+        svg += svgText(resX, resY + 78, "两边一致收敛 · 无冲突 · 无主", { size: 10, fill: "var(--ink-muted)" });
+      } else {
+        svg += svgText(resX, resY + 42, "尚未合并", { size: 13, mono: true, fill: "var(--ink-muted)" });
+      }
+
+      // verdict
+      const vtone = this.merged ? "green" : "slate";
+      const verdict = this.merged
+        ? isG
+          ? `✓ G-Counter：各分量取 max 再求和 ${this.aOps}+${this.bOps}=${this.aOps + this.bOps}，两副本收敛到同一值`
+          : "✓ OR-Set：按唯一 tag 取并集，两边离线各自加的货都保留，收敛到同一购物清单"
+        : "CRDT 的魔法：两边离线随便改，合并时按数学规则自动收敛，不需要主、不需要锁";
+      svg += `<g><rect x="${W / 2 - 340}" y="${H - 40}" width="680" height="30" rx="8" fill="${toneVar(vtone, "fill")}" stroke="${toneVar(vtone, "stroke")}" stroke-width="2"/>`;
+      svg += svgText(W / 2, H - 20, verdict, { size: 11, weight: 700, fill: toneVar(vtone, "text") });
+      svg += `</g>`;
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(
+        isG
+          ? "G-Counter（只增计数器）：每个副本只涨自己的分量，合并时对各分量取 max 再求和——满足交换、结合、幂等，怎么合并都算得一样，天然无冲突。"
+          : "OR-Set（观察移除集合）：每次 add 都带一个全局唯一 tag，合并取并集——A 加的水果和 B 加的蔬菜都保留；即便并发删除也只删它「看到过」的那份，不和别人的 add 打架。",
+        false
+      );
+      setPlaybackUI(0, 0, false);
+      $("stage-title").textContent = "CRDT：无冲突可复制数据类型 —— 离线改完一合就收敛";
+      $("stage-subtitle").textContent = "调 A/B 两边的离线操作量，点「合并」看两个副本自动收敛到同一结果（无需主、无需锁）";
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:var(--purple-stroke)">${isG ? "G-Counter" : "OR-Set"}</span>`;
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        this.merged ? "ok" : "warn",
+        "收敛性（Strong Eventual Consistency）",
+        this.merged ? "已收敛" : "待合并",
+        [
+          { label: "CRDT 类型", val: isG ? "G-Counter（只增计数）" : "OR-Set（可增删集合）", cls: "blue" },
+          { label: "副本 A 操作", val: String(this.aOps), cls: "blue" },
+          { label: "副本 B 操作", val: String(this.bOps), cls: "green" },
+          { label: "交换/结合/幂等", val: "满足 → 必收敛", cls: "purple" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>CRDT 沙盘</span></div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>数据结构类型</span></div>
+          <div class="seg-control">
+            <button class="seg-btn ${isG ? "active" : ""}" data-crdt-k="gcounter" type="button">G-Counter 计数</button>
+            <button class="seg-btn ${!isG ? "active" : ""}" data-crdt-k="orset" type="button">OR-Set 购物车</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>副本 A 离线操作 = <strong>${this.aOps}</strong></span></div>
+          <input class="ctrl-slider" type="range" min="0" max="5" step="1" value="${this.aOps}" data-crdt="a" />
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>副本 B 离线操作 = <strong>${this.bOps}</strong></span></div>
+          <input class="ctrl-slider" type="range" min="0" max="5" step="1" value="${this.bOps}" data-crdt="b" />
+        </div>
+        <div class="ctrl-group">
+          <div class="btn-row">
+            <button class="action-btn" data-crdt-act="merge" type="button">${this.merged ? "重置" : "合并两个副本"}</button>
+          </div>
+        </div>
+      `;
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "CRDT 凭什么「怎么合并都不打架」？",
+        `<p>强一致要主、要锁、要在线，换来的是分区下不可用。CRDT 走了另一条路：把数据结构设计成<strong>数学上的半格（semilattice）</strong>，合并操作天然满足交换律、结合律、幂等——无论按什么顺序、合并几次，最后都收敛到同一个确定结果。</p>
+         <ul>
+           <li><strong>G-Counter / PN-Counter</strong>：各副本只动自己的分量，取 max 求和。Redis 的计数、点赞数底层就这思想。</li>
+           <li><strong>OR-Set / LWW-Register</strong>：靠唯一 tag 或时间戳定胜负，做购物车、协作文档。Riak、Redis CRDT、Figma 都在用。</li>
+           <li><strong>边界</strong>：CRDT 只能表达「可交换合并」的语义，表达不了「账户余额绝不为负」这类需要全局约束的不变量——那仍要共识。</li>
+         </ul>`,
+        "../11-consistency-models-crdt/",
+        "DIST-11 一致性谱系与 CRDT"
+      );
+
+      const rer = () => this.render();
+      $("controls-panel").querySelectorAll("[data-crdt-k]").forEach((b) => {
+        b.onclick = () => { this.kind = b.dataset.crdtK; this.merged = false; rer(); };
+      });
+      $("controls-panel").querySelectorAll("[data-crdt]").forEach((s) => {
+        s.oninput = (e) => { this[e.target.dataset.crdt === "a" ? "aOps" : "bOps"] = Number(e.target.value); this.merged = false; rer(); };
+      });
+      $("controls-panel").querySelector("[data-crdt-act]").onclick = () => { this.merged = !this.merged; rer(); };
+    },
+    next() { if (!this.merged) { this.merged = true; this.render(); } else stopPlayback(); },
+    prev() {},
+    seek() {},
+    reset() { stopPlayback(); this.merged = false; this.render(); },
+  };
+
+  /* ========================================================================
+     TAB: Chandy-Lamport 全局快照（DIST-16）——不停机切出一致切面
+     ======================================================================== */
+
+  const tabSnapshot = {
+    step: 0,
+    getFrames() {
+      return [
+        {
+          tag: "① 三进程各自跑、消息在飞，要给全局拍张「不停机快照」",
+          marker: false, seen: [false, false, false], inFlight: [["m", 0, 1]],
+          caption: "P1/P2/P3 各自有本地状态，消息 m 正在 P1→P2 的路上。难点：你不能让全世界暂停，怎么切出一个「逻辑上同一时刻」的全局状态？",
+          note: "naive 做法（同时喊停）会漏掉在途消息，或把『未来』的状态拍进去。",
+        },
+        {
+          tag: "② 发起者 P1 记下自身状态，并向所有出边发 Marker（粉红线）",
+          marker: true, seen: [true, false, false], inFlight: [["m", 0, 1]],
+          caption: "P1 先记录自己的本地状态，再沿每条出边投出一个特殊消息 Marker（粉红波浪线）——Marker 本身不带数据，只是个「快照分界信号」。",
+          note: "FIFO 通道是关键：Marker 保证「在 Marker 之前发出的普通消息」一定先于 Marker 到达。",
+        },
+        {
+          tag: "③ P2 首次收到 Marker：记自己状态，并把『在途 m』补记进通道",
+          marker: true, seen: [true, true, false], inFlight: [["m", 0, 1, true]],
+          caption: "P2 第一次见 Marker：先记录自己此刻状态，然后对 P1→P2 这条入边开始「监听」，把 Marker 之前到达的 m 记入该通道状态。这样快照既不漏 m 也不重复。",
+          note: "规则：首次收 Marker 的进程，立刻记录自身状态并把 Marker 转发到所有出边；在 Marker 之前到达的旧消息入『通道状态』。",
+        },
+        {
+          tag: "④ 所有进程记完、所有通道清空 → 得到一个因果一致的全局切面",
+          marker: true, seen: [true, true, true], inFlight: [],
+          caption: "P3 也记录完毕。现在：每个进程有一段本地状态，每条通道有一段「在 Marker 前到达」的消息序列——拼起来就是一个因果一致的全局快照，可用于死锁检测、断点恢复、Exactly-Once 对齐。",
+          note: "Flink 的 Checkpoint Barrier、Kafka Streams 的可恢复状态，本质都是 Chandy-Lamport 这套 Marker 切割的工程化。",
+        },
+      ];
+    },
+
+    render() {
+      const frames = this.getFrames();
+      this.step = Math.max(0, Math.min(this.step, frames.length - 1));
+      const f = frames[this.step];
+      const W = 780, H = 430;
+      const rowY = [96, 216, 336];
+      let svg = "";
+
+      // process lanes
+      ["P1", "P2", "P3"].forEach((nm, r) => {
+        const seen = f.seen[r];
+        svg += sketchRect(30, rowY[r] - 32, 88, 58, { seed: `snap-l-${r}`, fill: seen ? "var(--pink-fill, var(--amber-fill))" : "var(--paper-card)", stroke: seen ? "var(--amber-stroke)" : "var(--ink)", width: 2, shadow: true });
+        svg += svgText(74, rowY[r] - 4, nm, { size: 15, hand: true, weight: 700 });
+        svg += svgText(74, rowY[r] + 15, seen ? "已记录 ✓" : "运行中", { size: 10, mono: true, fill: seen ? "var(--amber-stroke)" : "var(--ink-muted)" });
+        svg += sketchLine(126, rowY[r], W - 30, rowY[r], { seed: `snap-line-${r}`, stroke: seen ? "var(--amber-stroke)" : "var(--paper-border)", width: 1.6, dashed: !seen });
+      });
+
+      // normal message + marker flow
+      const mx = 300;
+      if (f.inFlight.length && f.inFlight[0][0] === "m") {
+        const saved = f.inFlight[0][3];
+        svg += sketchArrow(150 + 60, rowY[0], 430 + 60, rowY[1], { seed: "snap-m", stroke: saved ? "var(--green-stroke)" : "var(--blue-stroke)", width: 2.2, head: 10 });
+        svg += svgText(392, (rowY[0] + rowY[1]) / 2 - 8, saved ? "m（已计入快照）" : "m（在途）", { size: 11, mono: true, weight: 700, fill: saved ? "var(--green-stroke)" : "var(--blue-stroke)" });
+      }
+      if (f.marker) {
+        // marker waves from P1 to P2 and P3
+        svg += sketchZigzag(150, rowY[0] + 4, 470, rowY[1] - 8, { stroke: "var(--purple-stroke)", width: 2 });
+        svg += sketchZigzag(150, rowY[0] + 10, 470, rowY[2] - 8, { stroke: "var(--purple-stroke)", width: 2 });
+        svg += svgText(560, rowY[1] - 30, "Marker", { size: 11, mono: true, weight: 700, fill: "var(--purple-stroke)" });
+      }
+
+      // snapshot cut line
+      if (this.step >= 3) {
+        svg += sketchLine(140, 40, 610, 380, { seed: "snap-cut", stroke: "var(--green-stroke)", width: 2.2, dashed: "8 5" });
+        svg += svgText(632, 210, "一致切面 ✂", { size: 12, weight: 700, fill: "var(--green-stroke)" });
+      }
+
+      const done = this.step === frames.length - 1;
+      const vtone = done ? "green" : "slate";
+      const verdict = done ? "✓ 进程状态 + 通道消息拼成因果一致全局快照" : "按播放键看 Marker 如何「染色」全图";
+      svg += `<g><rect x="${W / 2 - 300}" y="${H - 40}" width="600" height="30" rx="8" fill="${toneVar(vtone, "fill")}" stroke="${toneVar(vtone, "stroke")}" stroke-width="2"/>`;
+      svg += svgText(W / 2, H - 20, verdict, { size: 11.5, weight: 700, fill: toneVar(vtone, "text") });
+      svg += `</g>`;
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(f.caption, false);
+      setPlaybackUI(this.step, frames.length, true);
+      $("stage-title").textContent = "Chandy-Lamport 全局快照：不停机切出一致切面";
+      $("stage-subtitle").textContent = "看一支「Marker」如何顺着 FIFO 通道给全图染色，切出既不漏也不重的一致状态";
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:var(--purple-stroke)">${esc(f.tag.split("：")[0])}</span>`;
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        done ? "ok" : "warn",
+        "全局一致性（Consistent Cut）",
+        done ? "已达成" : "进行中",
+        [
+          { label: "已记录进程", val: `${f.seen.filter(Boolean).length}/3`, cls: "blue" },
+          { label: "在途消息 m", val: f.inFlight.length ? (f.inFlight[0][3] ? "已计入" : "待补记") : "已清空", cls: f.inFlight.length && !f.inFlight[0][3] ? "amber" : "green" },
+          { label: "是否需要停机", val: "否（Marker 顺流切割）", cls: "green" },
+          { label: "工业映射", val: "Flink Barrier / 断点恢复", cls: "" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>快照推进</span></div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>关键帧</span></div>
+          <div class="btn-row">
+            <button class="action-btn" data-snap-jump="1" type="button">投放 Marker</button>
+            <button class="action-btn" data-snap-jump="2" type="button">补记在途消息</button>
+            <button class="action-btn" data-snap-jump="3" type="button">得到一致切面</button>
+          </div>
+        </div>
+      `;
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "Chandy-Lamport 为什么能「不停机拍全局照」？",
+        `<p>${esc(f.note)}</p>
+         <ul>
+           <li><strong>核心 trick</strong>：利用 FIFO 通道，让 Marker 充当「时间分界」。进程首次见 Marker 就记录自身状态，并把之后到 Marker 为止的旧消息计入「通道状态」——既不丢在途消息，也不把未来混进来。</li>
+           <li><strong>正确性</strong>：拼出的切面满足因果一致性——快照里若包含「收 m」的状态，就必然包含「发 m」对应的状态，不会出现「收到了却没发」的鬼影。</li>
+           <li><strong>工程化</strong>：Flink 的 Checkpoint Barrier、分布式死锁检测、「恰好一次」语义的对齐点，都是这套 1985 年算法的直系后代。</li>
+         </ul>`,
+        "../16-snapshots-streaming/",
+        "DIST-16 全局快照与流式容错"
+      );
+
+      $("controls-panel").querySelectorAll("[data-snap-jump]").forEach((b) => {
+        b.onclick = () => { stopPlayback(); this.step = Number(b.dataset.snapJump); this.render(); };
+      });
+    },
+    next() { const len = this.getFrames().length; if (this.step < len - 1) this.step++; else stopPlayback(); this.render(); },
+    prev() { if (this.step > 0) this.step--; this.render(); },
+    seek(i) { this.step = i; this.render(); },
+    reset() { stopPlayback(); this.step = 0; this.render(); },
+  };
+
+  /* ========================================================================
      TAB 6: S3 原生 CAS 无盘共识 vs Multi-Raft 账本实验室 (DIST-20)
      ======================================================================== */
 
@@ -3719,7 +4381,7 @@ const tab3 = {
     },
   };
 
-  const TABS = [tabStory, tabClock, tabCap, tabNwr, tab0, tab1, tab2, tab3, tab4, tab5, tab6, tab7];
+  const TABS = [tabStory, tabClock, tabCap, tabNwr, tabPaxos, tabGossip, tabCrdt, tabSnapshot, tab0, tab1, tab2, tab3, tab4, tab5, tab6, tab7];
 
   function currentTab() {
     return TABS[appState.tab];
@@ -3733,7 +4395,7 @@ const tab3 = {
     });
     // Support ?proto=3pc&step=2 deep link for the 2PC/3PC tab
     const q = window.__pgQuery;
-    if (appState.tab === 7 && q && q.get("proto") === "3pc" && Number(q.get("step") || 0) >= 2) {
+    if (appState.tab === 11 && q && q.get("proto") === "3pc" && Number(q.get("step") || 0) >= 2) {
       tab3.protocol = "3pc";
       tab3.step = 2;
     }
@@ -3809,9 +4471,9 @@ const tab3 = {
     }
     appState.traces = data;
     appState.tracesLoaded = true;
-    if (appState.tab === 10 && !tab6.userRanBrowser) {
+    if (appState.tab === 14 && !tab6.userRanBrowser) {
       tab6.loadPythonPreset(tab6.pyKey);
-    } else if (appState.tab === 11) {
+    } else if (appState.tab === 15) {
       tab7.step = Math.max(0, (data.tla?.[tab7.specKey]?.buggy?.trace?.length || 1) - 1);
       tab7.render();
     }
