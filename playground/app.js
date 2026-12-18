@@ -5167,7 +5167,282 @@ const tab3 = {
     reset() { stopPlayback(); this.render(); },
   };
 
-  const TABS = [tabStory, tabClock, tabCap, tabNwr, tabPaxos, tabGossip, tabCrdt, tabSnapshot, tab0, tab1, tab2, tab3, tab4, tab5, tab6, tab7, tabTimeline, tabTxn, tabMetastable, tabClock2, tabFlex, tabDrf];
+  /* ========================================================================
+     TAB: ZAB 主序广播 vs EPaxos 无主提交（DIST-05）——保序与快 RTT 的取舍
+     ======================================================================== */
+
+  const tabZab = {
+    mode: "zab", // "zab" | "epaxos"
+    conflictRate: 5, // % overlap of write-set (EPaxos pain driver)
+    render() {
+      const W = 780, H = 440;
+      const isZab = this.mode === "zab";
+      let svg = "";
+
+      if (isZab) {
+        // single leader + 3 followers, strict in-order commits via zxid
+        svg += sketchRect(90, 60, 168, 70, { seed: "zab-leader", fill: "var(--amber-fill)", stroke: "var(--amber-stroke)", width: 2.2, shadow: true });
+        svg += svgText(174, 88, "Leader（纪元 e=3）", { size: 12.5, hand: true, weight: 800, fill: "var(--amber-text)" });
+        svg += svgText(174, 110, "zxid = (epoch<<32)|counter", { size: 9.5, mono: true, fill: "var(--ink-muted)" });
+        ["F1", "F2", "F3"].forEach((f, i) => {
+          const x = 90 + i * 200;
+          svg += sketchCircle(x + 230, 250, 26, { seed: `zab-f-${i}`, fill: "var(--green-fill)", stroke: "var(--green-stroke)", width: 2 });
+          svg += svgText(x + 230, 255, f, { size: 12, weight: 700, fill: "var(--ink)" });
+          svg += sketchArrow(154 + i * 60, 132, x + 210, 226, { seed: `zab-a-${i}`, stroke: "var(--blue-stroke)", width: 2 });
+        });
+        // in-order zxid chain
+        ["3.1 → 3.2 → 3.3", "PROPOSAL", "严格 FIFO 按序提交"].forEach((t, i) => {
+          svg += svgText(390, 320 + i * 22, t, { size: 11.5, mono: true, weight: 700, fill: i === 0 ? "var(--blue-stroke)" : "var(--ink-muted)" });
+        });
+      } else {
+        // EPaxos: any replica commits in 1 RTT when no conflict; conflict → slow path
+        const peers = [["R1", 150, 90], ["R2", 620, 90], ["R3", 150, 300], ["R4", 620, 300], ["R5", 385, 195]];
+        peers.forEach(([nm, x, y], i) => {
+          const leader = i === 0;
+          svg += sketchCircle(x, y, 26, { seed: `ep-n-${i}`, fill: leader ? "var(--purple-fill)" : "var(--paper-card)", stroke: leader ? "var(--purple-stroke)" : "var(--ink)", width: 2.2, shadow: leader });
+          svg += svgText(x, y + 4, nm, { size: 12, weight: 700, fill: "var(--ink)" });
+        });
+        // 1 RTT fast path arc
+        svg += sketchArrow(178, 90, 590, 90, { seed: "ep-fast", stroke: "var(--green-stroke)", width: 2.4 });
+        svg += svgText(385, 80, "无冲突：1 WAN RTT 提交 ✓", { size: 11, weight: 700, fill: "var(--green-stroke)" });
+        // dependency chain on conflict
+        if (this.conflictRate >= 30) {
+          svg += sketchZigzag(200, 240, 560, 150, { stroke: "var(--red-stroke)", width: 3 });
+          svg += svgText(390, 236, `冲突 ${this.conflictRate}%：依赖链级联阻塞，尾延迟可 > Multi-Paxos 4×`, { size: 11, weight: 700, fill: "var(--red-stroke)" });
+        } else {
+          svg += svgText(390, 236, `冲突 ${this.conflictRate}%：多数走开 Fast Path 1 RTT`, { size: 11, weight: 700, fill: "var(--ink-muted)" });
+        }
+      }
+
+      const verdictTone = isZab ? "blue" : this.conflictRate >= 30 ? "red" : "green";
+      const verdict = isZab
+        ? "ZAB 保序但绑定单主：稳态之美在 epoch/counter 铁链 + TCP FIFO 自然保序"
+        : this.conflictRate >= 30
+        ? `⚠ EPaxos 在 ${this.conflictRate}% 冲突下依赖图级联，尾延迟反噬，运维极难写对`
+        : "EPaxos 无冲突时 1 RTT 很香，但别以为白给——试拨高冲突率看尾延迟反噬";
+      svg += `<g><rect x="${W / 2 - 340}" y="${H - 46}" width="680" height="34" rx="9" fill="${toneVar(verdictTone, "fill")}" stroke="${toneVar(verdictTone, "stroke")}" stroke-width="2.2"/>`;
+      svg += svgText(W / 2, H - 24, verdict, { size: 11.5, weight: 700, fill: toneVar(verdictTone, "text") });
+      svg += `</g>`;
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(
+        isZab
+          ? "ZAB 是为 ZooKeeper 量身的主序原子广播：64 位 zxid=(epoch<<32)|counter 把『同一纪元严格按序提交』锁成铁律；前一条没收到多数派 ACK 前，后一条绝不提交——增量状态（先建父目录 /app，再建子节点）才不会乱。代价：绑定单主、写入要过主。"
+          : "EPaxos 让任意副本就近 1 WAN RTT 提交无冲突命令（用依赖图 + Tarjan SCC 排序）。但 2021 年 NSDI《EPaxos Revisited》实测：广域网冲突稍一抬头，依赖链级联阻塞把尾延迟推高到 Multi-Paxos 4 倍以上。同城选主备（ZAB/Raft），只有跨洲低冲突多活才值得无主的复杂度。",
+        !isZab && this.conflictRate >= 30
+      );
+      setPlaybackUI(0, 0, false);
+      $("stage-title").textContent = "ZAB 主序广播 vs EPaxos 无主提交：保序与快 RTT 的取舍";
+      $("stage-subtitle").textContent = "ZAB 用 epoch+counter+TCP FIFO 铁链保主序；EPaxos 用依赖图换 1 RTT，但冲突抬头就翻车";
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:${toneVar(verdictTone, "stroke")}">${isZab ? "ZAB · 主序" : "EPaxos · 无主"}</span>`;
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        isZab ? "ok" : this.conflictRate >= 30 ? "violated" : "ok",
+        "协议取舍（强一致复制）",
+        isZab ? "主备保序" : this.conflictRate >= 30 ? "尾延迟反噬" : "1 RTT",
+        isZab
+          ? [
+              { label: "协议", val: "ZAB（主备）", cls: "blue" },
+              { label: "事务标识", val: "zxid = (epoch, counter)", cls: "amber" },
+              { label: "提交路径", val: "单主广播 + FIFO 保序", cls: "green" },
+              { label: "代价", val: "写入绑定单主/单点", cls: "red" },
+            ]
+          : [
+              { label: "协议", val: "EPaxos（无主）", cls: "purple" },
+              { label: "无冲突提交", val: "1 WAN RTT", cls: "green" },
+              { label: "冲突率", val: `${this.conflictRate}%`, cls: this.conflictRate >= 30 ? "red" : "amber" },
+              { label: "高冲突代价", val: this.conflictRate >= 30 ? "尾延迟 > Multi-Paxos 4×" : "尚可控", cls: this.conflictRate >= 30 ? "red" : "green" },
+            ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>协议选择</span></div>
+        <div class="ctrl-group">
+          <div class="seg-control">
+            <button class="seg-btn ${isZab ? "active" : ""}" data-zab-m="zab" type="button">ZAB 主备</button>
+            <button class="seg-btn ${!isZab ? "active danger-active" : ""}" data-zab-m="epaxos" type="button">EPaxos 无主</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>写键冲突率 = <strong>${this.conflictRate}%</strong>（EPaxos 的隐形税）</span></div>
+          <input class="ctrl-slider" type="range" min="0" max="90" step="1" value="${this.conflictRate}" data-zab-conf ${isZab ? "disabled" : ""} />
+        </div>
+      `;
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "为什么 Paxos 两侧会走出 ZAB 和 EPaxos 两条暗线？",
+        `<p>主流工程教科书讲 Raft 与 Multi-Paxos，但工业界还有两条不太被讲的路：一条比 Paxos 更早把主备复制做扎实（VR→ZAB），另一条想突破跨洲单主的 2 WAN RTT 物理天花板（EPaxos 等无主协议）。</p>
+         <ul>
+           <li><strong>ZAB 的独门</strong>：不等价于 Paxos——它专为「依赖前置状态的增量事务」加一道主序铁链（epoch/counter + TCP FIFO + 三阶段恢复），先建父再建子才不会乱。</li>
+           <li><strong>EPaxos 的幻术与回火</strong>：无冲突时漂亮（就近 1 RTT），高冲突时依赖链级联阻塞，尾延迟是 Multi-Paxos 数倍，且恢复状态机极难写对、2020 年还出过形式化缺陷披露。</li>
+           <li><strong>选型分水岭</strong>：数据有地域归属（CockroachDB REGIONAL BY ROW）就用主备保局部性；只有真无归属、跨洲高频读写且键冲突率长期 <5% 才轮到 EPaxos/Accord。</li>
+         </ul>`,
+        "../05-vr-zab-epaxos/",
+        "DIST-05 VR、ZAB 与 EPaxos"
+      );
+
+      $("controls-panel").querySelectorAll("[data-zab-m]").forEach((b) => { b.onclick = () => { this.mode = b.dataset.zabM; this.render(); }; });
+      const cs = $("controls-panel").querySelector("[data-zab-conf]");
+      if (cs) cs.oninput = (e) => { this.conflictRate = Number(e.target.value); this.render(); };
+    },
+    next() {}, prev() {}, seek() {},
+    reset() { stopPlayback(); this.conflictRate = 5; this.render(); },
+  };
+
+  /* ========================================================================
+     TAB: Ring vs 双二叉树 AllReduce（DIST-24）——带宽下界 vs 跳数包袱
+     ======================================================================== */
+
+  const tabAllreduce = {
+    topo: "ring", // "ring" | "tree"
+    N: 16,
+    tensorMb: 16,
+
+    stats() {
+      const alpha = 5; // us per-hop
+      const bwGbps = 400; // effective
+      const N = this.N;
+      const MbBytes = this.tensorMb;
+      const bwMsPerChunk = (MbBytes / (bwGbps / 8)) * 1000; // ms for full tensor at line rate
+      const ring = { hops: 2 * (N - 1), bw: (2 * (N - 1)) / N };
+      const tree = { hops: Math.ceil(Math.log2(N)) * 2, bw: 1 };
+      const t = this.topo === "ring" ? ring : tree;
+      const ms = t.bw * bwMsPerChunk + (t.hops * alpha) / 1000;
+      return { t, ms, ring, tree };
+    },
+
+    render() {
+      const W = 780, H = 440;
+      const N = Math.min(this.N, 16);
+      const s = this.stats();
+      const isRing = this.topo === "ring";
+      let svg = "";
+
+      const cx = 250, cy = 205, R = 148;
+      const pts = [];
+      for (let i = 0; i < N; i++) {
+        const a = -Math.PI / 2 + (i * 2 * Math.PI) / N;
+        pts.push({ x: cx + R * Math.cos(a), y: cy + R * Math.sin(a) });
+      }
+      if (isRing) {
+        for (let i = 0; i < N; i++) {
+          const a = pts[i], b = pts[(i + 1) % N];
+          svg += sketchArrow(a.x, a.y, b.x, b.y, { seed: `ar-r-${i}`, stroke: "var(--blue-stroke)", width: 1.8 });
+        }
+        svg += svgText(cx, cy - 6, "Ring", { size: 15, hand: true, weight: 800, fill: "var(--blue-stroke)" });
+        svg += svgText(cx, cy + 16, "绕环接力", { size: 10.5, mono: true, fill: "var(--ink-muted)" });
+      } else {
+        // double binary tree (draw as balanced tree from root)
+        const root = { x: cx, y: 90 };
+        const lvlY = [90, 175, 260, 340];
+        const pos = [{ x: cx, y: lvlY[0] }];
+        for (let i = 0; i < N - 1; i++) {
+          const lvl = Math.floor(Math.log2(i + 1)) + 1;
+          const idx = i + 1 - (Math.pow(2, lvl) - 1);
+          const cnt = Math.pow(2, lvl);
+          pos.push({ x: cx - 190 + (idx * 2 + 1) * (380 / cnt / 2), y: lvlY[Math.min(lvl, 3)] });
+        }
+        for (let i = 1; i < N; i++) {
+          const p = Math.floor((i - 1) / 2);
+          svg += sketchLine(pos[p].x, pos[p].y, pos[i].x, pos[i].y, { seed: `ar-t-${i}`, stroke: "var(--green-stroke)", width: 1.8 });
+        }
+        svg += svgText(cx, 56, "Double Binary Tree", { size: 13, hand: true, weight: 800, fill: "var(--green-stroke)" });
+      }
+      // nodes
+      if (isRing) {
+        pts.forEach((p, i) => {
+          svg += sketchCircle(p.x, p.y, 16, { seed: `ar-n-${i}`, fill: "var(--green-fill)", stroke: "var(--green-stroke)", width: 2 });
+          svg += svgText(p.x, p.y + 4, `G${i}`, { size: 9.5, mono: true, weight: 700, fill: "var(--ink)" });
+        });
+      }
+
+      // stats panel
+      svg += sketchRect(464, 90, 286, 250, { seed: "ar-stats", fill: "var(--paper-card)", stroke: "var(--ink)", shadow: true });
+      const rows = [
+        ["拓扑", isRing ? "Ring 环" : "双二叉树", isRing ? "blue" : "green"],
+        ["带宽系数", isRing ? "2(N-1)/N ≈ 2（理论下界）" : "≈ 1（满载）", "blue"],
+        ["跳数项", isRing ? `2(N-1)α = ${(2 * (N - 1)).toLocaleString()} 跳` : `2·log₂N = ${Math.ceil(Math.log2(N)) * 2} 跳`, isRing ? "red" : "green"],
+        ["估算耗时", `≈ ${s.ms.toFixed(1)} ms`, s.ms > 20 ? "red" : "green"],
+        ["张量大小", `${this.tensorMb} MB`, ""],
+      ];
+      rows.forEach(([k, v, tone], i) => {
+        svg += svgText(482, 122 + i * 44, k, { anchor: "start", size: 10.5, mono: true, fill: "var(--ink-muted)" });
+        svg += svgText(482, 141 + i * 44, v, { anchor: "start", size: 11.5, weight: 700, fill: tone ? toneVar(tone, "text") : "var(--ink)" });
+      });
+
+      const verdict = isRing
+        ? `Ring 带宽触达理论下界，但 ${this.N} 卡下延迟项 2(N-1)α 开始反杀中小张量`
+        : `双二叉树把跳数从 2(N-1) 砍到 2·log₂N（${this.N} 卡下 ${this.N <= 16 ? "仅 8 跳" : "对数级"}），NCCL 实测 112× 提速`;
+      const vtone = isRing ? "amber" : "green";
+      svg += `<g><rect x="${W / 2 - 360}" y="${H - 46}" width="720" height="34" rx="9" fill="${toneVar(vtone, "fill")}" stroke="${toneVar(vtone, "stroke")}" stroke-width="2.2"/>`;
+      svg += svgText(W / 2, H - 24, verdict, { size: 11, weight: 700, fill: toneVar(vtone, "text") });
+      svg += `</g>`;
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(
+        isRing
+          ? `Ring AllReduce 把张量切成 N 份绕环两圈接力，通信量系数 2(N-1)/N 压到 2 以内——这是任何拓扑的理论下界，带宽利用率近 100%。但 2(N-1) 次单跳接力让延迟线性膨胀：4096 卡上 16MB 中小张量从理论 0.77ms 飙到 123.49ms。`
+          : "NCCL 2.4+ 的双二叉树用两棵互补树同时吃下『树形对数延迟』与『环形满载带宽』：凑齐 hop 数从 2(N-1) 降到 2·log₂N。同一 16 MB 4096 卡，Ring 123.49ms → 双树 1.10ms，差 112 倍。中小张量选树，大张量回环。",
+        false
+      );
+      setPlaybackUI(0, 0, false);
+      $("stage-title").textContent = "Ring vs 双二叉树 AllReduce：带宽下界与跳数包袱";
+      $("stage-subtitle").textContent = "切拓扑、调卡数与张量大小，看带宽系数与跳数延迟如何此消彼长";
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:${isRing ? "var(--amber-stroke)" : "var(--green-stroke)"}">${isRing ? "Ring" : "Double Binary Tree"}</span>`;
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        s.ms > 20 ? "warn" : "ok",
+        "AllReduce 拓扑账本",
+        isRing ? "带宽下界" : "对数延迟",
+        [
+          { label: "拓扑", val: isRing ? "Ring" : "双二叉树", cls: isRing ? "blue" : "green" },
+          { label: "卡数 N", val: String(N), cls: "blue" },
+          { label: "带宽系数", val: isRing ? `${s.ring.bw.toFixed(2)}` : "≈1", cls: "green" },
+          { label: "跳数延迟", val: isRing ? `${s.ring.hops} 跳` : `${s.tree.hops} 跳`, cls: isRing ? "red" : "green" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>拓扑沙盘</span></div>
+        <div class="ctrl-group">
+          <div class="seg-control">
+            <button class="seg-btn ${isRing ? "active" : ""}" data-ar-t="ring" type="button">Ring 环</button>
+            <button class="seg-btn ${!isRing ? "active green-active" : ""}" data-ar-t="tree" type="button">双二叉树</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>卡数 N = <strong>${this.N}</strong></span></div>
+          <input class="ctrl-slider" type="range" min="4" max="16" step="1" value="${this.N}" data-ar-n />
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>张量大小 = <strong>${this.tensorMb} MB</strong></span></div>
+          <input class="ctrl-slider" type="range" min="4" max="256" step="4" value="${this.tensorMb}" data-ar-m />
+        </div>
+      `;
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "万卡训练的 AllReduce 为什么要两种拓扑换着用？",
+        `<p>AI 集群每步要把 N 张卡的梯度同步成同一份全局梯度（AllReduce）。通信量是固定的，差别全在拓扑的<strong>带宽利用率</strong>与<strong>跳数延迟</strong>如何分配。</p>
+         <ul>
+           <li><strong>Ring</strong>：绕环两圈接力，带宽系数 2(N-1)/N 是理论下界，大张量带宽几乎吃满；但 2(N-1) 跳让中小张量被延迟项卡死。</li>
+           <li><strong>双二叉树</strong>：两棵互补树把延迟砍到 2·log₂N，叶子与内部节点互相填带宽空档——NCCL 在千卡中小张量上比 Ring 快 112 倍。</li>
+           <li><strong>工程实践</strong>：NCCL 按张量桶大小在 Ring 与 Tree 间自动切换；ZeRO/FSDP 再把 AllReduce 拆成前向 AllGather + 反向 ReduceScatter，把跨机通信尽量与计算重叠。</li>
+         </ul>`,
+        "../24-ai-cluster-distributed-algorithms/",
+        "DIST-24 万卡 AI 集群的分布式算法"
+      );
+
+      $("controls-panel").querySelectorAll("[data-ar-t]").forEach((b) => { b.onclick = () => { this.topo = b.dataset.arT; this.render(); }; });
+      const nS = $("controls-panel").querySelector("[data-ar-n]");
+      if (nS) nS.oninput = (e) => { this.N = Number(e.target.value); this.render(); };
+      const mS = $("controls-panel").querySelector("[data-ar-m]");
+      if (mS) mS.oninput = (e) => { this.tensorMb = Number(e.target.value); this.render(); };
+    },
+    next() {}, prev() {}, seek() {},
+    reset() { stopPlayback(); this.N = 16; this.tensorMb = 16; this.render(); },
+  };
+
+  const TABS = [tabStory, tabClock, tabCap, tabNwr, tabPaxos, tabGossip, tabCrdt, tabSnapshot, tab0, tab1, tab2, tab3, tab4, tab5, tab6, tab7, tabTimeline, tabTxn, tabMetastable, tabClock2, tabFlex, tabDrf, tabZab, tabAllreduce];
 
   function currentTab() {
     return TABS[appState.tab];
