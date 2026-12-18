@@ -329,6 +329,455 @@
   }
 
   /* ========================================================================
+     TAB 1: 拜占庭将军故事 → 为什么需要 Raft（共识从哪来）
+     ======================================================================== */
+
+  const tabStory = {
+    scene: "byz", // "byz" | "raft"
+    proto: "oral", // "oral" | "signed"
+    n: 4,
+    f: 1,
+    demon: "crash", // "crash" | "partition" | "reorder"
+    oral: { a2: "attack", a3: "attack", b2: "attack", b3: "retreat" },
+
+    byzNeed() {
+      return this.proto === "oral" ? 3 * this.f + 1 : this.f + 2;
+    },
+    byzOk() {
+      return this.n >= this.byzNeed();
+    },
+    byzMajorityConfused() {
+      // In oral mode the commander is the traitor: lieutenants receive contradictory votes.
+      return this.proto === "oral" && this.f >= 1;
+    },
+
+    setN(n) {
+      this.n = Math.max(3, Math.min(9, n));
+      if (this.f > this.maxF()) this.f = this.maxF();
+    },
+    maxF() {
+      return this.proto === "oral" ? Math.max(0, Math.floor((this.n - 1) / 3)) : Math.max(0, this.n - 2);
+    },
+
+    render() {
+      $("stage-title").textContent =
+        this.scene === "byz"
+          ? "第一幕 · 拜占庭将军：当节点会撒谎，达成共识有多难"
+          : "第二幕 · Raft 的破局假设：节点只崩溃、不撒谎";
+      const tl = $("timeline-slider");
+      tl.min = 0;
+      tl.max = 0;
+      tl.value = 0;
+      $("timeline-counter").textContent = "— / —";
+
+      if (this.scene === "byz") this.renderByz();
+      else this.renderRaft();
+    },
+
+    renderByz() {
+      const W = 780;
+      const H = 470;
+      const cx = W / 2;
+      const cy = 218;
+      const R = 158;
+      const ok = this.byzOk();
+      const need = this.byzNeed();
+      const N = this.n;
+      const F = this.f;
+      const confused = this.byzMajorityConfused();
+
+      const pts = [];
+      for (let i = 0; i < N; i++) {
+        const ang = -Math.PI / 2 + (i * 2 * Math.PI) / N;
+        pts.push({ x: cx + R * Math.cos(ang), y: cy + R * Math.sin(ang) });
+      }
+      const posOf = (idx) => (idx === 0 ? { x: cx, y: cy } : pts[idx - 1]);
+
+      let svg = "";
+      // Walls of the besieged city
+      svg += sketchCircle(cx, cy, 40, { seed: "byz-city", fill: "var(--paper-panel)", stroke: "var(--ink)", width: 2 });
+      svg += svgText(cx, cy - 2, "孤城", { size: 15, hand: true, weight: 700 });
+      svg += svgText(cx, cy + 17, "待攻占", { size: 10.5, mono: true, fill: "var(--ink-muted)" });
+
+      // Messenger links
+      const oral = this.proto === "oral";
+      const mkMsg = (fromIdx, toIdx, msg, traitorLink) => {
+        const a = posOf(fromIdx);
+        const b = posOf(toIdx);
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const pad = fromIdx === 0 ? 46 : 30;
+        const padB = 30;
+        const x1 = a.x + (dx / d) * pad;
+        const y1 = a.y + (dy / d) * pad;
+        const x2 = b.x - (dx / d) * padB;
+        const y2 = b.y - (dy / d) * padB;
+        const tone = traitorLink ? "red" : msg === "attack" ? "green" : "blue";
+        svg += sketchArrow(x1, y1, x2, y2, {
+          seed: `byz-m-${fromIdx}-${toIdx}-${msg}`,
+          stroke: toneVar(tone, "stroke"),
+          width: traitorLink ? 2.8 : 2,
+          dashed: traitorLink ? "6 4" : false,
+        });
+        const midx = (x1 + x2) / 2;
+        const midy = (y1 + y2) / 2;
+        const lbl = msg === "attack" ? "进攻" : "撤退";
+        svg += `<g><rect x="${f1(midx - 24)}" y="${f1(midy - 12)}" width="48" height="16" rx="7" fill="var(--paper-bg)" stroke="${toneVar(tone, "stroke")}" stroke-width="1.2" opacity="0.96"/>`;
+        svg += svgText(midx, midy, lbl, { size: 10, weight: 700, fill: toneVar(tone, "text") });
+        svg += `</g>`;
+      };
+
+      if (oral) {
+        // Traitor commander tells 1&2 attack, 3 retreat; honest commander broadcasts one order.
+        const cmdTraitor = F >= 1;
+        const order = (idx) => {
+          if (!cmdTraitor) return "attack";
+          return idx === 3 ? "retreat" : "attack";
+        };
+        for (let i = 1; i < N; i++) mkMsg(0, i, order(i), cmdTraitor && order(i) === "retreat");
+        // Lieutenant 2 relays votes to 3; lieutenant 3 relays to 2.
+        const o = this.oral;
+        if (N >= 3) {
+          mkMsg(2, 3, o.a2, false); // 2 tells 3 what 2 heard from commander
+          mkMsg(3, 2, o.b3, true); // 3 relays what traitor told it (retreat)
+        }
+      } else {
+        // Signed mode: commander signs a single order everyone can verify & forward.
+        for (let i = 1; i < N; i++) mkMsg(0, i, "attack", false);
+        if (N >= 3) {
+          const a = posOf(1);
+          const b = posOf(N - 1);
+          svg += sketchArrow(a.x + 20, a.y + 6, b.x - 20, b.y - 6, {
+            seed: "byz-signed-relay",
+            stroke: "var(--blue-stroke)",
+            width: 1.8,
+            dashed: "4 3",
+          });
+        }
+      }
+
+      // Generals
+      for (let i = 0; i < N; i++) {
+        const p = posOf(i);
+        const isCmd = i === 0;
+        const isTraitor = i <= F - 1; // traitors are the first F nodes (node 0 = commander when F>=1)
+        const rr = isCmd ? 34 : 28;
+        const idxLabel = isCmd ? "主帅" : `将军 ${i}`;
+        const tone = isTraitor ? "red" : isCmd ? "amber" : "green";
+        svg += sketchCircle(p.x, p.y, rr, {
+          seed: `byz-g-${i}`,
+          fill: toneVar(tone, "fill"),
+          stroke: toneVar(tone, "stroke"),
+          width: isTraitor ? 2.8 : 2.2,
+          shadow: !isTraitor,
+          dashed: isTraitor,
+        });
+        if (isTraitor) {
+          svg += sketchLine(p.x - 16, p.y - 16, p.x + 16, p.y + 16, { stroke: "var(--red-stroke)", width: 2.4, single: true });
+          svg += sketchLine(p.x + 16, p.y - 16, p.x - 16, p.y + 16, { stroke: "var(--red-stroke)", width: 2.4, single: true });
+        }
+        svg += svgText(p.x, p.y + (isCmd ? 1 : 0), idxLabel, { size: isCmd ? 13.5 : 12, hand: true, weight: 700, fill: toneVar(tone, "text") });
+        svg += svgText(p.x, p.y + rr + 15, isTraitor ? "叛徒·可撒谎" : isCmd ? "发起人" : "忠诚", {
+          size: 10.5,
+          mono: true,
+          fill: isTraitor ? "var(--red-stroke)" : "var(--ink-muted)",
+        });
+      }
+
+      // Outcome stamp
+      const verdictTone = ok ? "green" : "red";
+      const verdictTxt = ok
+        ? `✓ N=${N} ≥ ${need}，忠诚将军能一致行动`
+        : `✗ N=${N} < ${need}，忠诚将军被骗得互相矛盾`;
+      svg += `<g><rect x="${cx - 200}" y="${H - 46}" width="400" height="34" rx="9" fill="${toneVar(verdictTone, "fill")}" stroke="${toneVar(verdictTone, "stroke")}" stroke-width="2.2"/>`;
+      svg += svgText(cx, H - 24, verdictTxt, { size: 13.5, weight: 700, fill: toneVar(verdictTone, "text") });
+      svg += `</g>`;
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(
+        oral
+          ? confused
+            ? "口信模式 + 主帅是叛徒：将军 2 收到『进攻』，将军 3 收到『撤退』——忠诚将军互相转发后各执一词，无法达成一致。"
+            : "口信模式 + 主帅忠诚：只要叛徒不超过容忍数，多数派口径一致即可齐攻。"
+          : "签名模式：每条命令带不可伪造签名，叛徒改不了内容、也造不出第二条——可容忍叛徒数大幅下降。",
+        !ok
+      );
+      setPlaybackUI(0, 0, false);
+
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:${ok ? "var(--green-stroke)" : "var(--red-stroke)"}">${this.proto === "oral" ? `口信 3f+1` : `签名 f+2`}</span>`;
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        ok ? "ok" : "violated",
+        "拜占庭门槛（能扛几个叛徒）",
+        ok ? "可容忍" : "扛不住",
+        [
+          { label: "将军总数 N", val: String(N), cls: "blue" },
+          { label: "叛徒数 f", val: String(F), cls: F > 0 ? "red" : "green" },
+          { label: "所需最小 N", val: this.proto === "oral" ? `3f+1 = ${need}` : `f+2 = ${need}`, cls: "amber" },
+          { label: "结论", val: ok ? "能一致" : "被搅乱", cls: ok ? "green" : "red" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>拜占庭将军沙盘</span></div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>两幕剧情</span></div>
+          <div class="seg-control">
+            <button class="seg-btn ${this.scene === "byz" ? "active" : ""}" data-story-scene="byz" type="button">第一幕 · 拜占庭</button>
+            <button class="seg-btn ${this.scene === "raft" ? "active" : ""}" data-story-scene="raft" type="button">第二幕 · Raft 破局</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>信能伪造吗（消息类型）</span></div>
+          <div class="seg-control">
+            <button class="seg-btn ${oral ? "active danger-active" : ""}" data-story-proto="oral" type="button">口信（可造假）</button>
+            <button class="seg-btn ${!oral ? "active green-active" : ""}" data-story-proto="signed" type="button">签名（不可伪造）</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>将军总数 N = <strong>${N}</strong></span></div>
+          <input class="ctrl-slider" type="range" min="3" max="9" step="1" value="${N}" data-story-n />
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>叛徒数 f = <strong>${F}</strong>（最多 ${this.maxF()}）</span></div>
+          <input class="ctrl-slider" type="range" min="0" max="${this.maxF()}" step="1" value="${Math.min(F, this.maxF())}" data-story-f />
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>快速看「为什么会翻车」</span></div>
+          <div class="btn-row">
+            <button class="action-btn danger" data-story-demo="oral-fail" type="button">口信：3人扛不住1叛徒</button>
+            <button class="action-btn" data-story-demo="oral-ok" type="button">口信：4人刚好扛住</button>
+            <button class="action-btn" data-story-demo="signed" type="button">签名：3人就够</button>
+          </div>
+        </div>
+      `;
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "拜占庭将军问题到底难在哪？",
+        `<p>一群将军围住一座城，只能靠送口信约定「齐攻 / 齐撤」。只要有一个<strong>叛徒</strong>故意对不同人说不同的话，忠诚将军就可能被骗得一半进攻一半撤退，全军覆没。</p>
+         <ul>
+           <li><strong>口信（可伪造）</strong>：要扛住 <code>f</code> 个叛徒，至少要有 <code>3f+1</code> 个将军——3 个人连 1 个叛徒都扛不住。这就是 PBFT 贵的原因。</li>
+           <li><strong>签名（不可伪造）</strong>：叛徒改不了消息内容，<code>f+2</code> 人就够。密码学把门槛从 3f+1 砍到接近一半。</li>
+           <li><strong>关键洞察</strong>：难的不是「人会挂」，是「人会说谎」。把「说谎」换成「只会崩溃」，问题立刻简单一个数量级——这就是下一幕 Raft 的出发点。</li>
+         </ul>`,
+        "../17-bft-evolution/",
+        "DIST-17 拜占庭容错：两将军、PBFT 与 HotStuff"
+      );
+
+      $("controls-panel").querySelectorAll("[data-story-scene]").forEach((b) => {
+        b.onclick = () => {
+          this.scene = b.dataset.storyScene;
+          this.render();
+        };
+      });
+      $("controls-panel").querySelectorAll("[data-story-proto]").forEach((b) => {
+        b.onclick = () => {
+          this.proto = b.dataset.storyProto;
+          if (this.f > this.maxF()) this.f = this.maxF();
+          this.render();
+        };
+      });
+      const nSlider = $("controls-panel").querySelector("[data-story-n]");
+      if (nSlider)
+        nSlider.oninput = (e) => {
+          this.setN(Number(e.target.value));
+          this.render();
+        };
+      const fSlider = $("controls-panel").querySelector("[data-story-f]");
+      if (fSlider)
+        fSlider.oninput = (e) => {
+          this.f = Math.min(Number(e.target.value), this.maxF());
+          this.render();
+        };
+      $("controls-panel").querySelectorAll("[data-story-demo]").forEach((b) => {
+        b.onclick = () => {
+          const k = b.dataset.storyDemo;
+          if (k === "oral-fail") {
+            this.proto = "oral";
+            this.n = 3;
+            this.f = 1;
+          } else if (k === "oral-ok") {
+            this.proto = "oral";
+            this.n = 4;
+            this.f = 1;
+          } else if (k === "signed") {
+            this.proto = "signed";
+            this.n = 3;
+            this.f = 1;
+          }
+          this.render();
+        };
+      });
+    },
+
+    renderRaft() {
+      const W = 780;
+      const H = 470;
+      const cx = 235;
+      const cy = 232;
+      const demon = this.demon;
+      let svg = "";
+
+      // Three Raft pillars on the right
+      const pillars = [
+        { name: "Leader 唯一日志流", desc: "同一时刻只有一个主发号施令，冲突被序列化", tone: "blue" },
+        { name: "多数派 2f+1", desc: "凑齐过半数即认定有效，少数派永远说不过多数", tone: "green" },
+        { name: "Term 逻辑时钟", desc: "换届一次 Term+1，旧主的过期命令直接被拒", tone: "amber" },
+      ];
+      pillars.forEach((p, i) => {
+        const px = 452;
+        const py = 66 + i * 128;
+        svg += sketchRect(px, py, 300, 104, {
+          seed: `raft-p-${i}`,
+          fill: "var(--paper-card)",
+          stroke: toneVar(p.tone, "stroke"),
+          width: 2.2,
+          shadow: true,
+        });
+        svg += svgText(px + 20, py + 32, `${i + 1}. ${p.name}`, { anchor: "start", size: 14.5, hand: true, weight: 700, fill: toneVar(p.tone, "text") });
+        svg += svgText(px + 20, py + 60, p.desc, { anchor: "start", size: 11.5, fill: "var(--ink-muted)" });
+        const tag = demon === "crash" && i === 1 ? "专克『崩溃』" : demon === "partition" && i === 2 ? "专克『分区』" : demon === "reorder" && i === 0 ? "专克『乱序』" : "";
+        if (tag) {
+          svg += `<g><rect x="${px + 12}" y="${py + 70}" width="118" height="24" rx="8" fill="${toneVar(p.tone, "fill")}" stroke="${toneVar(p.tone, "stroke")}" stroke-width="2"/>`;
+          svg += svgText(px + 71, py + 86, tag, { size: 11.5, weight: 700, fill: toneVar(p.tone, "text") });
+          svg += `</g>`;
+        }
+      });
+
+      // 5-node Raft cluster (left), one node is the active demon victim
+      const nodes = ["S1", "S2", "S3", "S4", "S5"];
+      const center = { x: cx, y: cy };
+      const ringR = 118;
+      const pos = nodes.map((n, i) => {
+        if (n === "S1") return center;
+        const ang = -Math.PI / 2 + ((i - 1) * 2 * Math.PI) / 4;
+        return { x: center.x + ringR * Math.cos(ang), y: center.y + ringR * Math.sin(ang) };
+      });
+      // links
+      const links = [
+        [0, 1], [0, 2], [0, 3], [0, 4],
+      ];
+      links.forEach(([a, b], li) => {
+        const cut = demon === "partition" && (a === 0 || b === 0) && (a === 3 || b === 3 || a === 4 || b === 4);
+        svg += sketchLine(pos[a].x, pos[a].y, pos[b].x, pos[b].y, {
+          seed: `raft-lk-${li}`,
+          stroke: cut ? "var(--red-stroke)" : "var(--paper-border)",
+          width: cut ? 2.6 : 1.8,
+          dashed: cut ? true : true,
+        });
+        if (cut) {
+          const mx = (pos[a].x + pos[b].x) / 2;
+          const my = (pos[a].y + pos[b].y) / 2;
+          svg += svgText(mx, my, "✂", { size: 16, fill: "var(--red-stroke)" });
+        }
+      });
+
+      nodes.forEach((n, i) => {
+        const p = pos[i];
+        const isLeader = n === "S1";
+        const isCrashed = demon === "crash" && n === "S1";
+        const isPartitioned = demon === "partition" && (n === "S4" || n === "S5");
+        const isStale = demon === "reorder" && n === "S5";
+        const dead = isCrashed;
+        const tone = dead ? "slate" : isLeader ? "amber" : isPartitioned ? "slate" : "green";
+        svg += sketchCircle(p.x, p.y, isLeader ? 30 : 24, {
+          seed: `raft-n-${n}`,
+          fill: toneVar(tone, "fill"),
+          stroke: toneVar(tone, "stroke"),
+          width: isLeader ? 2.6 : 2,
+          dashed: dead || isPartitioned,
+          shadow: !dead && !isPartitioned,
+        });
+        if (dead) {
+          svg += sketchLine(p.x - 17, p.y - 17, p.x + 17, p.y + 17, { stroke: "var(--red-stroke)", width: 2.4, single: true });
+          svg += sketchLine(p.x + 17, p.y - 17, p.x - 17, p.y + 17, { stroke: "var(--red-stroke)", width: 2.4, single: true });
+        }
+        svg += svgText(p.x, p.y + 4, n, { size: 13, weight: 700, fill: dead ? "var(--ink-muted)" : "var(--ink)" });
+        const role = dead ? "CRASH" : isLeader ? "LEADER" : isStale ? "STALE MSG" : isPartitioned ? "孤岛" : "Follower";
+        svg += svgText(p.x, p.y + (isLeader ? 44 : 38), role, {
+          size: 9.5,
+          mono: true,
+          fill: dead ? "var(--red-stroke)" : isLeader ? "var(--amber-stroke)" : "var(--ink-muted)",
+        });
+      });
+
+      // Assumption stamp
+      svg += `<g><rect x="${cx - 196}" y="${H - 48}" width="392" height="36" rx="9" fill="var(--green-fill)" stroke="var(--green-stroke)" stroke-width="2.2"/>`;
+      svg += svgText(cx, H - 25, "前提：节点只崩溃、不撒谎 → 门槛从 3f+1 砍到 2f+1", { size: 13, weight: 700, fill: "var(--green-text)" });
+      svg += `</g>`;
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      const demonCaption =
+        demon === "crash"
+          ? "崩溃（Crash）：主挂了不可怕，多数派重新选一个新主，日志前缀完全一致，客户端无感知。"
+          : demon === "partition"
+          ? "网络分区（Partition）：少数派孤岛凑不齐过半选票，无法选主；多数派继续服务，恢复后用新主日志追平。"
+          : "消息乱序 / 迟到（Reorder）：迟到的旧主命令带有小 Term，被新主直接拒收——Term 就是逻辑的「时间戳」。";
+      setCaption(demonCaption, false);
+      setPlaybackUI(0, 0, false);
+
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:var(--green-stroke)">2f+1 · 多数派</span>`;
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        "ok",
+        "Raft 的破局点（Crash-Fault 假设）",
+        "把难题降级",
+        [
+          { label: "故障模型", val: "崩溃/分区/乱序，但不撒谎", cls: "blue" },
+          { label: "共识门槛", val: "多数派 N/2+1（如 3/5）", cls: "green" },
+          { label: "对比拜占庭", val: "3f+1 → 2f+1", cls: "amber" },
+          { label: "当前演示", val: demon === "crash" ? "崩溃" : demon === "partition" ? "网络分区" : "消息乱序", cls: "" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>Raft 如何摁住三个『恶魔』</span></div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>点开一个故障，看 Raft 怎么接招</span></div>
+          <div class="btn-row">
+            <button class="action-btn ${demon === "crash" ? "danger" : ""}" data-story-demon="crash" type="button">① 崩溃</button>
+            <button class="action-btn ${demon === "partition" ? "danger" : ""}" data-story-demon="partition" type="button">② 网络分区</button>
+            <button class="action-btn ${demon === "reorder" ? "danger" : ""}" data-story-demon="reorder" type="button">③ 消息乱序/迟到</button>
+          </div>
+        </div>
+      `;
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "Raft 为什么能比拜占庭简单一半？",
+        `<p>拜占庭假设里节点会<strong>故意撒谎</strong>，得靠 3f+1 和密码学互相捉奸，协议复杂到几乎没人能写对。但真实数据中心里，机器多半是<strong>宕机、断网、消息乱序</strong>，而不是「使坏说谎」。</p>
+         <ul>
+           <li><strong>换个假设，天差地别</strong>：Raft 只承诺扛「崩溃 + 网络故障」（Crash-Fault），不承诺扛「恶意撒谎」（拜占庭）。门槛立刻从 3f+1 降到 <strong>2f+1</strong>。</li>
+           <li><strong>三板斧</strong>：唯一 Leader 序列化冲突（治乱序）、多数派投票（治分区少数派）、Term 逻辑时钟（治旧主复活）。</li>
+           <li><strong>代价</strong>：一旦机房真的进了「会撒谎」的节点（被入侵、配置错乱伪造消息），Raft 也会崩——所以公链/跨机构才不得不用更贵的 PBFT。工程上是「按威胁模型选协议」。</li>
+         </ul>`,
+        "../06-raft-design/",
+        "DIST-06 Raft 设计哲学与四个暗礁"
+      );
+
+      $("controls-panel").querySelectorAll("[data-story-demon]").forEach((b) => {
+        b.onclick = () => {
+          this.demon = b.dataset.storyDemon;
+          this.render();
+        };
+      });
+    },
+
+    next() {},
+    prev() {},
+    seek() {},
+    reset() {
+      stopPlayback();
+      this.scene = "byz";
+      this.proto = "oral";
+      this.n = 4;
+      this.f = 1;
+      this.demon = "crash";
+      this.render();
+    },
+  };
+
+  /* ========================================================================
      TAB 1: Raft Figure 8 幽灵覆盖 (DIST-06)
      ======================================================================== */
 
@@ -2773,7 +3222,7 @@ const tab3 = {
     },
   };
 
-  const TABS = [tab0, tab1, tab2, tab3, tab4, tab5, tab6, tab7];
+  const TABS = [tabStory, tab0, tab1, tab2, tab3, tab4, tab5, tab6, tab7];
 
   function currentTab() {
     return TABS[appState.tab];
@@ -2787,9 +3236,12 @@ const tab3 = {
     });
     // Support ?proto=3pc&step=2 deep link for the 2PC/3PC tab
     const q = window.__pgQuery;
-    if (appState.tab === 3 && q && q.get("proto") === "3pc" && Number(q.get("step") || 0) >= 2) {
+    if (appState.tab === 4 && q && q.get("proto") === "3pc" && Number(q.get("step") || 0) >= 2) {
       tab3.protocol = "3pc";
       tab3.step = 2;
+    }
+    if (appState.tab === 0 && q && q.get("scene") === "raft") {
+      tabStory.scene = "raft";
     }
     currentTab().render();
   }
@@ -2860,9 +3312,9 @@ const tab3 = {
     }
     appState.traces = data;
     appState.tracesLoaded = true;
-    if (appState.tab === 6 && !tab6.userRanBrowser) {
+    if (appState.tab === 7 && !tab6.userRanBrowser) {
       tab6.loadPythonPreset(tab6.pyKey);
-    } else if (appState.tab === 7) {
+    } else if (appState.tab === 8) {
       tab7.step = Math.max(0, (data.tla?.[tab7.specKey]?.buggy?.trace?.length || 1) - 1);
       tab7.render();
     }
