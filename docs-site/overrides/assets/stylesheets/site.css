@@ -1061,3 +1061,95 @@
     transition: none;
   }
 }
+
+/* -- Today’s pick (zero-backend daily experiment rotation) ----------------- */
+
+.pg-daily-pick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.9rem;
+  margin: 0.5rem 0 1.1rem;
+  padding: 0.58rem 0.85rem;
+  border-radius: 12px 14px 13px 15px;
+  background: var(--md-default-bg-color);
+  border: 2px solid var(--md-code-fg-color);
+  box-shadow: 3px 3px 0 rgba(43, 45, 66, 0.16);
+}
+.pg-daily-left {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+  flex: 1;
+}
+.pg-daily-tag {
+  flex: none;
+  padding: 0.14rem 0.5rem;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  border-radius: 999px;
+  color: #fff;
+  background: linear-gradient(120deg, #b45309, #d97706);
+}
+.pg-daily-main {
+  min-width: 0;
+  flex: 1;
+}
+.pg-daily-link {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  text-decoration: none;
+  color: inherit;
+}
+.pg-daily-link:hover .pg-daily-title {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.pg-daily-icon {
+  flex: none;
+  font-size: 1.3rem;
+  line-height: 1;
+  filter: drop-shadow(1px 2px 0 rgba(43, 45, 66, 0.15));
+}
+.pg-daily-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.06rem;
+  min-width: 0;
+}
+.pg-daily-title {
+  font-weight: 800;
+  font-size: 0.78rem;
+  color: var(--md-default-fg-color);
+}
+.pg-daily-hook {
+  font-size: 0.64rem;
+  line-height: 1.5;
+  color: var(--md-default-fg-color--light);
+}
+.pg-daily-meta {
+  flex: none;
+  font-size: 0.58rem;
+  color: var(--md-default-fg-color--light);
+  font-family: var(--md-code-font-family);
+  text-align: right;
+  white-space: nowrap;
+}
+
+[data-md-color-scheme="slate"] .pg-daily-pick {
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.4);
+}
+
+@media (max-width: 720px) {
+  .pg-daily-pick {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.45rem;
+  }
+  .pg-daily-meta {
+    text-align: left;
+  }
+}
