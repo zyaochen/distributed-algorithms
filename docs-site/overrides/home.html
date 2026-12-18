@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+
+{% block container %}
+  <div class="md-content" data-md-component="content">
+    {% if "navigation.path" in features %}
+      {% include "partials/path.html" %}
+    {% endif %}
+
+    <section class="pg-hero-wrap" aria-label="分布式算法手绘交互游乐场入口">
+      <a class="pg-hero" href="{{ 'playground/' | url }}" aria-label="立即打开分布式算法手绘交互游乐场">
+        <span class="pg-hero-tape" aria-hidden="true"></span>
+        <div class="pg-hero-grid">
+          <div class="pg-anim" aria-hidden="true">
+            <div class="pg-anim-bar">
+              <span class="pg-anim-live"><span class="pg-live-dot"></span>LIVE · RAFT FIG.8</span>
+              <span class="pg-anim-meta">5 NODES · TERM 4</span>
+            </div>
+            <svg class="pg-svg" viewBox="0 0 320 222" width="320" height="222" focusable="false">
+              <!-- Quorum soft boundary sketch -->
+              <path class="pg-svg-quorum" d="M24,78 C22,22 108,10 184,14 C228,16 232,58 222,102 C212,140 164,144 108,142 C46,140 26,120 24,78 Z" />
+
+              <!-- Heartbeat edges (S1 -> S2, S3, S4) -->
+              <path class="pg-svg-edge" d="M134,57 Q166,44 185,41" />
+              <path class="pg-svg-edge" d="M97,79 Q76,94 64,106" />
+              <path class="pg-svg-edge" d="M131,79 Q154,94 170,106" />
+
+              <!-- Broken edge toward partitioned island S5 -->
+              <path class="pg-svg-edge-cut" d="M136,68 Q186,74 235,78" />
+              <path class="pg-svg-edge-cut" d="M246,80 Q254,82 260,84" />
+
+              <!-- Jagged red network-partition rift -->
+              <path class="pg-svg-rift" d="M245,18 L239,40 L247,58 L237,79 L246,98 L236,118 L242,138" />
+              <g class="pg-svg-cutmark" transform="translate(240,78)">
+                <circle r="8" class="pg-svg-cutbg" />
+                <path d="M-3.5,-3.5 L3.5,3.5 M3.5,-3.5 L-3.5,3.5" />
+              </g>
+              <text x="242" y="146" class="pg-svg-rift-label" text-anchor="middle">PARTITION</text>
+
+              <!-- Leader breathing pulse rings centered at S1 (114, 64) -->
+              <g transform="translate(114,64)">
+                <circle class="pg-pulse-ring pg-pulse-ring-1" cx="0" cy="0" r="22" />
+                <circle class="pg-pulse-ring pg-pulse-ring-2" cx="0" cy="0" r="22" />
+              </g>
+
+              <!-- Animated heartbeat packets along edges (pure transform + opacity) -->
+              <g transform="translate(114,64)">
+                <circle class="pg-pkt pg-pkt-s2" cx="0" cy="0" r="4" />
+                <circle class="pg-pkt pg-pkt-s3" cx="0" cy="0" r="4" />
+                <circle class="pg-pkt pg-pkt-s4" cx="0" cy="0" r="4" />
+              </g>
+
+              <!-- Leader Crown above S1 -->
+              <g class="pg-svg-crown" transform="translate(114,33)">
+                <path d="M-11,6 L-13,-5 L-5,1 L0,-7 L5,1 L13,-5 L11,6 Z" />
+                <circle cx="-13" cy="-6" r="1.6" />
+                <circle cx="0" cy="-8.5" r="1.8" />
+                <circle cx="13" cy="-6" r="1.6" />
+              </g>
+
+              <!-- Node S1: Amber Leader -->
+              <g class="pg-node pg-node-leader" transform="translate(114,64)">
+                <circle class="pg-node-shadow" cx="2" cy="2.5" r="21" />
+                <circle class="pg-node-fill" cx="0" cy="0" r="21" />
+                <path class="pg-node-sketch" d="M-21,-1 C-20,-13 -11,-22 1,-21 C13,-20 22,-11 21,1 C20,13 11,22 -1,21 C-13,20 -22,11 -21,-1" />
+                <text class="pg-node-id" x="0" y="-1" text-anchor="middle">S1</text>
+                <text class="pg-node-role" x="0" y="11" text-anchor="middle">LEADER</text>
+              </g>
+
+              <!-- Node S2: Blue Follower -->
+              <g class="pg-node pg-node-follower" transform="translate(202,37)">
+                <circle class="pg-node-shadow" cx="1.8" cy="2" r="16.5" />
+                <circle class="pg-node-fill" cx="0" cy="0" r="16.5" />
+                <text class="pg-node-id" x="0" y="4" text-anchor="middle">S2</text>
+              </g>
+
+              <!-- Node S3: Blue Follower -->
+              <g class="pg-node pg-node-follower" transform="translate(52,117)">
+                <circle class="pg-node-shadow" cx="1.8" cy="2" r="16.5" />
+                <circle class="pg-node-fill" cx="0" cy="0" r="16.5" />
+                <text class="pg-node-id" x="0" y="4" text-anchor="middle">S3</text>
+              </g>
+
+              <!-- Node S4: Blue Follower -->
+              <g class="pg-node pg-node-follower" transform="translate(184,117)">
+                <circle class="pg-node-shadow" cx="1.8" cy="2" r="16.5" />
+                <circle class="pg-node-fill" cx="0" cy="0" r="16.5" />
+                <text class="pg-node-id" x="0" y="4" text-anchor="middle">S4</text>
+              </g>
+
+              <!-- Node S5: Red Partitioned Island -->
+              <g class="pg-node pg-node-island" transform="translate(280,86)">
+                <circle class="pg-node-shadow" cx="1.8" cy="2" r="17.5" />
+                <circle class="pg-node-fill" cx="0" cy="0" r="17.5" />
+                <text class="pg-node-id" x="0" y="-1" text-anchor="middle">S5</text>
+                <text class="pg-node-role" x="0" y="10" text-anchor="middle">ISLAND</text>
+              </g>
+
+              <!-- Bottom Log Tape panel -->
+              <g class="pg-tape">
+                <rect class="pg-tape-bg" x="10" y="153" width="300" height="60" rx="10" />
+                <text class="pg-tape-label" x="21" y="167">LOG TAPE</text>
+                <text class="pg-tape-commit-lbl" x="186" y="167" text-anchor="middle">COMMIT</text>
+                <text class="pg-tape-warn-lbl" x="299" y="167" text-anchor="end">FIG.8 GHOST</text>
+
+                <!-- 5 Log Slots: width=50, gap=7, start=21 -> end=299 -->
+                <g class="pg-slot pg-slot-ok">
+                  <rect x="21" y="175" width="50" height="28" rx="6" />
+                  <text x="46" y="193" text-anchor="middle">T1 · #1</text>
+                </g>
+                <g class="pg-slot pg-slot-ok">
+                  <rect x="78" y="175" width="50" height="28" rx="6" />
+                  <text x="103" y="193" text-anchor="middle">T1 · #2</text>
+                </g>
+                <g class="pg-slot pg-slot-blue">
+                  <rect x="135" y="175" width="50" height="28" rx="6" />
+                  <text x="160" y="193" text-anchor="middle">T2 · #3</text>
+                </g>
+                <g class="pg-slot pg-slot-amber">
+                  <rect x="192" y="175" width="50" height="28" rx="6" />
+                  <text x="217" y="193" text-anchor="middle">T2 · #4</text>
+                </g>
+                <g class="pg-slot pg-slot-conflict">
+                  <rect x="249" y="175" width="50" height="28" rx="6" />
+                  <text x="274" y="193" text-anchor="middle">T3 · !</text>
+                </g>
+
+                <!-- Commit cursor line between slot 3 and slot 4 -->
+                <path class="pg-commit-line" d="M188.5,171 L188.5,208" />
+                <polygon class="pg-commit-ptr" points="184.5,170 192.5,170 188.5,175.5" />
+              </g>
+            </svg>
+          </div>
+
+          <div class="pg-hero-body">
+            <div class="pg-hero-kicker">
+              <span class="pg-kicker-dot" aria-hidden="true"></span>
+              <span>INTERACTIVE SKETCHBOOK · 8 大可玩实验</span>
+            </div>
+            <div class="pg-hero-title">手绘交互游乐场 · <span class="pg-nowrap">亲手引爆反例</span></div>
+            <p class="pg-hero-sub">把书里最狠的反例搬到浏览器里亲自引爆：拖时间轴看 Raft Figure 8 幽灵覆盖、手点剪断网线看 Pre-Vote 免疫、跑浏览器 Mini-DST 混沌猎雷台挖掘 ClickHouse #134150，并回放真实 OpenJDK TLC 产出的 TLA+ 工业魔改最短反例。</p>
+            <div class="pg-hero-btns">
+              <span class="pg-btn-primary">
+                <svg class="pg-btn-icon" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+                  <path d="M5.5 4.2 L16.2 10 L5.5 15.8 Z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+                </svg>
+                <span>立即进入 8 大交互实验</span>
+                <span class="pg-btn-arrow" aria-hidden="true">→</span>
+              </span>
+              <span class="pg-btn-ghost">含：Mini-DST 实时猎雷 &amp; TLC 实测轨迹</span>
+            </div>
+            <div class="pg-hero-badges">
+              <span class="badge"><span class="badge-check" aria-hidden="true">✓</span> 零外部 CDN 纯手绘 SVG</span>
+              <span class="badge"><span class="badge-check" aria-hidden="true">✓</span> 浏览器内确定性仿真猎雷</span>
+              <span class="badge"><span class="badge-check" aria-hidden="true">✓</span> 真实 OpenJDK TLC 模型检测结果</span>
+            </div>
+          </div>
+        </div>
+      </a>
+    </section>
+
+    <article class="md-content__inner md-typeset">
+      {% block content %}
+        {% include "partials/content.html" %}
+      {% endblock %}
+    </article>
+  </div>
+{% endblock %}

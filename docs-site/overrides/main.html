@@ -1,9 +1,16 @@
-{% extends "base.html" %}
+{# Route homepage (DIST-00) through home.html to render the Playground Hero above H1. #}
+{% set base_file = "home.html" if page and page.is_homepage else "base.html" %}
+{% extends base_file %}
 
 {% block announce %}
-  <div style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;font-size:0.86rem;">
-    <span>手绘风浏览器交互游乐场已上线（8 大实验 · 含浏览器 Mini-DST 混沌猎雷台 &amp; 真实 TLC 反例播放器）</span>
-    <a href="{{ 'playground/' | url }}" style="display:inline-block;padding:2px 10px;border-radius:999px;background:#fef3c7;color:#78350f;font-weight:600;border:1.5px solid #b45309;text-decoration:none;">进入 Playground →</a>
+  <div class="pg-announce">
+    <span class="pg-announce-dot" aria-hidden="true"></span>
+    <span class="pg-announce-tag">8 大交互实验</span>
+    <span class="pg-announce-text">手绘风浏览器交互游乐场已上线 · 含浏览器 Mini-DST 混沌猎雷台 &amp; 真实 TLC 反例播放器</span>
+    <a class="pg-announce-cta" href="{{ 'playground/' | url }}">
+      <span>进入游乐场</span>
+      <span class="pg-announce-arrow" aria-hidden="true">→</span>
+    </a>
   </div>
 {% endblock %}
 

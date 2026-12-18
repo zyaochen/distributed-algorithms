@@ -60,14 +60,22 @@
     const stroke = o.stroke || "var(--ink)";
     const sw = o.width || 2;
     const dash = o.dashed ? ` stroke-dasharray="${o.dashed === true ? "6 5" : o.dashed}"` : "";
+    const j1 = (rng() - 0.5) * j;
+    const j2 = (rng() - 0.5) * j;
+    const j3 = (rng() - 0.5) * j;
+    const j4 = (rng() - 0.5) * j;
     const mx = (x1 + x2) / 2 + (rng() - 0.5) * j * 2.2;
     const my = (y1 + y2) / 2 + (rng() - 0.5) * j * 2.2;
-    const p1 = `M ${f1(x1 + (rng() - 0.5) * j)} ${f1(y1 + (rng() - 0.5) * j)} Q ${f1(mx)} ${f1(my)} ${f1(x2 + (rng() - 0.5) * j)} ${f1(y2 + (rng() - 0.5) * j)}`;
+    const p1 = `M ${f1(x1 + j1)} ${f1(y1 + j2)} Q ${f1(mx)} ${f1(my)} ${f1(x2 + j3)} ${f1(y2 + j4)}`;
     let out = `<path d="${p1}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round"${dash}/>`;
     if (!o.single && !o.dashed) {
+      const j5 = (rng() - 0.5) * j;
+      const j6 = (rng() - 0.5) * j;
+      const j7 = (rng() - 0.5) * j;
+      const j8 = (rng() - 0.5) * j;
       const mx2 = (x1 + x2) / 2 + (rng() - 0.5) * j * 2.4;
       const my2 = (y1 + y2) / 2 + (rng() - 0.5) * j * 2.4;
-      const p2 = `M ${f1(x1 + (rng() - 0.5) * j)} ${f1(y1 + (rng() - 0.5) * j)} Q ${f1(mx2)} ${f1(my2)} ${f1(x2 + (rng() - 0.5) * j)} ${f1(y2 + (rng() - 0.5) * j)}`;
+      const p2 = `M ${f1(x1 + j5)} ${f1(y1 + j6)} Q ${f1(mx2)} ${f1(my2)} ${f1(x2 + j7)} ${f1(y2 + j8)}`;
       out += `<path d="${p2}" fill="none" stroke="${stroke}" stroke-width="${f1(sw * 0.65)}" stroke-opacity="0.45" stroke-linecap="round"/>`;
     }
     return out;
@@ -102,17 +110,26 @@
     const dash = o.dashed ? ` stroke-dasharray="${o.dashed === true ? "6 4" : o.dashed}"` : "";
     const cls = o.cls ? ` class="${o.cls}"` : "";
     const data = o.data || "";
-    const dx1 = (rng() - 0.5) * j;
-    const dy1 = (rng() - 0.5) * j;
-    const dx2 = (rng() - 0.5) * j;
-    const dy2 = (rng() - 0.5) * j;
+    const ja1 = (rng() - 0.5) * j;
+    const jb1 = (rng() - 0.5) * j;
+    const ja2 = (rng() - 0.5) * j;
+    const jb2 = (rng() - 0.5) * j;
+    const ja3 = (rng() - 0.5) * j;
+    const jb3 = (rng() - 0.5) * j;
+    const ja4 = (rng() - 0.5) * j;
+    const jb4 = (rng() - 0.5) * j;
     let out = `<g${cls}${data}>`;
     if (o.shadow) {
       out += `<rect x="${f1(x + 3.5)}" y="${f1(y + 3.5)}" width="${f1(w)}" height="${f1(h)}" rx="${rx}" fill="var(--shadow-ink)"/>`;
     }
-    out += `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dash}/>`;
+    const p1 = `M ${f1(x + ja1 + rx * 0.4)} ${f1(y + jb1)} L ${f1(x + w - ja2 - rx * 0.4)} ${f1(y + jb2)} Q ${f1(x + w - ja2)} ${f1(y + jb2)} ${f1(x + w - ja2)} ${f1(y + jb2 + rx)} L ${f1(x + w - ja3)} ${f1(y + h - jb3 - rx * 0.4)} Q ${f1(x + w - ja3)} ${f1(y + h - jb3)} ${f1(x + w - ja3 - rx)} ${f1(y + h - jb3)} L ${f1(x + ja4 + rx * 0.4)} ${f1(y + h - jb4)} Q ${f1(x + ja4)} ${f1(y + h - jb4)} ${f1(x + ja4)} ${f1(y + h - jb4 - rx)} L ${f1(x + ja1)} ${f1(y + jb1 + rx * 0.4)} Q ${f1(x + ja1)} ${f1(y + jb1)} ${f1(x + ja1 + rx * 0.4)} ${f1(y + jb1)} Z`;
+    out += `<path d="${p1}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"${dash}/>`;
     if (!o.dashed) {
-      out += `<rect x="${f1(x + dx1)}" y="${f1(y + dy1)}" width="${f1(w + dx2)}" height="${f1(h + dy2)}" rx="${rx}" fill="none" stroke="${stroke}" stroke-width="${f1(sw * 0.55)}" stroke-opacity="0.38"/>`;
+      const ddx1 = (rng() - 0.5) * j;
+      const ddy1 = (rng() - 0.5) * j;
+      const ddx2 = (rng() - 0.5) * j;
+      const ddy2 = (rng() - 0.5) * j;
+      out += `<rect x="${f1(x + ddx1 + 0.8)}" y="${f1(y + ddy1 + 0.8)}" width="${f1(w + ddx2 - 1.6)}" height="${f1(h + ddy2 - 1.6)}" rx="${rx}" fill="none" stroke="${stroke}" stroke-width="${f1(sw * 0.5)}" stroke-opacity="0.35"/>`;
     }
     out += `</g>`;
     return out;
@@ -129,13 +146,20 @@
     const data = o.data || "";
     const ox = (rng() - 0.5) * 1.6;
     const oy = (rng() - 0.5) * 1.6;
+    const s1 = (rng() - 0.5) * 1.2;
+    const s2 = (rng() - 0.5) * 1.2;
+    const s3 = (rng() - 0.5) * 1.2;
+    const p1 = `M ${f1(cx - r + s1)} ${f1(cy)} A ${f1(r + s2)} ${f1(r - s2 / 2)} ${f1(40 + s3 * 18)} 1 1 ${f1(cx - r / 2 + s3)} ${f1(cy - r + s1)} A ${f1(r + s1 / 2)} ${f1(r - s3 / 2)} ${f1(80 - s2 * 14)} 1 1 ${f1(cx - r + s1)} ${f1(cy)}`;
     let out = `<g${cls}${data}>`;
     if (o.shadow) {
       out += `<circle cx="${f1(cx + 3)}" cy="${f1(cy + 3.5)}" r="${f1(r)}" fill="var(--shadow-ink)"/>`;
     }
-    out += `<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r)}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dash}/>`;
+    out += `<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r)}" fill="${fill}" stroke="none"/>`;
+    out += `<path d="${p1}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round"${dash}/>`;
     if (!o.dashed) {
-      out += `<ellipse cx="${f1(cx + ox)}" cy="${f1(cy + oy)}" rx="${f1(r + (rng() - 0.5) * 1.4)}" ry="${f1(r + (rng() - 0.5) * 1.4)}" fill="none" stroke="${stroke}" stroke-width="${f1(sw * 0.55)}" stroke-opacity="0.4"/>`;
+      const rx2 = r + (rng() - 0.3) * 1.3;
+      const ry2 = r + (rng() - 0.7) * 1.3;
+      out += `<ellipse cx="${f1(cx + ox * 0.9)}" cy="${f1(cy + oy * 0.9)}" rx="${f1(rx2)}" ry="${f1(ry2)}" fill="none" stroke="${stroke}" stroke-width="${f1(sw * 0.45)}" stroke-opacity="0.38"/>`;
     }
     out += `</g>`;
     return out;
@@ -150,6 +174,78 @@
     const fam =
       o.mono ? "var(--font-mono)" : o.hand ? "var(--font-hand)" : "var(--font-ui)";
     return `<text x="${f1(x)}" y="${f1(y)}" text-anchor="${anchor}" font-family="${fam}" font-size="${size}" font-weight="${weight}" fill="${fill}">${esc(text)}</text>`;
+  }
+
+  function measureApprox(text, size, mono) {
+    const s = String(text || "");
+    let px = 0;
+    for (const ch of s) {
+      px += /[\x00-\x7f]/.test(ch) ? (mono ? 0.62 : 0.56) : 1.02;
+    }
+    return px * size;
+  }
+
+  function sketchZigzag(x1, y1, x2, y2, opts) {
+    const o = opts || {};
+    const stroke = o.stroke || "var(--red-stroke)";
+    const sw = o.width || 2.4;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const ang = Math.atan2(dy, dx);
+    const cx = dy * 0.7071;
+    const cy = -dx * 0.7071;
+    const pts = [
+      `${f1(x1)},${f1(y1)}`,
+      `${f1(x1 + dx * 0.26 - cx * 10)},${f1(y1 + dy * 0.26 - cy * 10)}`,
+      `${f1(x1 + dx * 0.34 + cx * 10)},${f1(y1 + dy * 0.34 + cy * 10)}`,
+      `${f1(x1 + dx * 0.5 - cx * 11)},${f1(y1 + dy * 0.5 - cy * 11)}`,
+      `${f1(x1 + dx * 0.66 + cx * 12)},${f1(y1 + dy * 0.66 + cy * 12)}`,
+      `${f1(x1 + dx * 0.76 - cx * 9)},${f1(y1 + dy * 0.76 - cy * 9)}`,
+      `${f1(x2)},${f1(y2)}`,
+    ];
+    const hl = 10;
+    const head = `M ${f1(x2 - Math.cos(ang - 0.5) * hl)} ${f1(y2 - Math.sin(ang - 0.5) * hl)} L ${f1(x2)} ${f1(y2)} L ${f1(x2 - Math.cos(ang + 0.5) * hl)} ${f1(y2 - Math.sin(ang + 0.5) * hl)}`;
+    return (
+      `<polyline points="${pts.join(" ")}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>` +
+      `<path d="${head}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`
+    );
+  }
+
+  function sketchSpeechBubble(x, y, w, text, opts) {
+    const o = opts || {};
+    const tone = o.tone || "amber";
+    const rng = mkRng(o.seed || `bub:${x}:${text}`);
+    const j1 = (rng() - 0.5) * 1.2;
+    const maxChars = Math.max(4, Math.floor((w - 26) / 12.5));
+    const lines = [];
+    let cur = String(text);
+    while (cur.length > maxChars && lines.length < 3) {
+      let cut = cur.slice(0, maxChars);
+      const lp = Math.max(cut.lastIndexOf("，"), cut.lastIndexOf("、"), cut.lastIndexOf(" "), cut.lastIndexOf("。"));
+      if (lp > maxChars * 0.4) cut = cut.slice(0, lp + 1);
+      lines.push(cut);
+      cur = cur.slice(cut.length);
+    }
+    lines.push(cur);
+    const lineH = 17.5;
+    const h = lines.length * lineH + 26;
+    const outRect = `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" rx="${o.rx || 8}" fill="${toneVar(tone, "fill")}" stroke="${toneVar(tone, "stroke")}" stroke-width="2"/>`;
+    const tailX = Math.max(x + 24, Math.min(x + w - 24, o.tailX || x + w * 0.5));
+    const tailY = o.tailY != null ? o.tailY : y - 1;
+    let tail = "";
+    if (Math.abs(tailY - y) > 3) {
+      tail = `<path d="M ${f1(tailX - 7)} ${f1(y + 3)} Q ${f1(tailX + 2)} ${f1(y + 3)} ${f1(tailX + j1)} ${f1(tailY)} L ${f1(tailX + 8)} ${f1(y + 4)} Z" fill="${toneVar(tone, "fill")}" stroke="${toneVar(tone, "stroke")}" stroke-width="1.8" stroke-linejoin="round"/>`;
+    }
+    let txt = "";
+    lines.forEach((ln, i) => {
+      txt += svgText(x + 15 + j1, y + 20 + i * lineH, ln, { anchor: "start", size: o.size || 12, weight: 650, fill: toneVar(tone, "text") });
+    });
+    return `<g>${outRect}${tail}${txt}</g>`;
+  }
+
+  function formatTs(sec) {
+    const s = Math.round(sec * 10) / 10;
+    return s % 1 === 0 ? `${s}s` : `${parseFloat(s.toFixed(2))}s`;
   }
 
   function wrapSvg(vbW, vbH, inner) {
@@ -1112,7 +1208,7 @@
      TAB 4: 2PC 协调者阻塞 vs 3PC 分区脑裂 (DIST-12)
      ======================================================================== */
 
-  const tab3 = {
+const tab3 = {
     protocol: "2pc", // "2pc" | "3pc"
     step: 0,
     getFrames() {
@@ -1214,53 +1310,186 @@
       $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:${f.status === "violated" ? "var(--red-stroke)" : "var(--amber-stroke)"}">${esc(f.phase)}</span>`;
 
       const W = 760;
-      const H = 395;
+      const H = 500;
       let svg = "";
 
-      // Coordinator box
-      const cx = 380;
-      const cy = 78;
-      svg += sketchRect(cx - 115, cy - 34, 230, 68, {
-        seed: "tpc-coord",
-        fill: f.coord.alive ? "var(--blue-fill)" : "var(--red-fill)",
-        stroke: f.coord.alive ? "var(--blue-stroke)" : "var(--red-stroke)",
-        dashed: !f.coord.alive,
-        shadow: true,
-      });
-      svg += svgText(cx, cy - 6, "Coordinator 事务协调者", { size: 14, weight: 700, fill: f.coord.alive ? "var(--blue-text)" : "var(--red-text)" });
-      svg += svgText(cx, cy + 16, f.coord.state, { size: 12, mono: true, fill: f.coord.alive ? "var(--blue-text)" : "var(--red-text)" });
+      const lanes = [
+        { id: "coord", label: "Coordinator", role: "事务协调者", tone: "blue" },
+        { id: "p1", label: "参与者 P1", role: "VoteYES · 持锁", tone: "green" },
+        { id: "p2", label: "参与者 P2", role: "VoteYES · 持锁", tone: "green" },
+        { id: "p3", label: "参与者 P3", role: "VoteYES · 持锁", tone: "green" },
+      ];
+      const laneY0 = 86;
+      const laneH = 84;
+      const laneX0 = 34;
+      const laneLabelW = 172;
+      const lineX0 = laneX0 + laneLabelW;
+      const lineX1 = W - 36;
+      const tMax = 24;
+      const t2x = (sec) => lineX0 + 16 + (Math.min(sec, tMax) / tMax) * (lineX1 - lineX0 - 32);
+      const nodeY = {};
+      lanes.forEach((ln, i) => { nodeY[ln.id] = laneY0 + i * laneH + laneH * 0.58; });
 
-      // Partition wall if 3PC partitioned
-      if (f.partition) {
-        svg += sketchLine(265, 138, 265, 365, { stroke: "var(--red-stroke)", width: 3.2, dashed: "8 6" });
-        svg += sketchRect(212, 162, 108, 26, { seed: "tpc-wall", fill: "var(--red-fill)", stroke: "var(--red-stroke)" });
-        svg += svgText(266, 179, "网络分区墙", { size: 11.5, weight: 700, fill: "var(--red-text)" });
-      }
-
-      // Participants
-      const xs = [135, 380, 625];
-      f.parts.forEach((p, i) => {
-        const px = xs[i];
-        const py = 285;
-        const cutLink = f.partition && i > 0;
-        svg += sketchArrow(cx + (i - 1) * 40, cy + 36, px, py - 46, {
-          seed: `tpc-a-${i}`,
-          stroke: cutLink ? "var(--red-stroke)" : f.coord.alive ? "var(--blue-stroke)" : "var(--slate-stroke)",
-          dashed: cutLink || !f.coord.alive ? "6 5" : false,
-          width: 2,
-        });
-        svg += sketchRect(px - 96, py - 42, 192, 86, {
-          seed: `tpc-p-${p.id}`,
-          fill: toneVar(p.tone, "fill"),
-          stroke: toneVar(p.tone, "stroke"),
+      // Swimlane headers & lane lines
+      lanes.forEach((ln, i) => {
+        const y = nodeY[ln.id];
+        svg += sketchRect(18, y - 22, laneLabelW - 10, 46, {
+          seed: `tpc-lane-${ln.id}`,
+          fill: toneVar(ln.tone, "fill"),
+          stroke: toneVar(ln.tone, "stroke"),
+          rx: 10,
           shadow: true,
         });
-        svg += svgText(px, py - 14, `参与者 ${p.id}`, { size: 14, weight: 700, fill: toneVar(p.tone, "text") });
-        svg += svgText(px, py + 9, p.state, { size: 12, mono: true, fill: toneVar(p.tone, "text") });
-        svg += svgText(px, py + 30, p.locked ? "🔒 持有事务写锁" : "🔓 锁已释放", {
-          size: 11,
-          fill: p.locked ? "var(--amber-stroke)" : "var(--ink-muted)",
+        svg += svgText(laneX0 + 14, y - 2, ln.label, { anchor: "start", size: 13.5, hand: true, weight: 700, fill: toneVar(ln.tone, "text") });
+        svg += svgText(laneX0 + 14, y + 17, ln.role, { anchor: "start", size: 11, mono: true, fill: "var(--ink-muted)" });
+        svg += sketchLine(lineX0, y, lineX1, y, { seed: `tpc-ln-${ln.id}`, stroke: "var(--paper-border)", width: 1.4, single: true });
+      });
+
+      // Zone wall & countdown for 3PC partition (drawn between P1 & P2 after t=14)
+      const partOn = this.protocol === "3pc" && this.step >= 1;
+      if (partOn) {
+        const ax1 = t2x(11);
+        const ay1 = nodeY.p1 + 4;
+        const ax2 = t2x(14);
+        const ay2 = nodeY.p2 - 14;
+        svg += sketchZigzag(ax1, ay1, ax2, ay2, { stroke: "var(--red-stroke)", width: 3.1 });
+      }
+
+      // Coordinator status dot
+      const coordAlive = f.coord.alive;
+      const cx = t2x(9.2);
+      const cy = nodeY.coord;
+      svg += sketchCircle(cx, cy, 16, {
+        seed: "tpc-cdot",
+        fill: coordAlive ? "var(--blue-fill)" : "var(--red-fill)",
+        stroke: coordAlive ? "var(--blue-stroke)" : "var(--red-stroke)",
+        dashed: !coordAlive,
+        shadow: coordAlive,
+      });
+      svg += svgText(cx, cy + 63, coordAlive ? "协调者在线" : "协调者 CRASHED!", { size: 11.5, mono: true, weight: 700, fill: coordAlive ? "var(--blue-stroke)" : "var(--red-stroke)" });
+      if (!coordAlive) {
+        svg += sketchLine(cx - 11, cy - 11, cx + 11, cy + 11, { stroke: "var(--red-stroke)", width: 2.8, single: true });
+        svg += sketchLine(cx + 11, cy - 11, cx - 11, cy + 11, { stroke: "var(--red-stroke)", width: 2.8, single: true });
+        svg += sketchSpeechBubble(cx - 155, cy + 34, 144, "我崩了，别等我了！", { tone: "red", tailX: cx - 4, tailY: cy + 16 });
+      }
+
+      // Protocol builder messages
+      let msgs = [];
+      if (this.protocol === "2pc") {
+        if (this.step >= 0) {
+          msgs = [
+            { t1: 1.2, t2: 3.2, from: "coord", to: "p1", label: "Prepare", tone: "blue" },
+            { t1: 1.2, t2: 3.5, from: "coord", to: "p2", label: "Prepare", tone: "blue" },
+            { t1: 1.2, t2: 3.9, from: "coord", to: "p3", label: "Prepare", tone: "blue" },
+            { t1: 3.2, t2: 4.8, from: "p1", to: "coord", label: "VoteYes", tone: "green" },
+            { t1: 3.5, t2: 5.1, from: "p2", to: "coord", label: "VoteYes", tone: "green" },
+            { t1: 3.9, t2: 5.4, from: "p3", to: "coord", label: "VoteYes", tone: "green" },
+          ];
+        }
+      } else {
+        if (this.step >= 0) {
+          msgs.push(
+            { t1: 1, t2: 2.7, from: "coord", to: "p1", label: "CanCommit", tone: "blue" },
+            { t1: 1, t2: 2.9, from: "coord", to: "p2", label: "CanCommit", tone: "blue" },
+            { t1: 1, t2: 3.2, from: "coord", to: "p3", label: "CanCommit", tone: "blue" },
+            { t1: 2.7, t2: 4.1, from: "p1", to: "coord", label: "VoteYes", tone: "green" },
+            { t1: 2.9, t2: 4.3, from: "p2", to: "coord", label: "VoteYes", tone: "green" },
+            { t1: 3.2, t2: 4.6, from: "p3", to: "coord", label: "VoteYes", tone: "green" }
+          );
+        }
+        if (this.step >= 1) {
+          msgs.push(
+            { t1: 8.1, t2: 9.7, from: "coord", to: "p1", label: "PreCommit", tone: "amber" },
+            { t1: 8.4, t2: 10.3, from: "coord", to: "p2", label: "PreCommit ✕ 丢失", drop: true },
+            { t1: 8.7, t2: 10.8, from: "coord", to: "p3", label: "PreCommit ✕ 丢失", drop: true }
+          );
+        }
+      }
+      // Fault crash line for 2PC / 3PC progress cursor
+      const ct = this.step === 0 ? 6.2 : this.step === 1 ? 13.4 : tMax - 0.2;
+      msgs.forEach((m, mi) => {
+        if (m.t1 > ct + 1) return;
+        const x1m = t2x(m.t1);
+        const x2m = t2x(Math.max(m.t1 + 0.2, Math.min(ct, m.t2)));
+        const y1m = nodeY[m.from] + 4;
+        const y2m = nodeY[m.to] - 4;
+        if (m.drop) {
+          const dropX = x1m + (x2m - x1m) * 0.64;
+          const dropY = y1m + (y2m - y1m) * 0.64;
+          svg += sketchLine(x1m, y1m, dropX, dropY, { seed: `tpc-d-${mi}`, stroke: "var(--red-stroke)", width: 1.8, dashed: "4 4" });
+          svg += sketchLine(dropX - 9, dropY - 9, dropX + 9, dropY + 9, { stroke: "var(--red-stroke)", width: 2.8, single: true });
+          svg += sketchLine(dropX + 9, dropY - 9, dropX - 9, dropY + 9, { stroke: "var(--red-stroke)", width: 2.8, single: true });
+          svg += svgText(dropX + 16, dropY - 10, m.label, { size: 11, mono: true, weight: 700, fill: "var(--red-stroke)" });
+        } else {
+          const done = m.t2 <= ct;
+          svg += sketchArrow(x1m, y1m, x2m, done ? y2m : y1m + (y2m - y1m) * 0.9, {
+            seed: `tpc-am-${mi}`,
+            stroke: m.tone ? toneVar(m.tone, "stroke") : "var(--blue-stroke)",
+            width: 1.9,
+          });
+          const midX = x1m + (x2m - x1m) * 0.3;
+          const midY = y1m + (y2m - y1m) * 0.3 - 10;
+          svg += svgText(midX, midY, m.label, { size: 11, mono: true, weight: 650, fill: m.tone ? toneVar(m.tone, "stroke") : "var(--blue-text)" });
+        }
+      });
+
+      // Participant status badges along lanes on active frame
+      if (this.step > 0) {
+        ["p1", "p2", "p3"].forEach((pid, i) => {
+          const curState = f.parts[i] ? f.parts[i].state : "READY";
+          const pTone = f.parts[i] ? f.parts[i].tone : "slate";
+          const px = t2x(18.2 + i * 2.0);
+          const py = nodeY[pid];
+          svg += sketchRect(px, py - 20, 138, 40, {
+            seed: `tpc-b-${pid}-${this.step}-${pTone}`,
+            fill: toneVar(pTone, "fill"),
+            stroke: toneVar(pTone, "stroke"),
+            rx: 8,
+            shadow: true,
+          });
+          svg += svgText(px + 69, py + 6, curState, { size: 11.3, mono: true, weight: 700, fill: toneVar(pTone, "text") });
         });
+      }
+
+      // Comparison row (2PC blocked vs 3PC split) on final step
+      if (this.step === 2) {
+        if (this.protocol === "2pc") {
+          svg += sketchRect(t2x(8.5), nodeY.p1 - 22, 122, 44, { seed: "tpc-cpl-2pc", fill: "var(--amber-fill)", stroke: "var(--amber-stroke)", rx: 8 });
+          svg += svgText(t2x(8.5) + 61, nodeY.p1 - 3, "BLOCKED · 零脑裂", { size: 11.5, mono: true, weight: 700, fill: "var(--amber-text)" });
+        } else {
+          svg += sketchRect(t2x(8.5), nodeY.p1 - 42, 128, 44, { seed: "tpc-cpl-c", fill: "var(--red-fill)", stroke: "var(--red-stroke)", rx: 8 });
+          svg += svgText(t2x(8.5) + 64, nodeY.p1 - 23, "COMMITTED", { size: 11.5, mono: true, weight: 700, fill: "var(--red-stroke)" });
+          svg += sketchRect(t2x(8.5), nodeY.p2 - 6, 128, 44, { seed: "tpc-cpl-a", fill: "var(--red-fill)", stroke: "var(--red-stroke)", rx: 8 });
+          svg += svgText(t2x(8.5) + 64, nodeY.p2 + 13, "ABORTED", { size: 11.5, mono: true, weight: 700, fill: "var(--red-stroke)" });
+        }
+      }
+
+      // Speech bubbles
+      let bubTone = "amber";
+      let bubText = "一切就绪：三参与者全部持锁，等协调者一声令下！";
+      let bubY = H - 96;
+      if (this.protocol === "2pc" && this.step === 1) {
+        bubTone = "amber";
+        bubText = "协调者崩溃后，P1/P2/P3 只能持锁干等——这就是 2PC 著名的协调者管理阻塞窗！";
+        bubY = H - 96;
+      } else if (this.protocol === "2pc" && this.step === 2) {
+        bubTone = "green";
+        bubText = "虽然全组堵死，但守住了原子性：没有人提交，也没有人回滚，绝不脑裂！";
+        bubY = H - 96;
+      } else if (this.protocol === "3pc" && this.step === 1) {
+        bubTone = "red";
+        bubText = "分区撕裂瞬间，P1 拿到 PreCommit；P2/P3 只听天由命计时器...";
+        bubY = H - 96;
+      } else if (this.protocol === "3pc" && this.step === 2) {
+        bubTone = "red";
+        bubText = "ATOMICITY 击穿！P1 超时转 COMMIT，P2/P3 超时转 ABORT——3PC 把安全赌给了网络永不分区！";
+        bubY = H - 96;
+      }
+      svg += sketchSpeechBubble(34, bubY, W - 68, bubText, {
+        tone: bubTone,
+        seed: `tpc-bub-${this.protocol}-${this.step}`,
+        tailX: 380,
+        tailY: nodeY.p3 + 24,
       });
 
       $("stage-host").innerHTML = wrapSvg(W, H, svg);
@@ -2556,6 +2785,12 @@
     document.querySelectorAll(".tab-btn").forEach((btn) => {
       btn.classList.toggle("active", Number(btn.dataset.tab) === appState.tab);
     });
+    // Support ?proto=3pc&step=2 deep link for the 2PC/3PC tab
+    const q = window.__pgQuery;
+    if (appState.tab === 3 && q && q.get("proto") === "3pc" && Number(q.get("step") || 0) >= 2) {
+      tab3.protocol = "3pc";
+      tab3.step = 2;
+    }
     currentTab().render();
   }
 
@@ -2645,6 +2880,7 @@
 
     // Support URL hash #tab=7 or ?tab=7 for direct deep-linking
     const params = new URLSearchParams(window.location.search);
+    window.__pgQuery = params;
     const tabParam = params.get("tab");
     const initIdx = tabParam != null && !Number.isNaN(Number(tabParam)) ? Number(tabParam) : 0;
     switchTab(initIdx);
