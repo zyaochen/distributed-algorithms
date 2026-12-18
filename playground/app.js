@@ -2267,6 +2267,503 @@ const tab3 = {
   };
 
   /* ========================================================================
+     TAB: Lamport 时钟 vs 向量时钟（DIST-01）——并发关系一秒分辨
+     ======================================================================== */
+
+  const tabClock = {
+    mode: "lamport", // "lamport" | "vector"
+    // events on 3 processes; edges = message sends [fromProc,fromIdx,toProc,toIdx]
+    procs: ["P1", "P2", "P3"],
+    events: [
+      ["a", "b", "c"],
+      ["d", "e", "f"],
+      ["g", "h", "i"],
+    ],
+    edges: [
+      [0, 1, 1, 0], // P1.b -> P2.d
+      [1, 1, 2, 1], // P2.e -> P3.h
+      [2, 0, 0, 2], // P3.g -> P1.c
+    ],
+    sel: null, // selected event [proc, idx]
+
+    lamport() {
+      const L = this.events.map((r) => r.map(() => 0));
+      // fixed-point iterate (messages bump receiver)
+      for (let iter = 0; iter < 12; iter++) {
+        for (let p = 0; p < 3; p++) {
+          for (let i = 0; i < 3; i++) {
+            const local = i === 0 ? 1 : L[p][i - 1] + 1;
+            let send = 0;
+            for (const [fp, fi, tp, ti] of this.edges) {
+              if (tp === p && ti === i) send = Math.max(send, L[fp][fi] + 1);
+            }
+            L[p][i] = Math.max(local, send);
+          }
+        }
+      }
+      return L;
+    },
+    vector() {
+      const V = this.events.map((r) => r.map(() => [0, 0, 0]));
+      for (let iter = 0; iter < 12; iter++) {
+        for (let p = 0; p < 3; p++) {
+          for (let i = 0; i < 3; i++) {
+            const v = i === 0 ? [0, 0, 0] : V[p][i - 1].slice();
+            for (const [fp, fi, tp, ti] of this.edges) {
+              if (tp === p && ti === i) {
+                const sv = V[fp][fi];
+                for (let k = 0; k < 3; k++) v[k] = Math.max(v[k], sv[k]);
+              }
+            }
+            v[p] += 1;
+            V[p][i] = v;
+          }
+        }
+      }
+      return V;
+    },
+    happensBefore(a, b, V) {
+      // a=[p,i], b=[p,i] -> a->b via vector clock compare
+      const va = V[a[0]][a[1]];
+      const vb = V[b[0]][b[1]];
+      const aLeB = va.every((x, k) => x <= vb[k]) && va.some((x, k) => x < vb[k]);
+      const bLeA = vb.every((x, k) => x <= va[k]) && vb.some((x, k) => x < va[k]);
+      if (aLeB) return 1;
+      if (bLeA) return -1;
+      return 0;
+    },
+
+    render() {
+      const W = 780, H = 430;
+      const L = this.lamport();
+      const V = this.vector();
+      const rowY = [96, 236, 376];
+      const colX = [150, 360, 570];
+      let svg = "";
+
+      // process lanes
+      this.procs.forEach((p, r) => {
+        svg += sketchRect(26, rowY[r] - 34, 84, 62, { seed: `clk-lane-${r}`, fill: "var(--paper-card)", stroke: "var(--ink)", shadow: true });
+        svg += svgText(68, rowY[r] - 4, p, { size: 16, hand: true, weight: 700 });
+        svg += svgText(68, rowY[r] + 14, "进程", { size: 10.5, mono: true, fill: "var(--ink-muted)" });
+        svg += sketchLine(120, rowY[r], W - 24, rowY[r], { seed: `clk-line-${r}`, stroke: "var(--paper-border)", width: 1.6 });
+      });
+
+      // message arrows
+      this.edges.forEach(([fp, fi, tp, ti], ei) => {
+        const x1 = colX[fi], y1 = rowY[fp];
+        const x2 = colX[ti], y2 = rowY[tp];
+        svg += sketchArrow(x1 + 4, y1 - 6, x2 - 4, y2 - 16, {
+          seed: `clk-e-${ei}`,
+          stroke: "var(--blue-stroke)",
+          width: 2.2,
+        });
+        svg += svgText((x1 + x2) / 2, (y1 + y2) / 2 - 8, "msg", { size: 9.5, mono: true, fill: "var(--blue-stroke)" });
+      });
+
+      // events
+      const names = this.events;
+      const useV = this.mode === "vector";
+      for (let p = 0; p < 3; p++) {
+        for (let i = 0; i < 3; i++) {
+          const x = colX[i], y = rowY[p];
+          const isSel = this.sel && this.sel[0] === p && this.sel[1] === i;
+          const val = useV ? `[${V[p][i].join(",")}]` : String(L[p][i]);
+          svg += sketchCircle(x, y + 6, isSel ? 17 : 14, {
+            seed: `clk-n-${p}-${i}`,
+            fill: isSel ? "var(--amber-fill)" : "var(--green-fill)",
+            stroke: isSel ? "var(--amber-stroke)" : "var(--green-stroke)",
+            width: isSel ? 2.8 : 2,
+            shadow: true,
+          });
+          svg += svgText(x, y + 9, names[p][i], { size: 12, weight: 700, fill: "var(--ink)" });
+          svg += `<g class="clk-hit" data-clk-ev="${p},${i}" style="cursor:pointer"><circle cx="${x}" cy="${y + 6}" r="22" fill="transparent"/></g>`;
+          svg += svgText(x, y + 42, val, { size: 10.5, mono: true, weight: 700, fill: useV ? "var(--purple-stroke)" : "var(--teal-stroke)" });
+        }
+      }
+
+      // verdict strip
+      let verdict = "点任意一个事件，看它的时钟值；用对照组体会标量 vs 向量的差别";
+      let vtone = "slate";
+      if (this.sel) {
+        const [sp, si] = this.sel;
+        const ref = [0, 0]; // compare with P1.a
+        const target = [sp, si];
+        if (target[0] === 0 && target[1] === 0) {
+          verdict = `已选 ${names[sp][si]}：它是最早事件，所有事件都 happen-after 它`;
+          vtone = "blue";
+        } else {
+          const rel = this.happensBefore(ref, target, V);
+          const lampAmb = L[ref[0]][ref[1]] < L[target[0]][target[1]];
+          if (rel === 1) {
+            verdict = `a → ${names[sp][si]}（a happen-before 它）：向量时钟各分量全 ≤，能确认因果`;
+            vtone = "green";
+          } else if (rel === 0) {
+            verdict = `a ∥ ${names[sp][si]}（并发！）：Lamport 也显示 ${L[ref[0]][ref[1]]}<${L[target[0]][target[1]]}，但它撒谎了——标量比不出并发，向量才能分辨`;
+            vtone = "red";
+          }
+        }
+      }
+      svg += `<g><rect x="${W / 2 - 330}" y="${H - 40}" width="660" height="30" rx="8" fill="${toneVar(vtone, "fill")}" stroke="${toneVar(vtone, "stroke")}" stroke-width="2"/>`;
+      svg += svgText(W / 2, H - 20, verdict, { size: 11.5, weight: 700, fill: toneVar(vtone, "text") });
+      svg += `</g>`;
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(
+        this.mode === "lamport"
+          ? "Lamport 标量时钟：每条消息把本地计数推高，收信方取 max+1。问题：a<b 不代表 a 导致 b——并发事件也会得到一大一小两个数，标量分辨不出来。"
+          : "向量时钟：每个进程带一个三元组，只有「各分量全 ≤」才算 happen-before，否则就是并发——这是 Lamport 给不出的精确因果判定。",
+        false
+      );
+      setPlaybackUI(0, 0, false);
+      $("stage-title").textContent = "Lamport 标量时钟 vs 向量时钟：并发关系怎么分辨";
+      $("stage-subtitle").textContent = "点击任意事件圆点，与最早的 a 比较；切换标量/向量看同一个事件网络两种读法";
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:var(--purple-stroke)">${this.mode === "lamport" ? "标量 L(e)" : "向量 V(e)"}</span>`;
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        "ok",
+        "因果判定能力",
+        this.mode === "lamport" ? "有盲区" : "精确",
+        [
+          { label: "时钟类型", val: this.mode === "lamport" ? "Lamport 标量" : "向量时钟", cls: "blue" },
+          { label: "存储开销", val: this.mode === "lamport" ? "O(1) 一个数" : "O(N) 三元组", cls: this.mode === "lamport" ? "green" : "amber" },
+          { label: "能识别并发吗", val: this.mode === "lamport" ? "不能（充分不必要）" : "能（充要）", cls: this.mode === "lamport" ? "red" : "green" },
+          { label: "消息数", val: String(this.edges.length), cls: "" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>时钟类型切换</span></div>
+        <div class="ctrl-group">
+          <div class="seg-control">
+            <button class="seg-btn ${this.mode === "lamport" ? "active danger-active" : ""}" data-clk-mode="lamport" type="button">Lamport 标量</button>
+            <button class="seg-btn ${this.mode === "vector" ? "active green-active" : ""}" data-clk-mode="vector" type="button">向量时钟</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>试一下（自动选中）</span></div>
+          <div class="btn-row">
+            <button class="action-btn" data-clk-pick="1,1" type="button">选 P2.e（因果）</button>
+            <button class="action-btn danger" data-clk-pick="2,0" type="button">选 P3.g（并发陷阱）</button>
+          </div>
+        </div>
+      `;
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "为什么 Lamport 时钟分辨不出「并发」？",
+        `<p>Lamport 1978 年的创举：不靠物理时钟，只用「消息必然在发送后到达」这一条，就能给全事件排出一个<strong>偏序</strong>。但它只保证「a 导致 b ⇒ L(a)&lt;L(b)」，反过来不成立——两个并发事件也会被标量强行排出大小，这就是盲区。</p>
+         <ul>
+           <li><strong>向量时钟</strong>给每个进程记一份「我所知道的各进程最新进度」，只有分量全面小于才算因果在前，否则如实报「并发」——充分且必要。</li>
+           <li><strong>代价</strong>：标量 O(1)、向量 O(N)。Dynamo 用向量时钟做版本冲突检测，就是看中它能如实报并发（冲突），交给应用层去合并。</li>
+         </ul>`,
+        "../01-time-and-order/",
+        "DIST-01 时间、偏序与因果"
+      );
+
+      $("controls-panel").querySelectorAll("[data-clk-mode]").forEach((b) => {
+        b.onclick = () => { this.mode = b.dataset.clkMode; this.render(); };
+      });
+      $("controls-panel").querySelectorAll("[data-clk-pick]").forEach((b) => {
+        b.onclick = () => { this.sel = b.dataset.clkPick.split(",").map(Number); this.render(); };
+      });
+      $("stage-host").querySelectorAll("[data-clk-ev]").forEach((g) => {
+        g.onclick = () => { this.sel = g.dataset.clkEv.split(",").map(Number); this.render(); };
+      });
+    },
+    next() {}, prev() {}, seek() {},
+    reset() { stopPlayback(); this.sel = null; this.render(); },
+  };
+
+  /* ========================================================================
+     TAB: FLP / CAP / PACELC 三角（DIST-03）——分区来时必塌一个
+     ======================================================================== */
+
+  const tabCap = {
+    pick: ["C", "A"], // two of C/A/P chosen
+    partitionOn: false,
+
+    has(x) { return this.pick.includes(x); },
+    viable() {
+      // If a partition actually happens, you cannot hold both C and A.
+      if (this.partitionOn && this.has("C") && this.has("A")) return false;
+      return true;
+    },
+
+    render() {
+      const W = 780, H = 430;
+      const cx = W / 2, cy = 210;
+      const verts = { C: { x: cx, y: cy - 150 }, A: { x: cx - 210, y: cy + 122 }, P: { x: cx + 210, y: cy + 122 } };
+      let svg = "";
+
+      // triangle edges
+      const edges = [["C", "A"], ["A", "P"], ["P", "C"]];
+      edges.forEach(([a, b]) => {
+        svg += sketchLine(verts[a].x, verts[a].y, verts[b].x, verts[b].y, { seed: `cap-e-${a}${b}`, stroke: "var(--paper-border)", width: 2 });
+      });
+
+      // partition storm overlay
+      if (this.partitionOn) {
+        svg += sketchZigzag(verts.A.x + 40, verts.A.y - 60, verts.P.x - 40, verts.P.y - 60, { stroke: "var(--red-stroke)", width: 3.2 });
+        svg += svgText(cx, cy + 128, "⚡ 网络分区发生：左右两半失联", { size: 13, weight: 700, fill: "var(--red-stroke)" });
+      }
+
+      const meta = {
+        C: { name: "一致性 C", desc: "读总能读到最新写", tone: "blue" },
+        A: { name: "可用性 A", desc: "每个请求都有响应", tone: "green" },
+        P: { name: "分区容错 P", desc: "网络断也照样转", tone: "amber" },
+      };
+      for (const k of ["C", "A", "P"]) {
+        const v = verts[k];
+        const chosen = this.has(k);
+        const m = meta[k];
+        const broken = this.partitionOn && chosen && this.has("C") && this.has("A") && (k === "C" || k === "A");
+        const tone = broken ? "red" : chosen ? m.tone : "slate";
+        svg += sketchCircle(v.x, v.y, 52, {
+          seed: `cap-v-${k}`,
+          fill: toneVar(tone, "fill"),
+          stroke: toneVar(tone, "stroke"),
+          width: chosen ? 3 : 2,
+          dashed: !chosen,
+          shadow: chosen && !broken,
+        });
+        if (broken) {
+          svg += sketchLine(v.x - 30, v.y - 30, v.x + 30, v.y + 30, { stroke: "var(--red-stroke)", width: 3, single: true });
+          svg += sketchLine(v.x + 30, v.y - 30, v.x - 30, v.y + 30, { stroke: "var(--red-stroke)", width: 3, single: true });
+        }
+        svg += svgText(v.x, v.y + 2, k, { size: 26, hand: true, weight: 800, fill: toneVar(tone, "text") });
+        svg += svgText(v.x, v.y + 26, m.name, { size: 11, weight: 700, fill: "var(--ink-muted)" });
+        svg += `<g class="cap-hit" data-cap-pick="${k}" style="cursor:pointer"><circle cx="${v.x}" cy="${v.y}" r="56" fill="transparent"/></g>`;
+      }
+
+      const ok = this.viable();
+      const verdict = !this.partitionOn
+        ? `平时三者可以都要（${this.pick.join(" + ")}）—— 点「⚡ 注入分区」看真相`
+        : ok
+        ? "分区下你守住了所选——但你放弃的那个，正是 CAP 逼你割舍的"
+        : "矛盾！分区已发生，C 和 A 不可兼得，必须塌掉一个";
+      const vtone = !this.partitionOn ? "slate" : ok ? "green" : "red";
+      svg += `<g><rect x="${cx - 320}" y="${H - 40}" width="640" height="30" rx="8" fill="${toneVar(vtone, "fill")}" stroke="${toneVar(vtone, "stroke")}" stroke-width="2"/>`;
+      svg += svgText(cx, H - 20, verdict, { size: 11.5, weight: 700, fill: toneVar(vtone, "text") });
+      svg += `</g>`;
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(
+        this.partitionOn
+          ? "分区一旦真发生：要么拒绝写入保住一致（选 CP，牺牲可用），要么接受两半各写各的保住可用（选 AP，牺牲一致）。CAP 说的不是「平时只能三选二」，而是「分区时 C 和 A 必须让路一个」。"
+          : "没分区时 CAP 不约束你——真正的考题是断网那一刻。先点两个顶点选定立场，再注入分区。",
+        this.partitionOn && !ok
+      );
+      setPlaybackUI(0, 0, false);
+      $("stage-title").textContent = "CAP / PACELC：分区那一刻，必须塌掉一个";
+      $("stage-subtitle").textContent = "点两个顶点选定「要哪两个」，再注入网络分区看能不能守住";
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:${ok ? "var(--green-stroke)" : "var(--red-stroke)"}">${this.partitionOn ? "分区中" : "无分区"}</span>`;
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        !this.partitionOn ? "ok" : ok ? "ok" : "violated",
+        "所选组合在分区下是否成立",
+        !this.partitionOn ? "未考" : ok ? "守得住" : "自相矛盾",
+        [
+          { label: "你选了", val: this.pick.join(" + ") || "（未选）", cls: "blue" },
+          { label: "是否分区", val: this.partitionOn ? "是" : "否", cls: this.partitionOn ? "red" : "green" },
+          { label: "现实归类", val: this.has("P") ? (this.has("C") ? "CP 系统（如 etcd/ZK）" : "AP 系统（如 Cassandra）") : "单机 CA（不允许分区）", cls: "amber" },
+          { label: "PACELC 追问", val: "无分区时： latency vs consistency", cls: "" },
+        ]
+      );
+
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>CAP 三角交互</span></div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>操作：点三角上的字母选/取消两个</span></div>
+          <div class="btn-row">
+            <button class="action-btn ${this.partitionOn ? "danger" : ""}" data-cap-storm="1" type="button">${this.partitionOn ? "恢复网络" : "⚡ 注入网络分区"}</button>
+          </div>
+        </div>
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>两种经典立场</span></div>
+          <div class="btn-row">
+            <button class="action-btn" data-cap-preset="CP" type="button">选 CP（保一致）</button>
+            <button class="action-btn" data-cap-preset="AP" type="button">选 AP（保可用）</button>
+          </div>
+        </div>
+      `;
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "CAP 最常见的误读：不是「三选二」",
+        `<p>Brewer 的原意常被简化错。CAP 不是说系统平时只能占两样，而是说<strong>当网络分区真的发生时</strong>，一致性（C）和可用性（A）你保不住两个，必须选一个牺牲。</p>
+         <ul>
+           <li><strong>CP</strong>：宁可不可用也不给旧数据——etcd、ZooKeeper、Spanner。分区时少数派直接拒绝服务。</li>
+           <li><strong>AP</strong>：宁可数据暂时不一致也不拒服务——Cassandra、Dynamo、DNS。恢复后再对账合并。</li>
+           <li><strong>PACELC 更诚实</strong>：没分区时（Else），还要在延迟（L）和一致（C）之间再做一次权衡。这就是「平时快 but 弱一致，分区来选一个让路」的完整版。</li>
+         </ul>`,
+        "../03-flp-cap-pacelc/",
+        "DIST-03 FLP、CAP 与 PACELC"
+      );
+
+      $("controls-panel").querySelector("[data-cap-storm]").onclick = () => {
+        this.partitionOn = !this.partitionOn;
+        this.render();
+      };
+      $("controls-panel").querySelectorAll("[data-cap-preset]").forEach((b) => {
+        b.onclick = () => { this.pick = b.dataset.capPreset.split(""); this.render(); };
+      });
+      $("stage-host").querySelectorAll("[data-cap-pick]").forEach((g) => {
+        g.onclick = () => {
+          const k = g.dataset.capPick;
+          if (this.has(k)) this.pick = this.pick.filter((x) => x !== k);
+          else { this.pick.push(k); if (this.pick.length > 2) this.pick.shift(); }
+          this.render();
+        };
+      });
+    },
+    next() {}, prev() {}, seek() {},
+    reset() { stopPlayback(); this.pick = ["C", "A"]; this.partitionOn = false; this.render(); },
+  };
+
+  /* ========================================================================
+     TAB: Dynamo NWR / Sloppy Quorum（DIST-10）——W+R>N 才读到你写的
+     ======================================================================== */
+
+  const tabNwr = {
+    N: 3, W: 2, R: 2,
+    fly: false, // trigger a write+read demo
+
+    nodes() {
+      // deterministic: replicas = first N; write goes to first W, read from first R
+      const all = ["A", "B", "C", "D", "E"];
+      return { replicas: all.slice(0, this.N), written: all.slice(0, this.W), read: all.slice(0, this.R) };
+    },
+    overlap() {
+      const { written, read } = this.nodes();
+      return written.some((n) => read.includes(n));
+    },
+    consistent() {
+      return this.W + this.R > this.N && this.overlap();
+    },
+
+    render() {
+      const W = 780, H = 430;
+      const { replicas, written, read } = this.nodes();
+      const ok = this.consistent();
+      let svg = "";
+
+      // Client + cluster
+      svg += sketchRect(36, 180, 110, 70, { seed: "nwr-cli", fill: "var(--paper-card)", stroke: "var(--ink)", shadow: true });
+      svg += svgText(91, 208, "客户端", { size: 14, hand: true, weight: 700 });
+      svg += svgText(91, 230, "写 W / 读 R", { size: 10.5, mono: true, fill: "var(--ink-muted)" });
+
+      const nodeY = 90;
+      const spacing = 118;
+      replicas.forEach((n, i) => {
+        const x = 300 + i * spacing;
+        const isW = written.includes(n);
+        const isR = read.includes(n);
+        const both = isW && isR;
+        const tone = both ? "amber" : isW ? "green" : isR ? "blue" : "slate";
+        svg += sketchCircle(x, nodeY + 80, 34, {
+          seed: `nwr-n-${n}`,
+          fill: toneVar(tone, "fill"),
+          stroke: toneVar(tone, "stroke"),
+          width: isW || isR ? 2.8 : 2,
+          dashed: !isW && !isR,
+          shadow: isW || isR,
+        });
+        svg += svgText(x, nodeY + 84, n, { size: 15, weight: 700, fill: "var(--ink)" });
+        const tag = both ? "写+读 ✓" : isW ? "写入副本" : isR ? "读取副本" : "未参与";
+        svg += svgText(x, nodeY + 132, tag, { size: 10.5, mono: true, fill: both ? "var(--amber-stroke)" : "var(--ink-muted)" });
+        // arrows
+        if (isW) svg += sketchArrow(146, 200, x - 24, nodeY + 84, { seed: `nwr-w-${n}`, stroke: "var(--green-stroke)", width: 2, dashed: !this.fly });
+        if (isR) svg += sketchArrow(x - 4, nodeY + 116, 146, 236, { seed: `nwr-r-${n}`, stroke: "var(--blue-stroke)", width: 2, dashed: !this.fly });
+      });
+
+      // overlap verdict
+      const ov = this.overlap();
+      const verdict = ok
+        ? `✓ W+R=${this.W}+${this.R}=${this.W + this.R} > N=${this.N}，写读副本必相交（交于 ${written.filter((n) => read.includes(n)).join(",") || "—"}），读到你刚写的`
+        : ov
+        ? `⚠ 凑巧相交了，但 W+R=${this.W + this.R} ≤ N=${this.N} 不保证——下次可能就错过`
+        : `✗ W+R=${this.W}+${this.R}=${this.W + this.R} ≤ N=${this.N}，写副本和读副本完全错开，读到旧值！`;
+      const vtone = ok ? "green" : ov ? "amber" : "red";
+      svg += `<g><rect x="${W / 2 - 350}" y="${H - 46}" width="700" height="34" rx="9" fill="${toneVar(vtone, "fill")}" stroke="${toneVar(vtone, "stroke")}" stroke-width="2.2"/>`;
+      svg += svgText(W / 2, H - 24, verdict, { size: 12, weight: 700, fill: toneVar(vtone, "text") });
+      svg += `</g>`;
+
+      $("stage-host").innerHTML = wrapSvg(W, H, svg);
+      setCaption(
+        ok
+          ? "写入绿色副本、读取蓝色副本，二者有交集（琥珀色）。只要交集里有一台拿到最新写，读就能把它带回来——这就是「W+R>N 保证读到你写的」。"
+          : "把 W 或 R 调小，绿色写副本和蓝色读副本完全错开——客户端读到的是没包含最新写的那批，读到旧值。",
+        !ok
+      );
+      setPlaybackUI(0, 0, false);
+      $("stage-title").textContent = "Dynamo NWR 与 Sloppy Quorum：W+R>N 才读到你写的";
+      $("stage-subtitle").textContent = "拖 N/W/R 三个滑块，看写副本与读副本是否相交——相交才有一致";
+      $("stage-header-extra").innerHTML = `<span class="stamp-badge" style="color:${ok ? "var(--green-stroke)" : "var(--red-stroke)"}">W+R ${this.W + this.R} ${this.W + this.R > this.N ? ">" : "≤"} N</span>`;
+
+      $("invariant-panel").innerHTML = renderStatusCard(
+        ok ? "ok" : "violated",
+        "读后写一致性（Read-your-writes）",
+        ok ? "成立" : "不保证",
+        [
+          { label: "N（副本总数）", val: String(this.N), cls: "blue" },
+          { label: "W（写成功数）", val: String(this.W), cls: "green" },
+          { label: "R（读成功数）", val: String(this.R), cls: "purple" },
+          { label: "W+R vs N", val: `${this.W + this.R} ${this.W + this.R > this.N ? ">" : "≤"} ${this.N}`, cls: ok ? "green" : "red" },
+        ]
+      );
+
+      const sld = (key, min, max, val, tone) => `
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>${key} = <strong>${val}</strong></span></div>
+          <input class="ctrl-slider" type="range" min="${min}" max="${max}" step="1" value="${val}" data-nwr="${key}" />
+        </div>`;
+      $("controls-panel").innerHTML = `
+        <div class="panel-heading"><span>NWR 滑块</span></div>
+        ${sld("N", 3, 5, this.N)}
+        ${sld("W", 1, this.N, this.W)}
+        ${sld("R", 1, this.N, this.R)}
+        <div class="ctrl-group">
+          <div class="ctrl-label"><span>经典配置</span></div>
+          <div class="btn-row">
+            <button class="action-btn" data-nwr-preset="3,2,2" type="button">均衡 3/2/2</button>
+            <button class="action-btn" data-nwr-preset="3,3,1" type="button">快读 3/3/1</button>
+            <button class="action-btn danger" data-nwr-preset="3,1,1" type="button">极速 3/1/1(丢)</button>
+          </div>
+        </div>
+      `;
+
+      $("explainer-panel").innerHTML = renderExplainer(
+        "为什么 W+R>N 就能读到你写的？",
+        `<p>Dynamo 系无主存储没有主节点裁决写入顺序，它把一份数据同时写到 N 台，写 W 台才算成功，读 R 台再投票。数学上，两个大小分别为 W 和 R 的子集，在 N 个节点的集合里<strong>只要 W+R&gt;N，交集必非空</strong>——交集那一台就握着最新版本向量时钟。</p>
+         <ul>
+           <li><strong>3/2/2 经典盘</strong>：读写都要 2 台，容忍 1 台宕机，且 2+2&gt;3 一定相交。</li>
+           <li><strong>Sloppy Quorum</strong>：真正那 N 台挂了，先写到别的「代管」节点顶上，等正主回来再移交（Hinted Handoff）——可用性拉满，但一致性窗口更大。</li>
+           <li><strong>代价</strong>：W+R≤N 时（比如 3/1/1 极速档）读写可能完全错开，读到陈旧数据——这是用一致换延迟的显式开关。</li>
+         </ul>`,
+        "../10-dynamo-quorum-anti-entropy/",
+        "DIST-10 Dynamo、Merkle Tree 与 Sloppy Quorum"
+      );
+
+      $("controls-panel").querySelectorAll("[data-nwr]").forEach((s) => {
+        s.oninput = (e) => {
+          const k = e.target.dataset.nwr;
+          this[k] = Number(e.target.value);
+          if (this.W > this.N) this.W = this.N;
+          if (this.R > this.N) this.R = this.N;
+          this.render();
+        };
+      });
+      $("controls-panel").querySelectorAll("[data-nwr-preset]").forEach((b) => {
+        b.onclick = () => {
+          const [n, w, r] = b.dataset.nwrPreset.split(",").map(Number);
+          this.N = n; this.W = w; this.R = r; this.render();
+        };
+      });
+    },
+    next() {}, prev() {}, seek() {},
+    reset() { stopPlayback(); this.N = 3; this.W = 2; this.R = 2; this.render(); },
+  };
+
+  /* ========================================================================
      TAB 6: S3 原生 CAS 无盘共识 vs Multi-Raft 账本实验室 (DIST-20)
      ======================================================================== */
 
@@ -3222,7 +3719,7 @@ const tab3 = {
     },
   };
 
-  const TABS = [tabStory, tab0, tab1, tab2, tab3, tab4, tab5, tab6, tab7];
+  const TABS = [tabStory, tabClock, tabCap, tabNwr, tab0, tab1, tab2, tab3, tab4, tab5, tab6, tab7];
 
   function currentTab() {
     return TABS[appState.tab];
@@ -3236,7 +3733,7 @@ const tab3 = {
     });
     // Support ?proto=3pc&step=2 deep link for the 2PC/3PC tab
     const q = window.__pgQuery;
-    if (appState.tab === 4 && q && q.get("proto") === "3pc" && Number(q.get("step") || 0) >= 2) {
+    if (appState.tab === 7 && q && q.get("proto") === "3pc" && Number(q.get("step") || 0) >= 2) {
       tab3.protocol = "3pc";
       tab3.step = 2;
     }
@@ -3312,9 +3809,9 @@ const tab3 = {
     }
     appState.traces = data;
     appState.tracesLoaded = true;
-    if (appState.tab === 7 && !tab6.userRanBrowser) {
+    if (appState.tab === 10 && !tab6.userRanBrowser) {
       tab6.loadPythonPreset(tab6.pyKey);
-    } else if (appState.tab === 8) {
+    } else if (appState.tab === 11) {
       tab7.step = Math.max(0, (data.tla?.[tab7.specKey]?.buggy?.trace?.length || 1) - 1);
       tab7.render();
     }
