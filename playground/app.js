@@ -5598,6 +5598,166 @@ const tab3 = {
     if (touched && typeof tab.render === "function") tab.render();
   }
 
+  /* -- Scene card: serialize the live SVG + knobs into a downloadable PNG --- */
+
+  function currentSceneCaption() {
+    const cap = $("stage-caption");
+    return cap && !cap.classList.contains("hidden") ? cap.textContent.trim() : "";
+  }
+
+  function serializeParams(idx, tab) {
+    const fields = TAB_STATE_FIELDS[idx] || [];
+    const parts = [];
+    fields.forEach((k) => {
+      let v = tab[k];
+      if (v === undefined || v === null) return;
+      if (k === "sel" && Array.isArray(v)) v = v.join(",");
+      if (k === "pick" && Array.isArray(v)) v = v.join("");
+      parts.push(`${k}=${typeof v === "boolean" ? (v ? "on" : "off") : v}`);
+    });
+    return parts.slice(0, 6).join(" · ");
+  }
+
+  function wrapTextLines(text, maxChars, maxLines) {
+    const lines = [];
+    let cur = String(text || "");
+    while (cur.length > maxChars && lines.length < maxLines) {
+      let cut = cur.slice(0, maxChars);
+      const lp = Math.max(cut.lastIndexOf("，"), cut.lastIndexOf("、"), cut.lastIndexOf(" "), cut.lastIndexOf("。"), cut.lastIndexOf("；"));
+      if (lp > maxChars * 0.4) cut = cut.slice(0, lp + 1);
+      lines.push(cut);
+      cur = cur.slice(cut.length);
+    }
+    if (cur) lines.push(cur + (cur.length > maxChars ? "…" : ""));
+    return lines.slice(0, maxLines);
+  }
+
+  function initSceneCardButton() {
+    const btn = $("scene-card-btn");
+    if (!btn) return;
+    btn.onclick = () => {
+      const stageSvg = document.querySelector("#stage-host svg");
+      if (!stageSvg) { btn.textContent = "无画面"; setTimeout(() => { btn.innerHTML = "&#128247; 存为卡片"; }, 1500); return; }
+
+      const idx = appState.tab;
+      const title = ($("stage-title")?.textContent || "手绘交互游乐场").trim();
+      const params = serializeParams(idx, currentTab());
+      const caption = currentSceneCaption();
+      const badgeTxt = `徽章 ${badgeCount()}/${Object.keys(BADGES).length}`;
+      const theme = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+      const css = getComputedStyle(document.documentElement);
+      const bg = css.getPropertyValue("--paper-bg").trim() || (theme === "dark" ? "#171923" : "#FCFBF7");
+      const ink = css.getPropertyValue("--ink").trim() || (theme === "dark" ? "#EAE6DC" : "#2B2D42");
+      const muted = css.getPropertyValue("--ink-muted").trim() || "#9AA3BC";
+      const accent = css.getPropertyValue("--amber-stroke").trim() || "#B45309";
+
+      // clone svg & inline size
+      const clone = stageSvg.cloneNode(true);
+      clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+      const vb = stageSvg.getAttribute("viewBox") || "0 0 780 470";
+      clone.setAttribute("viewBox", vb);
+      const vbW = parseFloat(vb.split(" ")[2]) || 780;
+      const vbH = parseFloat(vb.split(" ")[3]) || 470;
+
+      const svgText = new XMLSerializer().serializeToString(clone);
+      const svgB64 = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svgText)));
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const pad = 34;
+          const capLines = wrapTextLines(caption, 46, 3);
+          const capH = caption ? capLines.length * 20 + 18 : 0;
+          const headerH = 92;
+          const footerH = 44;
+          const cardW = Math.max(vbW + pad * 2, 620);
+          const cardH = headerH + vbH + 16 + capH + footerH + pad * 2;
+
+          const canvas = document.createElement("canvas");
+          const dpr = Math.min(2, window.devicePixelRatio || 1);
+          canvas.width = cardW * dpr;
+          canvas.height = cardH * dpr;
+          canvas.style.width = cardW + "px";
+          canvas.style.height = cardH + "px";
+          const ctx = canvas.getContext("2d");
+          ctx.scale(dpr, dpr);
+
+          // background
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, cardW, cardH);
+          // sketch border
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([]);
+          ctx.strokeRect(10, 10, cardW - 20, cardH - 20);
+
+          // title + subtitle
+          ctx.fillStyle = accent;
+          ctx.font = `800 22px "LXGW WenKai", "Kaiti SC", "STKaiti", "PingFang SC", sans-serif`;
+          ctx.fillText(title, pad, pad + 28);
+          ctx.fillStyle = muted;
+          ctx.font = `600 12.5px ui-monospace, "SF Mono", Menlo, monospace`;
+          const tabLabel = document.querySelectorAll(".tab-btn")[idx]?.querySelector(".tab-label")?.textContent?.trim() || `Tab ${idx + 1}`;
+          ctx.fillText(`分布式算法演进录 · ${tabLabel} · ${theme === "dark" ? "深色手账" : "浅色手账"}`, pad, pad + 52);
+
+          // stage svg
+          const sx = pad;
+          const sy = pad + headerH - 34;
+          const availW = cardW - pad * 2;
+          const scale = Math.min(availW / vbW, 1);
+          const dW = vbW * scale;
+          const dH = vbH * scale;
+          ctx.drawImage(img, sx + (availW - dW) / 2, sy, dW, dH);
+
+          // caption (plain text, no hype)
+          let cy = sy + dH + 8;
+          if (caption) {
+            ctx.fillStyle = ink;
+            ctx.font = `600 12px "PingFang SC", "Microsoft YaHei", sans-serif`;
+            capLines.forEach((ln) => { cy += 20; ctx.fillText(ln, pad, cy); });
+            cy += 18;
+          } else {
+            cy += 4;
+          }
+
+          // footer: knobs + badges + prompt
+          ctx.strokeStyle = muted;
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(pad, cy + 6);
+          ctx.lineTo(cardW - pad, cy + 6);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = muted;
+          ctx.font = `600 11.5px ui-monospace, "SF Mono", Menlo, monospace`;
+          ctx.fillText(params ? `参数 ${params}` : "默认参数", pad, cy + 28);
+          ctx.fillStyle = accent;
+          ctx.font = `800 12px "LXGW WenKai", "Kaiti SC", "PingFang SC", sans-serif`;
+          ctx.fillText(badgeTxt, cardW - pad - 120, cy + 28);
+
+          canvas.toBlob((blob) => {
+            if (!blob) { btn.textContent = "生成失败"; setTimeout(() => { btn.innerHTML = "&#128247; 存为卡片"; }, 1600); return; }
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `dist-alg-${tabLabel.replace(/\s+/g, "-").replace(/[\\/:*?"<>|]/g, "")}-${idx + 1}.png`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            btn.textContent = "已存 PNG";
+            setTimeout(() => { btn.innerHTML = "&#128247; 存为卡片"; }, 1600);
+          }, "image/png");
+        } catch (err) {
+          btn.textContent = "生成失败";
+          setTimeout(() => { btn.innerHTML = "&#128247; 存为卡片"; }, 1600);
+        }
+      };
+      img.onerror = () => { btn.textContent = "生成失败"; setTimeout(() => { btn.innerHTML = "&#128247; 存为卡片"; }, 1600); };
+      img.src = svgB64;
+    };
+  }
+
   function initShareButton() {
     const btn = $("share-link-btn");
     if (!btn) return;
@@ -5634,6 +5794,7 @@ const tab3 = {
     switchTab(initIdx);
     applyDeepState();
     initShareButton();
+    initSceneCardButton();
     updateBadgeChip();
     loadTraces();
   }
