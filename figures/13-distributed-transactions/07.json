@@ -35,7 +35,7 @@
       "id": "c_perc",
       "kind": "choice",
       "label": "岔路一/三：Percolator/TiDB 或 FoundationDB",
-      "detail": "同城 TSO/内存 OCC 极速；TiDB 兼顾 MySQL 生态，FDB 强在元数据底座"
+      "detail": "同城 TSO/内存 OCC 极速；TiDB 兼顾 MySQL 生态，FDB 强在元数据基础设施"
     },
     {
       "id": "c_span",
@@ -51,13 +51,48 @@
     }
   ],
   "edges": [
-    {"from": "q1", "to": "c_saga", "label": "是（跨服务/长流程）", "tone": "amber"},
-    {"from": "q1", "to": "q2", "label": "否（库内短事务）", "tone": "blue"},
-    {"from": "q2", "to": "c_calvin", "label": "是（预知读写集）", "tone": "purple"},
-    {"from": "q2", "to": "q3", "label": "否（交互式 SQL）", "tone": "green"},
-    {"from": "q3", "to": "c_perc", "label": "单地域 / 同城", "tone": "blue"},
-    {"from": "q3", "to": "c_span", "label": "跨洲多活", "tone": "green"},
-    {"from": "q3", "to": "a_bad", "label": "照搬经典 XA", "tone": "red"}
+    {
+      "from": "q1",
+      "to": "c_saga",
+      "label": "是（跨服务/长流程）",
+      "tone": "amber"
+    },
+    {
+      "from": "q1",
+      "to": "q2",
+      "label": "否（库内短事务）",
+      "tone": "blue"
+    },
+    {
+      "from": "q2",
+      "to": "c_calvin",
+      "label": "是（预知读写集）",
+      "tone": "purple"
+    },
+    {
+      "from": "q2",
+      "to": "q3",
+      "label": "否（交互式 SQL）",
+      "tone": "green"
+    },
+    {
+      "from": "q3",
+      "to": "c_perc",
+      "label": "单地域 / 同城",
+      "tone": "blue"
+    },
+    {
+      "from": "q3",
+      "to": "c_span",
+      "label": "跨洲多活",
+      "tone": "green"
+    },
+    {
+      "from": "q3",
+      "to": "a_bad",
+      "label": "照搬经典 XA",
+      "tone": "red"
+    }
   ],
   "note": "能放进单机或单分片解决的事务绝不拆成分布式事务；必须分布式时，优先选用成熟数据库与工作流引擎，切忌自研裸 2PC。"
 }

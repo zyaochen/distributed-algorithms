@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="752" viewBox="0 0 1300 752" role="img" aria-label="六大工业分布式事务架构对照：从 Percolator、Spanner 到 FoundationDB 与 Temporal" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, BlinkMacSystemFont, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="766" viewBox="0 0 1300 766" role="img" aria-label="六大工业分布式事务架构对照：从 Percolator、Spanner 到 FoundationDB 与 Temporal" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, BlinkMacSystemFont, sans-serif">
 <defs>
 <pattern id="dotgrid" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="11" cy="11" r="1.0" fill="#E7E1D3"/></pattern>
 <clipPath id="hc1"><rect x="30.0" y="100.0" width="1240.0" height="54.0" rx="8.0"/></clipPath>
 </defs>
-<rect x="0" y="0" width="1300" height="752" rx="12" fill="#FCFBF7" stroke="#DFD8C8" stroke-width="1.5"/>
-<rect x="10" y="10" width="1280" height="732" rx="8" fill="url(#dotgrid)" opacity="0.7"/>
+<rect x="0" y="0" width="1300" height="766" rx="12" fill="#FCFBF7" stroke="#DFD8C8" stroke-width="1.5"/>
+<rect x="10" y="10" width="1280" height="746" rx="8" fill="url(#dotgrid)" opacity="0.7"/>
 <path d="M 31.0 34.4 Q 533.3 31.2, 1035.6 33.8" fill="none" stroke="#FFE66D" stroke-width="13.7" stroke-linecap="round" opacity="0.52"/>
 <text x="34.0" y="38.0" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="700" fill="#2B2D42">六大工业分布式事务架构对照：从 Percolator、Spanner 到 FoundationDB 与 Temporal</text>
 <rect x="1154.3" y="18.0" width="111.7" height="26.0" rx="13.0" fill="#EDE9FE" fill-opacity="0.9"/><path d="M 1161.0 17.4 Q 1211.3 18.5, 1259.3 17.6 Q 1266.5 18.2, 1266.6 24.0 Q 1265.4 30.8, 1266.1 37.7 Q 1265.8 44.3, 1259.2 44.5 Q 1211.4 44.9, 1160.8 44.4 Q 1154.8 44.3, 1153.7 36.9 Q 1153.7 31.5, 1154.0 25.2 Q 1154.1 17.6, 1160.4 17.9" fill="none" stroke="#6D28D9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/><path d="M 1160.7 18.5 Q 1209.9 17.8, 1259.8 18.7 Q 1266.6 17.8, 1266.6 25.3 Q 1264.8 30.5, 1265.5 36.7 Q 1266.6 43.5, 1259.6 44.3 Q 1210.4 42.7, 1160.9 44.1 Q 1153.5 44.8, 1154.1 37.8 Q 1154.5 30.4, 1153.6 25.3 Q 1153.7 17.4, 1160.4 17.4" fill="none" stroke="#6D28D9" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
@@ -142,62 +142,63 @@
 <text x="1102.7" y="456.0" font-size="12.2" fill="#2B2D42">高争用跨区 OLTP、固定</text>
 <text x="1102.7" y="474.0" font-size="12.2" fill="#2B2D42">模板存储过程交易与金融</text>
 <text x="1102.7" y="492.0" font-size="12.2" fill="#2B2D42">撮合</text>
-<rect x="30.0" y="521.0" width="1240.0" height="78.0" rx="8.0" fill="#FFFFFF" fill-opacity="0.9"/><path d="M 38.1 520.6 Q 648.8 521.5, 1261.9 520.6 Q 1269.3 521.4, 1269.7 529.0 Q 1270.1 559.2, 1270.0 591.3 Q 1269.9 599.6, 1262.0 598.6 Q 650.5 599.7, 38.1 599.2 Q 29.9 599.6, 30.4 591.5 Q 30.6 561.3, 30.0 529.5 Q 30.2 521.3, 38.0 520.3" fill="none" stroke="#CFC7B6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/><path d="M 37.3 520.7 Q 648.4 520.7, 1262.4 521.6 Q 1270.4 521.8, 1269.5 529.7 Q 1268.7 560.1, 1269.9 591.6 Q 1270.8 599.7, 1262.1 599.0 Q 648.7 599.5, 37.5 599.5 Q 30.0 599.8, 29.6 590.4 Q 31.1 560.7, 29.2 529.6 Q 30.9 521.5, 37.8 520.2" fill="none" stroke="#CFC7B6" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
-<rect x="32.0" y="523.0" width="6" height="74.0" rx="3" fill="#475569" opacity="0.82"/>
+<rect x="30.0" y="521.0" width="1240.0" height="92.0" rx="8.0" fill="#FFFFFF" fill-opacity="0.9"/><path d="M 38.1 520.6 Q 648.8 521.5, 1261.9 520.6 Q 1269.3 521.4, 1269.7 529.0 Q 1270.1 566.2, 1270.0 605.3 Q 1269.9 613.6, 1262.0 612.6 Q 650.5 613.7, 38.1 613.2 Q 29.9 613.6, 30.4 605.5 Q 30.6 568.3, 30.0 529.5 Q 30.2 521.3, 38.0 520.3" fill="none" stroke="#CFC7B6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/><path d="M 37.3 520.7 Q 648.4 520.7, 1262.4 521.6 Q 1270.4 521.8, 1269.5 529.7 Q 1268.7 567.1, 1269.9 605.6 Q 1270.8 613.7, 1262.1 613.0 Q 648.7 613.5, 37.5 613.5 Q 30.0 613.8, 29.6 604.4 Q 31.1 567.7, 29.2 529.6 Q 30.9 521.5, 37.8 520.2" fill="none" stroke="#CFC7B6" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+<rect x="32.0" y="523.0" width="6" height="88.0" rx="3" fill="#475569" opacity="0.82"/>
 <text x="46.0" y="542.0" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.5" font-weight="700" fill="#334155">FoundationDB</text>
 <text x="46.0" y="561.0" font-size="11" fill="#5C6378">存算解耦 + 内存 OCC</text>
 <rect x="46.0" y="566.0" width="51.3" height="18" rx="9" fill="#F1F5F9" stroke="#475569" stroke-width="1"/><text x="71.6" y="578.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#334155">岔路三</text>
-<path d="M 206.0 527.4 C 205.6 548.8, 205.2 571.2, 206.1 593.4" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<path d="M 206.0 527.4 C 205.6 553.4, 205.2 580.6, 206.1 607.4" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="216.0" y="542.0" font-size="12.2" fill="#2B2D42">无状态 Proxy + 内存</text>
 <text x="216.0" y="560.0" font-size="12.2" fill="#2B2D42">Resolver 做 OCC 冲突检测</text>
 <text x="216.0" y="578.0" font-size="12.2" fill="#2B2D42">+ 顺序日志落盘</text>
-<path d="M 400.7 526.8 C 400.3 548.8, 399.2 571.2, 400.6 593.0" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<path d="M 400.7 526.8 C 400.3 553.4, 399.2 580.6, 400.6 607.0" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="410.2" y="542.0" font-size="12.2" fill="#2B2D42">Master/Sequencer 单</text>
 <text x="410.2" y="560.0" font-size="12.2" fill="#2B2D42">调分配 Read/Commit</text>
 <text x="410.2" y="578.0" font-size="12.2" fill="#2B2D42">Version（每秒百万级）</text>
-<path d="M 569.1 527.0 C 568.6 548.8, 569.9 571.2, 568.7 593.1" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<path d="M 569.1 527.0 C 568.6 553.4, 570.0 580.6, 568.7 607.1" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="579.1" y="542.0" font-size="12.2" fill="#2B2D42">严格可串行化（</text>
 <text x="579.1" y="560.0" font-size="12.2" fill="#2B2D42">Strict</text>
 <text x="579.1" y="578.0" font-size="12.2" fill="#2B2D42">Serializability）</text>
-<path d="M 721.1 526.6 C 720.8 548.8, 722.0 571.2, 720.7 593.5" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<path d="M 721.1 526.6 C 720.7 553.4, 722.1 580.6, 720.7 607.5" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="731.1" y="542.0" font-size="12.2" fill="#2B2D42">单域极低（数 ms）；</text>
 <text x="731.1" y="560.0" font-size="12.2" fill="#2B2D42">跨区受日志同步与中心</text>
 <text x="731.1" y="578.0" font-size="12.2" fill="#2B2D42">定序 RTT 约束</text>
-<path d="M 881.3 526.8 C 882.5 548.8, 881.9 571.2, 882.0 593.0" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<path d="M 881.3 526.8 C 882.6 553.4, 881.9 580.6, 882.0 607.0" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="891.6" y="542.0" font-size="12.2" fill="#2B2D42">事务硬限时 5 秒、大小限 10</text>
 <text x="891.6" y="560.0" font-size="12.2" fill="#2B2D42">MB；不直接提供 SQL 优化器</text>
-<path d="M 1092.4 526.6 C 1092.0 548.8, 1091.8 571.2, 1092.5 593.3" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
-<text x="1102.7" y="542.0" font-size="12.2" fill="#2B2D42">云存储元数据底座（如</text>
-<text x="1102.7" y="560.0" font-size="12.2" fill="#2B2D42">CloudKit）、Snowflake</text>
-<text x="1102.7" y="578.0" font-size="12.2" fill="#2B2D42">及多层 KV 内核</text>
-<rect x="30.0" y="607.0" width="1240.0" height="78.0" rx="8.0" fill="#FBF8F1" fill-opacity="0.9"/><path d="M 38.2 607.5 Q 648.8 606.0, 1261.8 607.6 Q 1270.0 607.0, 1269.5 615.6 Q 1268.9 645.7, 1269.8 677.6 Q 1269.8 685.6, 1262.5 685.0 Q 650.8 685.1, 38.2 685.1 Q 30.1 685.4, 29.8 677.5 Q 31.1 647.0, 29.6 615.2 Q 29.5 607.3, 37.6 606.5" fill="none" stroke="#CFC7B6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/><path d="M 37.8 606.6 Q 649.1 607.7, 1261.3 606.4 Q 1269.3 607.9, 1270.5 615.1 Q 1270.0 646.5, 1270.9 676.8 Q 1269.4 684.9, 1261.3 685.2 Q 649.2 686.2, 37.1 684.5 Q 29.5 684.2, 29.5 677.0 Q 30.1 646.7, 30.5 614.4 Q 29.6 607.1, 38.6 607.2" fill="none" stroke="#CFC7B6" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
-<rect x="32.0" y="609.0" width="6" height="74.0" rx="3" fill="#B45309" opacity="0.82"/>
-<text x="46.0" y="628.0" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.5" font-weight="700" fill="#78350F">Temporal / Seata</text>
-<text x="46.0" y="647.0" font-size="11" fill="#5C6378">Saga 工作流与 TCC 补偿</text>
-<rect x="46.0" y="652.0" width="51.3" height="18" rx="9" fill="#FEF3C7" stroke="#B45309" stroke-width="1"/><text x="71.6" y="664.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#78350F">岔路四</text>
-<path d="M 206.1 613.2 C 206.3 634.8, 205.1 657.2, 205.9 679.1" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
-<text x="216.0" y="628.0" font-size="12.2" fill="#2B2D42">事件溯源持久化执行引擎（</text>
-<text x="216.0" y="646.0" font-size="12.2" fill="#2B2D42">Temporal）或全局 XID 协</text>
-<text x="216.0" y="664.0" font-size="12.2" fill="#2B2D42">调（Seata TCC）</text>
-<path d="M 400.5 612.8 C 400.8 634.8, 400.1 657.2, 400.5 678.6" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
-<text x="410.2" y="628.0" font-size="12.2" fill="#2B2D42">无全局快照时钟；靠本</text>
-<text x="410.2" y="646.0" font-size="12.2" fill="#2B2D42">地分支状态机与 XID 幂</text>
-<text x="410.2" y="664.0" font-size="12.2" fill="#2B2D42">等表保序</text>
-<path d="M 569.3 613.3 C 569.8 634.8, 569.1 657.2, 569.4 679.3" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
-<text x="579.1" y="628.0" font-size="12.2" fill="#2B2D42">最终一致（ACD，放</text>
-<text x="579.1" y="646.0" font-size="12.2" fill="#2B2D42">弃隔离性）</text>
-<path d="M 721.3 612.6 C 722.1 634.8, 721.8 657.2, 720.6 679.4" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
-<text x="731.1" y="628.0" font-size="12.2" fill="#2B2D42">本地提交立刻返回，总</text>
-<text x="731.1" y="646.0" font-size="12.2" fill="#2B2D42">链路异步推进（秒级至</text>
-<text x="731.1" y="664.0" font-size="12.2" fill="#2B2D42">天级）</text>
-<path d="M 881.3 613.1 C 881.0 634.8, 881.8 657.2, 881.7 679.3" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
-<text x="891.6" y="628.0" font-size="12.2" fill="#2B2D42">业务必须手写正向与补偿逻辑，</text>
-<text x="891.6" y="646.0" font-size="12.2" fill="#2B2D42">并自补语义锁、空回滚与防悬</text>
-<text x="891.6" y="664.0" font-size="12.2" fill="#2B2D42">挂</text>
-<path d="M 1092.8 613.2 C 1091.9 634.8, 1093.2 657.2, 1092.4 678.7" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
-<text x="1102.7" y="628.0" font-size="12.2" fill="#2B2D42">电商下单履约、跨三方支</text>
-<text x="1102.7" y="646.0" font-size="12.2" fill="#2B2D42">付/航旅预订、多微服务</text>
-<text x="1102.7" y="664.0" font-size="12.2" fill="#2B2D42">长周期编排</text>
-<rect x="34.0" y="697.0" width="1232.0" height="34.5" rx="8.0" fill="#F7F3E8" fill-opacity="0.9"/><path d="M 41.3 696.9 Q 649.2 698.1, 1258.6 697.1 Q 1266.6 696.4, 1266.3 705.7 Q 1266.1 713.0, 1266.7 723.6 Q 1265.5 730.9, 1257.7 730.8 Q 650.7 731.5, 42.6 731.6 Q 34.0 732.0, 33.7 723.0 Q 34.4 713.2, 34.5 705.2 Q 34.6 696.5, 42.6 697.5" fill="none" stroke="#C7BEAA" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/><path d="M 41.8 697.4 Q 649.9 697.6, 1257.5 696.8 Q 1265.8 696.8, 1266.7 704.8 Q 1266.0 714.4, 1266.1 723.3 Q 1266.4 732.3, 1257.7 731.4 Q 648.6 731.9, 41.9 732.1 Q 34.3 732.4, 34.6 723.9 Q 35.6 715.5, 33.4 705.6 Q 33.7 696.3, 42.1 697.7" fill="none" stroke="#C7BEAA" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
-<text x="46.0" y="717.0" font-size="12.5" fill="#5C6378">注：跨区写延迟列依据 tools/sim.py txn 的统一模型（WAN RTT = 60 ms，Local RTT = 1 ms，TrueTime 2ε = 7 ms，Calvin 批处理 = 5 ms）核算。</text>
+<path d="M 1092.4 526.6 C 1092.0 553.4, 1091.7 580.6, 1092.5 607.3" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="1102.7" y="542.0" font-size="12.2" fill="#2B2D42">云存储元数据基础设施（</text>
+<text x="1102.7" y="560.0" font-size="12.2" fill="#2B2D42">如 CloudKit）、</text>
+<text x="1102.7" y="578.0" font-size="12.2" fill="#2B2D42">Snowflake 及多层 KV</text>
+<text x="1102.7" y="596.0" font-size="12.2" fill="#2B2D42">内核</text>
+<rect x="30.0" y="621.0" width="1240.0" height="78.0" rx="8.0" fill="#FBF8F1" fill-opacity="0.9"/><path d="M 38.2 621.5 Q 648.8 620.0, 1261.8 621.6 Q 1270.0 621.0, 1269.5 629.6 Q 1268.9 659.7, 1269.8 691.6 Q 1269.8 699.6, 1262.5 699.0 Q 650.8 699.1, 38.2 699.1 Q 30.1 699.4, 29.8 691.5 Q 31.1 661.0, 29.6 629.2 Q 29.5 621.3, 37.6 620.5" fill="none" stroke="#CFC7B6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/><path d="M 37.8 620.6 Q 649.1 621.7, 1261.3 620.4 Q 1269.3 621.9, 1270.5 629.1 Q 1270.0 660.5, 1270.9 690.8 Q 1269.4 698.9, 1261.3 699.2 Q 649.2 700.2, 37.1 698.5 Q 29.5 698.2, 29.5 691.0 Q 30.1 660.7, 30.5 628.4 Q 29.6 621.1, 38.6 621.2" fill="none" stroke="#CFC7B6" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+<rect x="32.0" y="623.0" width="6" height="74.0" rx="3" fill="#B45309" opacity="0.82"/>
+<text x="46.0" y="642.0" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="13.5" font-weight="700" fill="#78350F">Temporal / Seata</text>
+<text x="46.0" y="661.0" font-size="11" fill="#5C6378">Saga 工作流与 TCC 补偿</text>
+<rect x="46.0" y="666.0" width="51.3" height="18" rx="9" fill="#FEF3C7" stroke="#B45309" stroke-width="1"/><text x="71.6" y="678.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#78350F">岔路四</text>
+<path d="M 206.1 627.2 C 206.3 648.8, 205.1 671.2, 205.9 693.1" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="216.0" y="642.0" font-size="12.2" fill="#2B2D42">事件溯源持久化执行引擎（</text>
+<text x="216.0" y="660.0" font-size="12.2" fill="#2B2D42">Temporal）或全局 XID 协</text>
+<text x="216.0" y="678.0" font-size="12.2" fill="#2B2D42">调（Seata TCC）</text>
+<path d="M 400.5 626.8 C 400.8 648.8, 400.1 671.2, 400.5 692.6" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="410.2" y="642.0" font-size="12.2" fill="#2B2D42">无全局快照时钟；靠本</text>
+<text x="410.2" y="660.0" font-size="12.2" fill="#2B2D42">地分支状态机与 XID 幂</text>
+<text x="410.2" y="678.0" font-size="12.2" fill="#2B2D42">等表保序</text>
+<path d="M 569.3 627.3 C 569.8 648.8, 569.1 671.2, 569.4 693.3" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="579.1" y="642.0" font-size="12.2" fill="#2B2D42">最终一致（ACD，放</text>
+<text x="579.1" y="660.0" font-size="12.2" fill="#2B2D42">弃隔离性）</text>
+<path d="M 721.3 626.6 C 722.1 648.8, 721.8 671.2, 720.6 693.4" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="731.1" y="642.0" font-size="12.2" fill="#2B2D42">本地提交立刻返回，总</text>
+<text x="731.1" y="660.0" font-size="12.2" fill="#2B2D42">链路异步推进（秒级至</text>
+<text x="731.1" y="678.0" font-size="12.2" fill="#2B2D42">天级）</text>
+<path d="M 881.3 627.1 C 881.0 648.8, 881.8 671.2, 881.7 693.3" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="891.6" y="642.0" font-size="12.2" fill="#2B2D42">业务必须手写正向与补偿逻辑，</text>
+<text x="891.6" y="660.0" font-size="12.2" fill="#2B2D42">并自补语义锁、空回滚与防悬</text>
+<text x="891.6" y="678.0" font-size="12.2" fill="#2B2D42">挂</text>
+<path d="M 1092.8 627.2 C 1091.9 648.8, 1093.2 671.2, 1092.4 692.7" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
+<text x="1102.7" y="642.0" font-size="12.2" fill="#2B2D42">电商下单履约、跨三方支</text>
+<text x="1102.7" y="660.0" font-size="12.2" fill="#2B2D42">付/航旅预订、多微服务</text>
+<text x="1102.7" y="678.0" font-size="12.2" fill="#2B2D42">长周期编排</text>
+<rect x="34.0" y="711.0" width="1232.0" height="34.5" rx="8.0" fill="#F7F3E8" fill-opacity="0.9"/><path d="M 41.3 710.9 Q 649.2 712.1, 1258.6 711.1 Q 1266.6 710.4, 1266.3 719.7 Q 1266.1 727.0, 1266.7 737.6 Q 1265.5 744.9, 1257.7 744.8 Q 650.7 745.5, 42.6 745.6 Q 34.0 746.0, 33.7 737.0 Q 34.4 727.2, 34.5 719.2 Q 34.6 710.5, 42.6 711.5" fill="none" stroke="#C7BEAA" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/><path d="M 41.8 711.4 Q 649.9 711.6, 1257.5 710.8 Q 1265.8 710.8, 1266.7 718.8 Q 1266.0 728.4, 1266.1 737.3 Q 1266.4 746.3, 1257.7 745.4 Q 648.6 745.9, 41.9 746.1 Q 34.3 746.4, 34.6 737.9 Q 35.6 729.5, 33.4 719.6 Q 33.7 710.3, 42.1 711.7" fill="none" stroke="#C7BEAA" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+<text x="46.0" y="731.0" font-size="12.5" fill="#5C6378">注：跨区写延迟列依据 tools/sim.py txn 的统一模型（WAN RTT = 60 ms，Local RTT = 1 ms，TrueTime 2ε = 7 ms，Calvin 批处理 = 5 ms）核算。</text>
 </svg>

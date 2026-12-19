@@ -74,14 +74,14 @@ $$\text{Strict Serializability} = \text{Serializability (多对象原子隔离)}
 
 有没有一条中间道路，既不要求跨洲共识、允许分区期间继续本地读写，又能把用户肉眼可见的诡异倒退全挡在门外？二十年的探索最终沉淀出两层阶梯：以客户端会话为锚点的四大保证，以及以因果偏序为锚点的 Causal+ 一致性。
 
-### 2.1 Bayou 四大会话保证：用最低成本止住 80% 的体感毛刺
+### 2.1 Bayou 四大会话保证：用最低成本止住 80% 的感知延迟毛刺
 
 1994 年，施乐帕克研究中心（Xerox PARC）的 Douglas Terry 等人在构建弱一致移动数据库 Bayou 时，敏锐地发现普通用户在乎的往往不是「全人类同一毫秒看到同一版本」，而是「我自己的单次会话别精神分裂」 [[3]](https://dl.acm.org/doi/10.1109/PDIS.1994.331722)。他们在 PDIS 1994 论文里总结了四条至今仍是后端面试与架构设计必修课的会话保证（Session Guarantees）：
 
 - **读己之写（Read-Your-Writes, RYW）**：用户在同一会话中完成一次写入后，随后的读操作必须至少看到自己刚才的写入（或更新的版本）。经典反例是用户刚改完个人简介点保存，负载均衡把下一个刷新请求甩到还没同步完的只读从库，页面啪地弹回旧简介，用户以为保存失败又连点五次提交。
 - **单调读（Monotonic Reads, MR）**：如果用户已经读到了某个对象的版本 $`v_2`$，之后在同一会话里绝不能再读到比 $`v_2`$ 更旧的 $`v_1`$。否则刷新评论区时数字在 `12 -> 15 -> 11` 之间反复横跳，用户会怀疑自己穿越了。
 - **单调写（Monotonic Writes, MW）**：同一用户先后发起的两笔写操作 $`w_1`$ 与 $`w_2`$，在每一个副本上都必须按先 $`w_1`$ 后 $`w_2`$ 的顺序生效。想象一下你在代码库里先删掉一个旧函数再写同名新函数，如果异步复制让副本 B 先执行新写再执行删除，新函数就凭空人间蒸发了。
-- **写后读因果 / 写随读行（Writes-Follow-Reads, WFR）**：如果用户先读到了某条数据 $`x`$，再基于它写出 $`y`$，那么在所有副本上 $`x`$ 都必须先于 $`y`$ 生效。这正是防止 Carol「先见恭喜后见发帖」的直接护栏。
+- **写后读因果 / 写随读行（Writes-Follow-Reads, WFR）**：如果用户先读到了某条数据 $`x`$，再基于它写出 $`y`$，那么在所有副本上 $`x`$ 都必须先于 $`y`$ 生效。这正是防止 Carol「先见恭喜后见发帖」的直接保护机制。
 
 妙就妙在，这四条会话保证全部不需要全局共识。工程落地通常只需要两件轻武器：要么在客户端会话 Cookie / Token 里塞进一个「已见高水位版本号（Read/Write Set Version）」，每次发往任意只读副本时，若该副本的复制位点落后于客户端携带的水位，副本就稍等几十毫秒追平或自动转发回主库；要么直接按用户 ID 做会话粘滞路由（Sticky Session），把同一用户的短期读写固定落到同一个健康副本上。花小钱办大事，正是 Bayou 留给工业界最实用的遗产。
 
@@ -154,7 +154,7 @@ $$\begin{aligned}
 
 明白了并半格原理，我们亲手拆开四种最常用的基础 CRDT，看看工程师是如何把「非幂等、非单调」的日常操作（比如加一、减一、删除）改造成单调并半格的 [[11]](https://inria.hal.science/inria-00555588/document)。
 
-#### （1）G-Counter 与 PN-Counter：为什么不能直接发 `+1`
+#### （1）G-Counter 与 PN-Counter：为什么不能直接发 +1
 
 如果三个副本各存一个标量整数 `x = 5`，副本 A 和 B 都收到一次点赞加 1 变成 6，合并时如果取 `max(6, 6) = 6`，一次点赞就凭空消失了；如果取 `6 + 6 = 12`，那就彻底破坏了幂等律（重复同步一次就变成 24）。
 
@@ -271,7 +271,7 @@ G-Counter（Grow-Only Counter） 的解法巧妙到令人拍案：把单个标�
 
 对于跨欧美亚部署的在线业务，原生 Redis 主从复制要求所有写请求跨洋回源到唯一主节点，动辄吃下 150–250 ms 的写延迟；一旦跨洋海缆抖动，海外用户直接只读降级。Redis Enterprise 的 Active-Active Geo-Distribution（CRDB） 直接在 Redis 引擎层重写了一整套内置 CRDT 数据类型 [[17]](https://redis.io/docs/latest/operate/rs/databases/active-active/)：包括计数器（`INCRBY` 映射到 PN-Counter 语义）、字符串（LWW Register）、集合（Observed-Remove Set）、哈希表、有序集合（Sorted Set，对分数变动区分增量修改与全量覆写）以及 JSON 文档。
 
-它的精妙之处在于结合了因果向量时钟与服务器端可控副本集：因为参与多活的 Redis 数据中心数量是有限且受控的（通常 2 到十几个），CRDB 可以高效地在集群间交换矢量时钟并执行后台因果稳定性 GC，及时清理已经全员确认的 OR-Set 墓碑，防止内存数据库被元数据吃爆。同时文档也非常诚实地划清边界：凡是强依赖跨键事务或严格上限校验的指令（例如拿 `DECRBY` 当库存防超卖），用户不能指望 Active-Active 自动兜底。
+它的精妙之处在于结合了因果向量时钟与服务器端可控副本集：因为参与多活的 Redis 数据中心数量是有限且受控的（通常 2 到十几个），CRDB 可以高效地在集群间交换矢量时钟并执行后台因果稳定性 GC，及时清理已经全员确认的 OR-Set 墓碑，防止内存数据库被元数据吃爆。同时文档也非常诚实地划清边界：凡是强依赖跨键事务或严格上限校验的指令（例如拿 `DECRBY` 当库存防超卖），用户不能指望 Active-Active 自动备用保障。
 
 ### 6.2 Figma Multiplayer Engine：务实派的「去纯化」教科书
 
@@ -305,7 +305,7 @@ Figma 给所有工程师上了一堂价值连城的架构课：去中心化是�
 
 | 工业系统 / 开源库 | 底层范式与拓扑 | 核心数据结构与收敛算法 | 墓碑与元数据压缩手段 | 因果与定序机制 | 典型场景与主动放弃的能力 |
 |---|---|---|---|---|---|
-| **Redis Enterprise CRDB** [[17]](https://redis.io/docs/latest/operate/rs/databases/active-active/) | 跨洲多活双向异步复制（State/Op 混合） | Counter、OR-Set、LWW Register、Hash、Sorted Set、JSON | 靠有限数据中心全局矢量时钟做因果稳定性 GC | 矢量时钟 + LWW 兜底 | 跨洲低延迟缓存/会话/榜单；放弃跨键强不变量与防超卖 |
+| **Redis Enterprise CRDB** [[17]](https://redis.io/docs/latest/operate/rs/databases/active-active/) | 跨洲多活双向异步复制（State/Op 混合） | Counter、OR-Set、LWW Register、Hash、Sorted Set、JSON | 靠有限数据中心全局矢量时钟做因果稳定性 GC | 矢量时钟 + LWW 备用保障 | 跨洲低延迟缓存/会话/榜单；放弃跨键强不变量与防超卖 |
 | **Figma Multiplayer** [[18]](https://www.figma.com/blog/how-figmas-multiplayer-technology-works/) | 权威中心服务器 WebSocket 扇出（CRDT-Inspired） | 扁平 `ObjectID -> PropMap`（属性级 LWW）+ 分数索引树 | 中心服落盘后直接裁剪，零 P2P 墓碑膨胀 | 中心服线性定序 + 环路检测拦截 | 千人实时矢量设计画布；放弃纯 P2P 与长期离线多分叉 |
 | **Yjs** [[14]](https://dl.acm.org/doi/10.1145/2957276.2957310) [[20]](https://github.com/yjs/yjs) | 去中心化 / 任意网络中继（WebRTC/WS/本地库） | YATA 双向锚点序列 CRDT + Map / Array / XML | 连续键入合并为单 `Item` 块 + `DeleteSet` 区间压缩 | `(clientID, clock)` 状态向量 | 浏览器端高并发富文本/代码/白板协同；默认不保完整历史 DAG |
 | **Automerge (2.0+)** [[19]](https://github.com/automerge/automerge) | Local-First 离线优先 / Git 式分支合并 | 改进 RGA 文本 + 嵌套 JSON（Map/List/Counter） | Rust 列式压缩编码（Columnar），大幅压降磁盘与内存 | 完整变更历史 DAG + Lamport 时钟 | 跨端离线文档与版本审计回溯；保留全历史时内存略高于 Yjs |
@@ -349,7 +349,7 @@ python3 tools/sim.py crdt
 
 ## 八、选型与取舍：先画不变量红线，再挑一致性格子
 
-面对真实业务需求，最忌讳两种极端：一种是迷信强一致，给点赞计数、已读红点、购物车草稿全都套上跨洲 Raft 或两阶段提交，结果白白交出高昂延迟与分区雪崩；另一种则是迷信弱一致与 CRDT，把秒杀库存、余额扣款、唯一账号塞进多活异步复制里，上线第一天促销就被并发打穿库存与资金记录。
+面对真实业务需求，最忌讳两种极端：一种是迷信强一致，给点赞计数、已读红点、购物车草稿全都套上跨洲 Raft 或两阶段提交，结果白白交出高昂延迟与分区雪崩；另一种则是迷信弱一致与 CRDT，把秒杀库存、余额扣款、唯一账号塞进多活异步复制里，上线第一天促销就被并发压垮库存与资金记录。
 
 ![一致性模型与无冲突数据结构选型决策树：什么时候必须上共识，什么时候放心用 CRDT](assets/11-consistency-models-crdt/fig-07.svg)
 

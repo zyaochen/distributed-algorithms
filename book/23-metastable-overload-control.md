@@ -7,8 +7,8 @@
 - **共识协议守住了安全性（Safety），却对排队论引发的活性雪崩束手无策**：经典分布式算法证明的是「永不返回错误状态」，但只要真实服务靠近容量拐点且内部暗藏正反馈工作放大器，即便协议零 Bug，一次转瞬即逝的扰动也能将整个集群推入无法自愈的降解稳态 [[1]](https://doi.org/10.1145/3458336.3465286) [[2]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)。
 - **亚稳态故障（Metastable Failure）遵循「脆弱态 → 触发器 → 自维持回路」三段式力学**：系统在正常水位下表面全绿，却潜伏着重试风暴、缓存击穿、连接重建或 GC 塌陷等工作放大器；一旦瞬时触发器把延迟顶过超时线，放大后的有效负载仍超过降解容量，触发器退去后系统照样锁死在降解盆地 [[1]](https://doi.org/10.1145/3458336.3465286) [[2]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)。
 - **控制论与组合隔离四件套从四个切面掐断正反馈**：P2C + Peak EWMA 微秒级绕开亚健康慢节点 [[10]](https://doi.org/10.1109/71.963420) [[17]](https://twitter.github.io/finagle/guide/Clients.html)；Shuffle Sharding 用组合爆炸把单租户毒流量的全局爆炸半径压至近零 [[4]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/)；CoDel 盯驻留时间配合 LIFO 保活新鲜请求、速弃死包 [[9]](https://doi.org/10.1145/2208917.2209336)；基于 Little's Law 的 Vegas / Gradient2 自适应并发限制叠加 ≤10% Retry Budget 与 Full Jitter 退避在源头断环 [[3]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) [[11]](https://doi.org/10.1287/opre.9.3.383) [[14]](https://github.com/Netflix/concurrency-limits)。
-- **单纯扩容买机器治不好亚稳态，必须靠闭环卸载与源头节流**：加 30% 硬件冗余只是把悬崖略微右推，无法消灭正反馈环；在 `tools/sim.py metastable` 仿真中，无保护集群受 15 tick 尖峰触发后在 tick 120 队列堆积到 `11,987.8` 且永不自愈（`recovered_tick: null`），而启用自适应并发限制与 10% Retry Budget 后系统在 tick 35 便彻底恢复归零。
-- **五大工业体系在各自层级拼出了互补防线**：AWS 把 Shuffle Sharding 与 Full Jitter 做到极致 [[4]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/) [[6]](https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/)，Netflix 将 Vegas / Gradient2 搬进微服务并发控制 [[14]](https://github.com/Netflix/concurrency-limits)，Google SRE 用客户端节流把 503 拒单成本挡在门外 [[7]](https://sre.google/sre-book/handling-overload/) [[8]](https://sre.google/sre-book/addressing-cascading-failures/)，Meta 用亚稳态框架与自适应 LIFO CoDel 治理缓存与 RPC [[1]](https://doi.org/10.1145/3458336.3465286)，Envoy / Finagle 把 P2C Peak EWMA 与 Retry Budget 做成透明底座 [[16]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking) [[17]](https://twitter.github.io/finagle/guide/Clients.html)。
+- **单纯扩容买机器治不好亚稳态，必须靠完整链路卸载与源头节流**：加 30% 硬件冗余只是把悬崖略微右推，无法消灭正反馈环；在 `tools/sim.py metastable` 仿真中，无保护集群受 15 tick 尖峰触发后在 tick 120 队列堆积到 11,987.8 且永不自愈（`recovered_tick: null`），而启用自适应并发限制与 10% Retry Budget 后系统在 tick 35 便彻底恢复归零。
+- **五大工业体系在各自层级拼出了互补防线**：AWS 把 Shuffle Sharding 与 Full Jitter 做到极致 [[4]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/) [[6]](https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/)，Netflix 将 Vegas / Gradient2 搬进微服务并发控制 [[14]](https://github.com/Netflix/concurrency-limits)，Google SRE 用客户端节流把 503 拒单成本挡在门外 [[7]](https://sre.google/sre-book/handling-overload/) [[8]](https://sre.google/sre-book/addressing-cascading-failures/)，Meta 用亚稳态框架与自适应 LIFO CoDel 治理缓存与 RPC [[1]](https://doi.org/10.1145/3458336.3465286)，Envoy / Finagle 把 P2C Peak EWMA 与 Retry Budget 做成透明基础设施 [[16]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking) [[17]](https://twitter.github.io/finagle/guide/Clients.html)。
 
 ---
 
@@ -30,9 +30,9 @@ $$W = \frac{1}{\mu - \lambda} = \frac{1}{\mu(1 - \rho)}$$
 
 利用率 $`\rho`$ 从 0.50 爬到 0.80 时，延迟只涨 2.5 倍，一切看起来温顺可控；一旦 $`\rho`$ 越过 0.90 逼近 1.00，延迟垂直冲向无穷大。更致命的是，真实客户端并不是安静排队的理想泊松源——客户端有超时重发、缓存有过期回源、连接池有探活重连、运行时有垃圾回收。当延迟 $`W`$ 撞破超时线，原本用于提升可靠性的工程机制会集体倒戈，把瞬时拥堵放大成永动机式的持续过载。
 
-![过载与背压控制四代演进：从盲目重试到自适应闭环](assets/23-metastable-overload-control/fig-01.svg)
+![过载与背压控制四代演进：从盲目重试到自适应完整链路](assets/23-metastable-overload-control/fig-01.svg)
 
-过去二十多年，过载与背压控制历经四代演化：从早期静态令牌桶与盲目重试，到第二代 P2C Peak EWMA 与 CoDel / LIFO 队列治理，再到第三代 Shuffle Sharding 隔离、客户端节流与 Retry Budget，最终演进至以 Little's Law 与控制论闭环为核心的 Vegas / Gradient2 自适应并发限制与微秒级 Credit 背压。看懂这套武器库的第一步，是拆透幕后黑手——亚稳态故障的力学本质。
+过去二十多年，过载与背压控制历经四代演化：从早期静态令牌桶与盲目重试，到第二代 P2C Peak EWMA 与 CoDel / LIFO 队列治理，再到第三代 Shuffle Sharding 隔离、客户端节流与 Retry Budget，最终演进至以 Little's Law 与控制论完整链路为核心的 Vegas / Gradient2 自适应并发限制与微秒级 Credit 背压。看懂这套武器库的第一步，是拆透幕后黑手——亚稳态故障的力学本质。
 
 ---
 
@@ -72,13 +72,13 @@ OSDI 2022 的实证研究梳理了大量真实事故报告，发现把系统锁�
 
 ### 为什么多买 30% 机器治不好亚稳态
 
-面对这类事故，直觉反应往往是加机器扩容。但亚稳态力学指出：增加静态硬件冗余，只能略微抬高触发器需要跨越的势能垒，无法消灭脆弱态本身 [[1]](https://doi.org/10.1145/3458336.3465286)。哪怕给数据库扩容 3 倍，缓存命中率从 99% 跌到 90% 的 10 倍穿透或三层 27 倍重试照样能一击击穿。真正治本必须双管齐下：在前端靠智能路由与组合隔离打碎局部过载、压缩爆炸半径；在队列与准入层靠控制论闭环把正反馈增益死死摁在 1 以下，保证巨浪退去后系统能在几秒内自动滑回正常稳态。
+面对这类事故，直觉反应往往是加机器扩容。但亚稳态力学指出：增加静态硬件冗余，只能略微抬高触发器需要跨越的势能垒，无法消灭脆弱态本身 [[1]](https://doi.org/10.1145/3458336.3465286)。哪怕给数据库扩容 3 倍，缓存命中率从 99% 跌到 90% 的 10 倍穿透或三层 27 倍重试照样能一击击穿。真正治本必须双管齐下：在前端靠智能路由与组合隔离打碎局部过载、压缩爆炸半径；在队列与准入层靠控制论完整链路把正反馈增益死死摁在 1 以下，保证巨浪退去后系统能在几秒内自动滑回正常稳态。
 
 ---
 
 ## 控制论破局四件套：路由、隔离、队列与自适应背压
 
-当协议层与单机优化走到尽头，分布式系统必须借用排队论、组合数学与经典控制论，从路由、隔离、队列和并发闭环四个层面重塑防御。
+当协议层与单机优化走到尽头，分布式系统必须借用排队论、组合数学与经典控制论，从路由、隔离、队列和并发完整链路四个层面重塑防御。
 
 ### 第一件套：负载均衡从随机轮询到 P2C + Peak EWMA
 
@@ -104,13 +104,13 @@ $$\text{Cost}_i = \text{PeakEWMA}_i \times (\text{in\_flight}_i + 1)$$
 
 ### 第二件套：爆炸半径隔离与 Shuffle Sharding 组合魔法
 
-P2C + Peak EWMA 能绕开单台病机，却防不住多租户场景下的「有毒请求（Poison Pill）」：若 1,000 个租户共享 32 台 Worker，1 个毒租户持续发畸形查询或流量洪峰，共享池下 32 台机器几秒内全军覆没，其余 999 个无辜租户遭受 100% 连坐。若把 32 台硬切成 8 个 4 机静态物理分片，爆炸半径虽降到 $`1/8 = 12.5\%`$，但仍有约 125 个租户彻底陪葬。
+P2C + Peak EWMA 能绕开单台病机，却防不住多租户场景下的「有毒请求（Poison Pill）」：若 1,000 个租户共享 32 台 Worker，1 个毒租户持续发畸形查询或流量洪峰，共享池下 32 台机器几秒内全军覆没，其余 999 个无辜租户遭受 100% 连带受波及。若把 32 台硬切成 8 个 4 机静态物理分片，爆炸半径虽降到 $`1/8 = 12.5\%`$，但仍有约 125 个租户彻底连带失效。
 
 AWS 在 Amazon Builders' Library 中公开了其支撑 Route 53 与 Hyperplane 的组合隔离方案——洗牌分片（Shuffle Sharding）[[4]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/)：不硬切物理小池，而是为每个租户从 $`N = 32`$ 台 Worker 中随机抽取 $`k = 4`$ 台，构成租户专属虚拟分片。组合空间瞬间爆炸至：
 
 $$\binom{32}{4} = \frac{32 \times 31 \times 30 \times 29}{24} = 35{,}960$$
 
-一分钱硬件没加，8 个物理分片摇身变成 35,960 个虚拟分片。当毒租户 T0 把自己名下 4 台 Worker 彻底打穿时，另一正常租户恰好与之重叠 $`x`$ 台的概率严格服从超几何分布【示意】：
+一分钱硬件没加，8 个物理分片摇身变成 35,960 个虚拟分片。当毒租户 T0 把自己名下 4 台 Worker 彻底压垮时，另一正常租户恰好与之重叠 $`x`$ 台的概率严格服从超几何分布【示意】：
 
 $$P(X = x) = \frac{\binom{4}{x}\binom{28}{4-x}}{\binom{32}{4}}$$
 
@@ -118,7 +118,7 @@ $$P(X = x) = \frac{\binom{4}{x}\binom{28}{4-x}}{\binom{32}{4}}$$
 
 - **零交集（$`x = 0`$）**：$`\frac{20{,}475}{35{,}960} \approx 56.94\%`$，近六成租户完全不受波及。
 - **重叠 1 台（$`x = 1`$）**：$`\frac{13{,}104}{35{,}960} \approx 36.44\%`$，手握 3 台健康 Worker，靠客户端 P2C 或健康检查毫秒绕开中毒单机。
-- **重叠 2 台（$`x = 2`$）**：$`\frac{2{,}268}{35{,}960} \approx 6.31\%`$，仍有 2 台健康节点兜底。
+- **重叠 2 台（$`x = 2`$）**：$`\frac{2{,}268}{35{,}960} \approx 6.31\%`$，仍有 2 台健康节点备用保障。
 - **重叠 3 台（$`x = 3`$）**：$`\frac{112}{35{,}960} \approx 0.31\%`$，仍剩 1 台存活节点保底。
 - **全部 4 台完全撞车（$`x = 4`$）**：$`\frac{1}{35{,}960} \approx 0.0028\%`$，彻底击穿概率压低到十万分之三以内。
 
@@ -201,11 +201,11 @@ $$P_{\text{reject}} = \max\left(0,\; \frac{\text{requests} - K \cdot \text{accep
 
 作为亚稳态故障理论的策源地 [[1]](https://doi.org/10.1145/3458336.3465286) [[2]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)，Meta 在 Memcache / TAO 与 Thrift 网格中把两大核心放大器按死：缓存层借 Lease Token 租约把热键失效后的百倍并发回源合并成单次回源，彻底堵住缓存冷启动穿透；Thrift / Proxygen 服务端全面落地 Adaptive LIFO CoDel，并常态化借助故障注入压测主动探测脆弱态边界，在真正大促前提前暴露隐含正反馈。
 
-### Envoy 与 Twitter Finagle：把 P2C Peak EWMA 与 Retry Budget 做成透明底座
+### Envoy 与 Twitter Finagle：把 P2C Peak EWMA 与 Retry Budget 做成透明基础设施
 
-Twitter Finagle 与云原生 Service Mesh 底座 Envoy / Linkerd 将通用背压武器彻底下沉到业务代码无感的代理层 [[16]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking) [[17]](https://twitter.github.io/finagle/guide/Clients.html) [[18]](https://linkerd.io/2-edge/features/load-balancing/)：Finagle 与 Linkerd 默认提供 P2C + Peak EWMA，Envoy 提供 P2C Least Request、离群摘除以及声明式 `retry_budget`（默认 `budget_percent` 与 `min_retry_concurrency`），让整片集群无需改一行应用代码即可统一戴上 10% 重试紧箍咒。
+Twitter Finagle 与云原生 Service Mesh 基础设施 Envoy / Linkerd 将通用背压武器彻底下沉到业务代码无感的代理层 [[16]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking) [[17]](https://twitter.github.io/finagle/guide/Clients.html) [[18]](https://linkerd.io/2-edge/features/load-balancing/)：Finagle 与 Linkerd 默认提供 P2C + Peak EWMA，Envoy 提供 P2C Least Request、离群摘除以及声明式 `retry_budget`（默认 `budget_percent` 与 `min_retry_concurrency`），让整片集群无需改一行应用代码即可统一戴上 10% 重试紧箍咒。
 
-| 体系 / 底座 | 核心算法与代表机制 | 掐断正反馈的关键层级 | 典型调参陷阱与工程代价 |
+| 体系 / 基础设施 | 核心算法与代表机制 | 掐断正反馈的关键层级 | 典型调参陷阱与工程代价 |
 |---|---|---|---|
 | AWS（Builders' Library）[[3]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) [[4]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/) | Shuffle Sharding + Cell 物理分舱 + Full Jitter + SDK 重试令牌桶 | 入口租户路由隔离 + 客户端退避打散 | 需较大 Worker 池（通常 ≥16–32 台）与状态外置，路由层须感知分片映射 |
 | Netflix（`concurrency-limits`）[[14]](https://github.com/Netflix/concurrency-limits) [[15]](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/adaptive_concurrency_filter) | Little's Law 自适应并发（AIMD / Vegas / Gradient2）+ 周期 minRTT 校准 | 服务端入口并发准入控制（防排长队） | 多跳服务串联开启易控制环振荡；低 QPS 场景下 RTT 采样噪声偏大 |
@@ -257,14 +257,14 @@ python3 tools/sim.py metastable
 
 ### 实验一：15 tick 短尖峰如何制造永久性亚稳态死锁
 
-仿真中服务恒定容量为 `100.0 req/tick`，正常稳态外部负载仅 `68.0 req/tick`（留有 32% 富余容量）。全流程运行 120 个 tick，只在 `tick 15..29` 这 15 个 tick 注入 `135.0 req/tick` 瞬时尖峰；从 `tick 30` 起外部流量彻底回落至 `68.0 req/tick`。队列超时阈值设为 `40.0`：超出 40 的排队请求发生超时并触发客户端重试。
+仿真中服务恒定容量为 `100.0 req/tick`，正常稳态外部负载仅 `68.0 req/tick`（留有 32% 富余容量）。全流程运行 120 个 tick，只在 `tick 15..29` 这 15 个 tick 注入 `135.0 req/tick` 瞬时尖峰；从 `tick 30` 起外部流量彻底回落至 `68.0 req/tick`。队列超时阈值设为 40.0：超出 40 的排队请求发生超时并触发客户端重试。
 
-- **无保护组（`without_protection_retry_storm`）**：尖峰期每个 tick 净增 35 个排队请求，两三个 tick 后队列立刻冲破 40，点燃了无预算重试放大器（超时按 `1.45` 倍生成重试积压并无上限回灌）。待 `tick 30` 尖峰完全消失、外部流量降回 `68.0` 时，队列仍远在 40 之上，`retry_backlog` 死死顶在 `140.0` 上限，导致有效入流高达 `68.0 + 140.0 = 208.0 req/tick`，超过 `100.0` 容量两倍有余。于是直到 `tick 120`，队列一路飙升到 `11,987.8`（`post_trigger_peak_queue: 11987.8`），`trapped_in_metastable_state: true`，`recovered_tick: null`，彻底锁死在降解盆地里永不自愈。
-- **自适应限流 + 10% 重试预算组（`with_adaptive_limit_and_retry_budget`）**：施加完全相同的 15 tick 尖峰，但入口自适应并发限流将准入压在 `capacity * 0.96 = 96.0` 以内（超额速拒，不让队列越过超时线），同时 Retry Budget 将重试严格封顶在基础入流的 `10%`。整个尖峰期系统稳吃近 96% 有效吞吐，完全呼应 SEDA（SOSP 2001）提出的「过载平顶高原」理想曲线 [[20]](https://doi.org/10.1145/502034.502057)；尖峰一退，`tick 35` 起峰值队列即归零（`post_trigger_peak_queue: 0.0`），在 `recovered_tick: 35` 彻底恢复并保持 `0.0` 至 `tick 120`（`trapped_in_metastable_state: false`）。
+- **无保护组（`without_protection_retry_storm`）**：尖峰期每个 tick 净增 35 个排队请求，两三个 tick 后队列立刻冲破 40，点燃了无预算重试放大器（超时按 1.45 倍生成重试积压并无上限回灌）。待 `tick 30` 尖峰完全消失、外部流量降回 68.0 时，队列仍远在 40 之上，`retry_backlog` 死死顶在 140.0 上限，导致有效入流高达 `68.0 + 140.0 = 208.0 req/tick`，超过 100.0 容量两倍有余。于是直到 `tick 120`，队列一路飙升到 11,987.8（`post_trigger_peak_queue: 11987.8`），`trapped_in_metastable_state: true`，`recovered_tick: null`，彻底锁死在降解盆地里永不自愈。
+- **自适应限流 + 10% 重试预算组（`with_adaptive_limit_and_retry_budget`）**：施加完全相同的 15 tick 尖峰，但入口自适应并发限流将准入压在 `capacity * 0.96 = 96.0` 以内（超额速拒，不让队列越过超时线），同时 Retry Budget 将重试严格封顶在基础入流的 10%。整个尖峰期系统稳吃近 96% 有效吞吐，完全呼应 SEDA（SOSP 2001）提出的「过载平顶高原」理想曲线 [[20]](https://doi.org/10.1145/502034.502057)；尖峰一退，`tick 35` 起峰值队列即归零（`post_trigger_peak_queue: 0.0`），在 `recovered_tick: 35` 彻底恢复并保持 0.0 至 `tick 120`（`trapped_in_metastable_state: false`）。
 
 ### 实验二：32 机 Shuffle Sharding 爆炸半径实测
 
-仿真在 32 台 Worker、每租户随机抽 4 台的配置下生成 1,000 个租户（虚拟分片总数 `35,960`），令 1 个毒租户彻底打死其名下 4 台 Worker。在受检的其余 `999` 个租户中，仅 `1` 个租户因 4 台全撞而被完全击穿（对比共享池下 `100.0%` 全员瘫痪），而与毒租户零交集的租户占比达 `59.0%`，落在超几何理论值 $`56.94\%`$ 的正常蒙特卡洛抽样区间内。读者可传入不同 `--seed` 参数复跑验证，隔离红利始终稳如磐石。
+仿真在 32 台 Worker、每租户随机抽 4 台的配置下生成 1,000 个租户（虚拟分片总数 35,960），令 1 个毒租户彻底打死其名下 4 台 Worker。在受检的其余 999 个租户中，仅 1 个租户因 4 台全撞而被完全击穿（对比共享池下 100.0% 全员瘫痪），而与毒租户零交集的租户占比达 59.0%，落在超几何理论值 $`56.94\%`$ 的正常蒙特卡洛抽样区间内。读者可传入不同 `--seed` 参数复跑验证，隔离红利始终稳如磐石。
 
 ---
 
@@ -277,7 +277,7 @@ python3 tools/sim.py metastable
 ### 按主导放大器挑选首选防线
 
 1. **重试风暴为主**：首选单层重试规范 + ≤10% Retry Budget + Full Jitter 退避 + 客户端自适应节流，把跨层放大倍数从指数级硬压到 $`\le 1.1\times`$。
-2. **缓存失效穿透为主**：仅限流网关救不了数据库，必须在缓存与存储交界处部署 Singleflight / Lease 回源合并、概率提前刷新与过期兜底缓存，压平回源尖刺。
+2. **缓存失效穿透为主**：仅限流网关救不了数据库，必须在缓存与存储交界处部署 Singleflight / Lease 回源合并、概率提前刷新与过期备用保障缓存，压平回源尖刺。
 3. **连接重连 / TLS 握手风暴为主**：拉长合理空闲连接复用周期、对建连速率独立令牌桶限流、启用 TLS Session Resumption，并让健康检查超时比业务超时更宽容。
 4. **慢节点拖尾或 GC 塌陷为主**：前端上 P2C + Peak EWMA 绕开亚健康单机，服务端上 LIFO + CoDel + Vegas / Gradient2 控死在途对象总量，切断 Full GC 燃料。
 

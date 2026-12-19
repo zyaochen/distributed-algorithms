@@ -1,6 +1,6 @@
 # DIST-17｜大规模集群与前沿｜拜占庭容错的复活：两将军、PBFT、Tendermint 与 HotStuff
 
-> 前面十六章讨论的所有算法——从 Paxos、Raft 到 2PC 与 Chandy-Lamport 快照——都站在一份隐含契约之上：节点可能崩溃、卡顿或断网，但绝不会伪造消息、两头撒谎。一旦撕掉这层假设，让集群混进既能沉默又能精准造谣的「叛徒」，为什么副本数必须从 $`2f+1`$ 跳涨到 $`3f+1`$，又为什么在学术界冬眠了十七年的拜占庭容错（BFT），能在近十年把视图切换从 $`O(N^3)`$ 砍回线性 $`O(N)`$ 并跑出十万级吞吐？读完本章，你能从第一性原理看清 PBFT、Tendermint、HotStuff、DAG-BFT、Hyperledger Fabric 与 Ethereum Gasper 的代际因果，在分布式系统评审会上准确划出 CFT 与 BFT 的信任边界，不再为伪需求买单。
+> 前面十六章讨论的所有算法——从 Paxos、Raft 到 2PC 与 Chandy-Lamport 快照——都站在一份隐含约定之上：节点可能崩溃、卡顿或断网，但绝不会伪造消息、两头撒谎。一旦撕掉这层假设，让集群混进既能沉默又能精准造谣的「叛徒」，为什么副本数必须从 $`2f+1`$ 跳涨到 $`3f+1`$，又为什么在学术界冬眠了十七年的拜占庭容错（BFT），能在近十年把视图切换从 $`O(N^3)`$ 砍回线性 $`O(N)`$ 并跑出十万级吞吐？读完本章，你能从第一性原理看清 PBFT、Tendermint、HotStuff、DAG-BFT、Hyperledger Fabric 与 Ethereum Gasper 的代际因果，在分布式系统评审会上准确划出 CFT 与 BFT 的信任边界，不再为伪需求买单。
 
 ## 核心结论
 
@@ -35,7 +35,7 @@ Gray 用简洁的数学归纳法终结了这场拉锯：假设存在能在有限
 
 ### 2. 1982 年的拜占庭将军：为什么改名自一座灭亡的帝国
 
-现实中把研究团队逼进这个坑的其实是美国航空航天局（NASA）资助的 SRI 国际研究院容错飞控计算机项目（SIFT）。上世纪七十年代末，Marshall Pease、Robert Shostak 和 Leslie Lamport 在研究多机热备航电系统时发现：一块坏掉的时钟芯片或电压漂移的电路板未必老实宕机，它可能在临界电平下让总线左侧处理器读到 `1`、右侧处理器读到 `0`。这种对不同观察者呈现不同状态的任意故障，后来被称为 equivocation（模棱两可 / 两头撒谎）。
+现实中把研究团队逼进这个坑的其实是美国航空航天局（NASA）资助的 SRI 国际研究院容错飞控计算机项目（SIFT）。上世纪七十年代末，Marshall Pease、Robert Shostak 和 Leslie Lamport 在研究多机热备航电系统时发现：一块坏掉的时钟芯片或电压漂移的电路板未必老实宕机，它可能在临界电平下让总线左侧处理器读到 1、右侧处理器读到 0。这种对不同观察者呈现不同状态的任意故障，后来被称为 equivocation（模棱两可 / 两头撒谎）。
 
 1980 年，三人在 JACM 发表了奠基论文《Reaching Agreement in the Presence of Faults》，首次在口头消息模型下证出 $`3f+1`$ 下界 [[2]](https://lamport.azurewebsites.net/pubs/reaching.pdf)。不过该文满纸抽象的「处理器」与「交互一致性」，读者寥寥。深谙讲故事之道的 Lamport（我们在 [DIST-04](./04-paxos-origins.md) 见过他为 Paxos 编造希腊议会的执念）决定套上一层军事故事外衣，并在 1982 年将重写版发到 ACM TOPLAS [[3]](https://lamport.azurewebsites.net/pubs/byz.pdf)。
 
@@ -139,13 +139,13 @@ PBFT 将时间划分为递增的视图（View）$`v = 0, 1, 2, \dots`$，每视�
 
 1. **把 View Change 揉进常规出块轮次**：取消长期固定主节点，改按质押权重做确定性轮询，每个高度甚至每轮都自动切换提议者（Proposer）。当前提议者失联或超时后，诚实节点直接对 `nil` 投票并顺滑滑入 `round + 1` 换下一任提议者，既消除了独立的 $`O(N^3)`$ `New-View` 巨包，也抑制了单主审查交易 [[10]](https://arxiv.org/abs/1807.04938)。
 2. **两阶段 Gossip 投票与 Polka 锁定**：每轮提议者广播 `Proposal`，验证者经 P2P Gossip 互发 `Prevote`（对应 `Prepare`）与 `Precommit`（对应 `Commit`）。同一轮收集超 $`2/3`$ 权重的针对区块 $`B`$ 的 `Prevote` 即形成一个 `Polka`，节点随即将本地锁 `lockedValue` 锁在 $`B`$ 上并投 `Precommit(B)`；任何诚实节点收齐超 $`2/3`$ 权重 `Precommit(B)` 即刻达成单块确定性终局（通常 1 至 6 秒）。
-3. **补齐防活锁解锁规则与 ABCI 解耦**：初版 Tendermint 曾面临「节点锁死在旧块上、新提议者不知情引发僵持」的活锁漏洞；2018 年正式论文通过引入 `validValue`/`validRound` 并允许提议者附带更高轮次 Polka 证明解锁旧锁，在形式化证明上彻底闭环活性 [[10]](https://arxiv.org/abs/1807.04938)。同时，它用 ABCI 接口把共识内核与应用层彻底解耦，任何语言编写的状态机都能直接挂载 [[11]](https://github.com/cometbft/cometbft)。
+3. **补齐防活锁解锁规则与 ABCI 解耦**：初版 Tendermint 曾面临「节点锁死在旧块上、新提议者不知情引发僵持」的活锁漏洞；2018 年正式论文通过引入 `validValue`/`validRound` 并允许提议者附带更高轮次 Polka 证明解锁旧锁，在形式化证明上彻底完整链路活性 [[10]](https://arxiv.org/abs/1807.04938)。同时，它用 ABCI 接口把共识内核与应用层彻底解耦，任何语言编写的状态机都能直接挂载 [[11]](https://github.com/cometbft/cometbft)。
 
 CometBFT 的主要局限也很清晰：全员 Gossip 投票依然是 $`O(N^2)`$，活跃验证者规模通常锁定在 100 至 200 台；且在无巨型切主证据包的前提下，换主环节依赖显式超时等待，无法做到完全由真实 RTT 驱动的乐观响应性（Optimistic Responsiveness）。
 
 ### 3. 第二代复活：HotStuff——多加一轮投票，反而把切主压回线性 O(N)
 
-2019 年，Maofan Yin、Dahlia Malkhi、Michael K. Reiter、Guy Golan Gueta 与 Ittai Abraham 在 ACM PODC 发表了里程碑论文 HotStuff [[12]](https://arxiv.org/abs/1803.05069)，旋即被 Libra/Diem 与后来的 Aptos 选为核心共识底座。
+2019 年，Maofan Yin、Dahlia Malkhi、Michael K. Reiter、Guy Golan Gueta 与 Ittai Abraham 在 ACM PODC 发表了里程碑论文 HotStuff [[12]](https://arxiv.org/abs/1803.05069)，旋即被 Libra/Diem 与后来的 Aptos 选为核心共识基础设施。
 
 HotStuff 给分布式算法设计上了一堂反直觉大课：**从两阶段改成三阶段，为什么反而让切主复杂度从 $`O(N^3)`$ 暴跌到线性 $`O(N)`$，还同时保住了乐观响应性？**
 
@@ -224,7 +224,7 @@ EuroSys 2018 的 Hyperledger Fabric 反其道而行之，将流水线改造成�
 
 在同源现代 BFT 里，各家补丁同样直指线上痛点：AptosBFT（`aptos-labs/aptos-core`）在 Jolteon 两链骨架上叠加了 Pacemaker 起搏器（靠超时证书 TC 快速对齐轮次）、链上信誉选主（降低慢节点/离线节点轮值概率）以及吸收 Narwhal 思想的 Quorum Store（剥离批次数据广播与共识提案）[[13]](https://arxiv.org/abs/2106.10362) [[15]](https://github.com/aptos-labs/aptos-core)；CometBFT 则借 ABCI++ 的 `VoteExtensions` 让验证者在共识投票里顺带承载预言机数据与跨链证明 [[11]](https://github.com/cometbft/cometbft)。
 
-最后必须点破一个 CFT 工程师转向 BFT 时最容易踩爆的运维反差：在 Raft / Paxos 集群里，哪怕主备切换脚本因心跳抖动短暂拉起两个重叠进程，任期号和日志匹配机制也能安全兜底。但在带罚没机制的 BFT 验证者节点上，绝对禁止裸配双活热备（【示意】反例：两台机器共享同一把验证者签名私钥，一旦心跳误判同时拉起，在同一高度同一轮次对先后看到的两个区块分别签字，在协议眼里完全等同于蓄意双签叛徒，瞬间触发 Slashing 没收保证金并踢出集群）。生产级 BFT 验证者必须依赖带持久化防双签高水位锁的远程签名机（HSM/KMS），在物理层死守「同一高度同轮绝不二签」。
+最后必须点破一个 CFT 工程师转向 BFT 时最容易踩爆的运维反差：在 Raft / Paxos 集群里，哪怕主备切换脚本因心跳抖动短暂拉起两个重叠进程，任期号和日志匹配机制也能安全备用保障。但在带罚没机制的 BFT 验证者节点上，绝对禁止裸配双活热备（【示意】反例：两台机器共享同一把验证者签名私钥，一旦心跳误判同时拉起，在同一高度同一轮次对先后看到的两个区块分别签字，在协议眼里完全等同于蓄意双签叛徒，瞬间触发 Slashing 没收保证金并踢出集群）。生产级 BFT 验证者必须依赖带持久化防双签高水位锁的远程签名机（HSM/KMS），在物理层死守「同一高度同轮绝不二签」。
 
 ---
 
@@ -274,8 +274,8 @@ python3 tools/sim.py bft
 
 逐列读懂这组数字背后的三层工程含义：
 
-1. **`guaranteed_honest_witnesses` 恒为 `1`——走钢丝般的数学紧下界**：随着 $`f`$ 从 1 增至 3，最小节点数 $`N = 3f+1`$ 依次取 `4`、`7`、`10`，法定人数 $`Q = 2f+1`$ 依次为 `3`、`5`、`7`，任意双法定人数的最小交集 `min_overlap`（$`2Q - N`$）依次为 `2`、`3`、`4`。扣除潜伏其中的全部 $`f`$ 个叛徒后，必为诚实的证人数恒定卡在 `1`。哪怕总节点少 1 台退到 $`N = 3f`$，最坏交集里叛徒就能占满全部名额，诚实证人瞬间归零。
-2. **从 `16 倍` 到 `100 倍` 再到 `10,000 倍` 的立方悬崖**：对比 `pbft_view_change_msgs_order`（$`N^3`$ 阶）与 `hotstuff_view_change_msgs_order`（$`N`$ 阶）。$`N=4`$ 时为 `64` 比 `4`（16 倍）；$`N=7`$ 时拉大至 `343` 比 `7`（49 倍）；等到了 $`N=10`$，PBFT 已冲上 `1000`，HotStuff 仅为 `10`（100 倍）。若外推到如今常见的 $`N=100`$ 跨洲验证者网络（【示意】测算），PBFT 切主阶数飙至 `1,000,000`，而 HotStuff 仍停在 `100`——整整四个数量级的通信鸿沟，量化解释了 PBFT 的 20 节点天花板与 HotStuff 的百节点破局。
+1. **`guaranteed_honest_witnesses` 恒为 1——走钢丝般的数学紧下界**：随着 $`f`$ 从 1 增至 3，最小节点数 $`N = 3f+1`$ 依次取 4、7、10，法定人数 $`Q = 2f+1`$ 依次为 3、5、7，任意双法定人数的最小交集 `min_overlap`（$`2Q - N`$）依次为 2、3、4。扣除潜伏其中的全部 $`f`$ 个叛徒后，必为诚实的证人数恒定卡在 1。哪怕总节点少 1 台退到 $`N = 3f`$，最坏交集里叛徒就能占满全部名额，诚实证人瞬间归零。
+2. **从 16 倍 到 100 倍 再到 10,000 倍 的立方悬崖**：对比 `pbft_view_change_msgs_order`（$`N^3`$ 阶）与 `hotstuff_view_change_msgs_order`（$`N`$ 阶）。$`N=4`$ 时为 64 比 4（16 倍）；$`N=7`$ 时拉大至 343 比 7（49 倍）；等到了 $`N=10`$，PBFT 已冲上 1000，HotStuff 仅为 10（100 倍）。若外推到如今常见的 $`N=100`$ 跨洲验证者网络（【示意】测算），PBFT 切主阶数飙至 1,000,000，而 HotStuff 仍停在 100——整整四个数量级的通信鸿沟，量化解释了 PBFT 的 20 节点天花板与 HotStuff 的百节点破局。
 3. **渐近线之外的常数因子提醒**：如果集群永远只有 $`N=4`$ 台机器跑在同机房万兆局域网且极少切主，使用对称 MAC 认证器的原版 PBFT 在稳态 CPU 验签开销（微秒级）与投票轮数（两轮）上，反而可能优于使用 BLS 配对聚合签名（毫秒级验签）与三轮投票的基础 HotStuff。线性复杂度赢得的是规模化与高频换主，小规模局域网切忌唯渐近线论英雄。
 
 ---

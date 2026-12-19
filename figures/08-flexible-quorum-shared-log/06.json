@@ -5,7 +5,12 @@
   "width": 1160,
   "name_col_width": 182,
   "name_col_title": "系统 / 论文出处",
-  "col_weights": [1.15, 1.1, 1.15, 1.05],
+  "col_weights": [
+    1.15,
+    1.1,
+    1.15,
+    1.05
+  ],
   "columns": [
     "法定人数 / 共识机制",
     "存算解耦形态",
@@ -39,7 +44,7 @@
     },
     {
       "name": "Apache BookKeeper",
-      "subtitle": "Apache Pulsar 底座",
+      "subtitle": "Apache Pulsar 基础设施",
       "badge": "E / Qw / Qa 三元条带",
       "tone": "green",
       "cells": [

@@ -11,12 +11,17 @@
     "一致性与容错边界",
     "工程代价与适用盲区"
   ],
-  "col_weights": [1.0, 1.35, 1.15, 1.1],
+  "col_weights": [
+    1.0,
+    1.35,
+    1.15,
+    1.1
+  ],
   "rows": [
     {
       "name": "NVIDIA NCCL",
       "subtitle": "2.4+ / NVLS / SHARP",
-      "badge": "集合通信底座",
+      "badge": "集合通信基础设施",
       "tone": "blue",
       "cells": [
         "Ring 在千卡中小张量上跳数延迟线性爆炸，且单树带宽减半",

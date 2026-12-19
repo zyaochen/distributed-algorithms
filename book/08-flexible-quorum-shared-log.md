@@ -28,7 +28,7 @@
 
 ![共识的两次大松绑：从严格过半到松弛法定人数与存算分离](assets/08-flexible-quorum-shared-log/fig-01.svg)
 
-正是这两堵天花板，在 2012 年到 2021 年的十年间，逼出了共识领域的两次大松绑：一次向内动数学手术，把「全阶段多数派」松绑成「跨阶段相交的松弛法定人数」；一次向外动架构手术，把「存算一体状态机」拆解成「共享日志底座 + 无状态计算层 + 可插拔虚拟共识」。
+正是这两堵天花板，在 2012 年到 2021 年的十年间，逼出了共识领域的两次大松绑：一次向内动数学手术，把「全阶段多数派」松绑成「跨阶段相交的松弛法定人数」；一次向外动架构手术，把「存算一体状态机」拆解成「共享日志基础设施 + 无状态计算层 + 可插拔虚拟共识」。
 
 ---
 
@@ -186,13 +186,13 @@ python3 tools/sim.py flex_quorum
 
 把这 6 组真实输出排开细读，里面藏着一整本分布式权衡教科书：
 
-1. **守恒律一目了然**：每一行里 `write_fault_tolerance + election_fault_tolerance` 严格等于 `5`（即 $`N - 1`$），而经典多数派 `(Q2=4, Q1=4)` 对应的容错是 `(2, 2)`，总和只有 `4`——整整白扔了 1 个节点的容错额度。换句话说，在偶数集群上坚持对称多数派，从数学上就是帕累托劣解（Pareto-dominated）。
+1. **守恒律一目了然**：每一行里 `write_fault_tolerance + election_fault_tolerance` 严格等于 5（即 $`N - 1`$），而经典多数派 `(Q2=4, Q1=4)` 对应的容错是 `(2, 2)`，总和只有 4——整整白扔了 1 个节点的容错额度。换句话说，在偶数集群上坚持对称多数派，从数学上就是帕累托劣解（Pareto-dominated）。
 2. **两个极端端点都是工程教科书里的老熟人**：
-   - 第 1 行 `(write_Q2=1, election_Q1=6)`：本地一写完立刻返回，写容错高达 `5`，但 `election_fault_tolerance = 0`——只要有任意一台机器宕机，整个集群就永远无法完成新主选举（必须靠外部强一致配置中心介入强行剔除坏节点，这正是传统主从异步复制加外部切主器的本质）。
+   - 第 1 行 `(write_Q2=1, election_Q1=6)`：本地一写完立刻返回，写容错高达 5，但 `election_fault_tolerance = 0`——只要有任意一台机器宕机，整个集群就永远无法完成新主选举（必须靠外部强一致配置中心介入强行剔除坏节点，这正是传统主从异步复制加外部切主器的本质）。
    - 第 6 行 `(write_Q2=6, election_Q1=1)`：这就是经典的「写全部、读任意（ROWA / Chain Replication 极值）」——任意单台活副本就能提供强一致读和状态恢复（`election_fault_tolerance = 5`），代价是 `write_fault_tolerance = 0`，坏掉任意一块盘全集群停止写入。
 3. **两个中间甜点定义了现代云架构的两大流派**：
-   - 第 3 行 `(write_Q2=3, election_Q1=4)`：写容错 `3`、选主容错 `2`，且因为 `election_Q1 = 4 > 3`，连 Flexible Raft 也能直接安全落地。在 6 节点集群上它既保留了与标准多数派完全一致的切主容错，又把稳态写确认数砍掉 1 个副本、写容错多赚 1 台。
-   - 第 4 行 `(write_Q2=4, election_Q1=3)`：写容错 `2`（刚好扛住三 AZ 架构里一整 AZ 失联）、读与恢复容错 `3`（扛住整 AZ 加任意 1 台单点故障），这正是 AWS Aurora 存储保护组的数学骨架 [[12]](https://doi.org/10.1145/3035918.3056101)。
+   - 第 3 行 `(write_Q2=3, election_Q1=4)`：写容错 3、选主容错 2，且因为 `election_Q1 = 4 > 3`，连 Flexible Raft 也能直接安全落地。在 6 节点集群上它既保留了与标准多数派完全一致的切主容错，又把稳态写确认数砍掉 1 个副本、写容错多赚 1 台。
+   - 第 4 行 `(write_Q2=4, election_Q1=3)`：写容错 2（刚好扛住三 AZ 架构里一整 AZ 失联）、读与恢复容错 3（扛住整 AZ 加任意 1 台单点故障），这正是 AWS Aurora 存储保护组的数学骨架 [[12]](https://doi.org/10.1145/3035918.3056101)。
 4. **激进写优化的边界警示**：第 2 行 `(write_Q2=2, election_Q1=5)` 看起来很诱人——写只需落 2 副本，跨城延迟几乎归零；但请注意它的 `election_fault_tolerance = 1`。如果你的 6 台机器分布在 3 个 AZ（每 AZ 2 台），一旦某个 AZ 断网导致 2 台同时失联，剩余 4 台机器根本凑不齐 `election_Q1 = 5`，若原主恰好在失联 AZ 里，整个集群就会彻底卡死在选主阶段。选配比前，永远要把 $`f_{\text{election}}`$ 和物理故障域大小对齐核验。
 
 ---
@@ -211,13 +211,13 @@ python3 tools/sim.py flex_quorum
 2. **数据面直写条带化闪存池**：拿到令牌 `#42` 后，客户端查一下本地缓存的紧凑映射表（称为 Projection），算出逻辑位点 `#42` 映射到哪几块物理闪存页，随后直接通过客户端驱动的链式复制（Chain Replication 变体）把数据写进那组被动的闪存单元。由于不同位点 `#42`、`#43`、`#44` 均匀条带化散落在整个闪存集群里，集群的总写入带宽与总读取带宽随闪存节点数量线性扩展，彻底甩掉了单主瓶颈。
 3. **定序器挂了也不丢安全**：这是 CORFU 最容易被初学者误解、却也最精妙的一点——Sequencer 并非强一致的权威真相源，它只是一台防止大家同时去抢同一个槽位的「叫号机」（性能优化提示）[[6]](https://www.usenix.org/conference/nsdi12/technical-sessions/presentation/balakrishnan)。真正的安全性牢牢焊死在「每个物理闪存页只允许写一次（Write-Once）」的不变式上：如果两个客户端因为定序器切换不幸领到了同一个 `#42`，第一个抢先写满复制链的赢，第二个撞上已写页被拒绝，乖乖重领新号即可；如果某个客户端领走 `#42` 后当场崩溃导致日志出现空洞，后续读者超时后会显式往 `#42` 写入一条特殊的「空洞填充标记（Fill Hole）」，保证全序日志永不永久卡死。而闪存节点上下线或故障切换时，才动用辅助 Paxos 服务原子切换 Projection 映射版本（把共识降频到极低频的控制面配置变更上）。
 
-有了高速共享日志底座，接下来怎么在上面写应用？次年（2013 年），同一批作者在 ACM SOSP 上推出了 Tango [[7]](https://doi.org/10.1145/2517349.2522732)。Tango 让开发者像写单机内存数据结构一样写分布式强一致 Map、Tree 或 Register：每个 Tango 对象由持久化在 CORFU 里的「历史记录（History）」和客户端内存里的「软状态视图（View）」组成。写操作只需把变更 `append` 进共享日志；读操作只需调用 `query` 把共享日志里的新条目追平并回放进本地内存视图。更妙的是，当多个对象复用同一条全序共享日志时，跨对象 ACID 事务几乎成了顺手送的赠品——客户端采用乐观并发控制（OCC），把事务的读集版本号与写集打包成一条推测提交记录追加进共享日志，所有节点按日志顺序确定性地做同一套冲突校验，无需任何跨节点两阶段锁协商就能得出完全一致的提交或回滚结论。
+有了高速共享日志基础设施，接下来怎么在上面写应用？次年（2013 年），同一批作者在 ACM SOSP 上推出了 Tango [[7]](https://doi.org/10.1145/2517349.2522732)。Tango 让开发者像写单机内存数据结构一样写分布式强一致 Map、Tree 或 Register：每个 Tango 对象由持久化在 CORFU 里的「历史记录（History）」和客户端内存里的「软状态视图（View）」组成。写操作只需把变更 `append` 进共享日志；读操作只需调用 `query` 把共享日志里的新条目追平并回放进本地内存视图。更妙的是，当多个对象复用同一条全序共享日志时，跨对象 ACID 事务几乎成了顺手送的赠品——客户端采用乐观并发控制（OCC），把事务的读集版本号与写集打包成一条推测提交记录追加进共享日志，所有节点按日志顺序确定性地做同一套冲突校验，无需任何跨节点两阶段锁协商就能得出完全一致的提交或回滚结论。
 
 当然，Tango 很快暴露了早期共享日志的典型痛点：如果一千张业务表全挤在同一条共享日志里，只关心其中一张小表的客户端也要跳过海量无关条目，随机点查极慢。于是在 NSDI 2017 的 vCorfu [[8]](https://www.usenix.org/conference/nsdi17/technical-sessions/presentation/wei-michael) 里，团队引入了「物化流（Materialized Streams）」和可组合状态机复制（CSMR），由存储侧按流索引并保留后向指针，让客户端直接按逻辑流高效跳读，不必再把整条共享日志从头扫到尾。
 
 ### Apache BookKeeper 与 Pulsar：三元条带法定人数与存储侧 Fencing
 
-几乎与 CORFU 同期，工业界另一支来自 Yahoo 的团队（Flavio Junqueira、Benjamin Reed、Ivan Kelly 等人）为了解决 HDFS NameNode 高可用和实时消息持久化，打造出了开源界最具生命力的共享日志存储引擎——Apache BookKeeper [[9]](https://bookkeeper.apache.org/docs/getting-started/concepts/) [[10]](https://github.com/apache/bookkeeper)。如今它作为 Apache Pulsar 的持久化存储底座，支撑着全球大量高吞吐实时流系统 [[11]](https://pulsar.apache.org/docs/concepts-architecture-overview/)。
+几乎与 CORFU 同期，工业界另一支来自 Yahoo 的团队（Flavio Junqueira、Benjamin Reed、Ivan Kelly 等人）为了解决 HDFS NameNode 高可用和实时消息持久化，打造出了开源界最具生命力的共享日志存储引擎——Apache BookKeeper [[9]](https://bookkeeper.apache.org/docs/getting-started/concepts/) [[10]](https://github.com/apache/bookkeeper)。如今它作为 Apache Pulsar 的持久化存储基础设施，支撑着全球大量高吞吐实时流系统 [[11]](https://pulsar.apache.org/docs/concepts-architecture-overview/)。
 
 如果把 Kafka（分区绑定单台 Broker 本地磁盘）和 Pulsar + BookKeeper 摆在一起，共享日志存算分离的威力一目了然：
 
@@ -229,7 +229,7 @@ python3 tools/sim.py flex_quorum
   看一眼 `E=5, Qw=3, Qa=2` 的效果：单条写入发给 3 台 Bookie，但只要最快的 2 台刷盘返回就立刻确认给上游，完美削平单台存储节点的慢盘毛刺（Tail Latency），同时后台第 3 台照常落盘补齐 3 副本耐久度。
 - **Bookie 内部读写物理隔离**：传统消息队列最怕「历史消费者追赶回放把实时写入的磁盘随机读打崩」。BookKeeper 在每台 Bookie 内部把写路径的 Journal（纯顺序追加 `fsync`）和存数据的 EntryLog + Index 严格挂在不同物理盘上——实时写入落完 Journal 与内存表即可返回，实时尾读直接命中 Broker 内存缓存，历史补数读则去扫 EntryLog 盘，互不干扰 [[9]](https://bookkeeper.apache.org/docs/getting-started/concepts/) [[11]](https://pulsar.apache.org/docs/concepts-architecture-overview/)。
 
-最值得细品的是 BookKeeper 如何在不给每条数据跑 Paxos/Raft 的前提下杜绝双写脑裂。答案是「单写者契约 + 存储侧显式栅栏（Ledger Fencing）」：
+最值得细品的是 BookKeeper 如何在不给每条数据跑 Paxos/Raft 的前提下杜绝双写脑裂。答案是「单写者约定 + 存储侧显式栅栏（Ledger Fencing）」：
 
 ![共享日志如何解耦定序与落盘：CORFU 定序与 BookKeeper Ledger 栅栏](assets/08-flexible-quorum-shared-log/fig-03.svg)
 
@@ -245,7 +245,7 @@ python3 tools/sim.py flex_quorum
 
 ## 云原生共识与共享日志的工业实现差异
 
-2017 年以后，公有云基础设施进入高速网络（25GbE/100GbE、RDMA）与高速 NVMe 闪存时代，各大云厂商和超大规模互联网工程团队不再满足于通用共享日志原型，而是把 Flexible Quorum 与共享日志思想深度融进核心数据库与控制面底座，分化出五套风格迥异的工业标杆。
+2017 年以后，公有云基础设施进入高速网络（25GbE/100GbE、RDMA）与高速 NVMe 闪存时代，各大云厂商和超大规模互联网工程团队不再满足于通用共享日志原型，而是把 Flexible Quorum 与共享日志思想深度融进核心数据库与控制面基础设施，分化出五套风格迥异的工业标杆。
 
 ### 1. AWS Aurora：「日志即数据库」与稳态零共识的 4/6 异构法定人数
 
@@ -273,7 +273,7 @@ PolarFS 团队提出了一个极其精准的洞察：块存储设备服务的对
 
 ![打破串行提交枷锁：标准 Raft 队头阻塞 vs PolarDB ParallelRaft 乱序提交](assets/08-flexible-quorum-shared-log/fig-04.svg)
 
-ParallelRaft 打破串行枷锁却不破坏副本一致性的秘诀，靠两件精巧的工程配件兜底：
+ParallelRaft 打破串行枷锁却不破坏副本一致性的秘诀，靠两件精巧的工程配件备用保障：
 
 1. **乱序确认、提交与应用 + Look-Behind 缓冲区**：Leader 并发把多条块写日志通过 RDMA 甩给 ChunkServer 副本；一旦某条日志在多数派落盘，哪怕前面还有在途空洞，Leader 也可以立刻向数据库返回该 I/O 完成。然而，Follower 拿到 `#103` 时发现 `#102` 是空的，它怎么敢保证 `#103` 修改的 `LBA 8` 没有跟失踪的 `#102` 撞车？ParallelRaft 的办法是在每条发出的日志头部，附带一小段 Look-Behind Buffer，里面记着前 $`N`$ 条日志触碰过的 LBA 范围列表（相当于搭起一座长度最多跨 $`N`$ 个空洞的侦察桥）[[14]](https://www.vldb.org/pvldb/vol11/p1849-cao.pdf)。Follower 扫一眼 `#103` 自带的 Look-Behind 列表，确认空洞 `#102` 动的是 `LBA 4` 而非 `LBA 8`，立刻放心大胆地跳过 `#102`、直接把 `#103` 落进数据块；如果发现 LBA 重叠，就老老实实挂起等待旧条目到达后再按序覆盖，绝不让老版本反杀新版本。
 2. **选举合并阶段（Merge Stage）修补空洞**：允许乱序提交后，标准 Raft 那个省心的「候选人日志最新就自动包含全部已提交条目」假设不再成立——因为日志里可能遍布零星的未填充空洞。于是 ParallelRaft 在选主流程里补了一道 Merge 阶段：新选出的 Leader 在正式接单前，先向多数派 ChunkServer 收集自己缺失的空洞日志条目，汇总确认哪些条目已经安全达标、需要补齐提交，把全组日志空洞抚平后再开启新任期的并发写入 [[14]](https://www.vldb.org/pvldb/vol11/p1849-cao.pdf)。至于文件系统目录与元数据日志的并发互斥（防止网络分区时旧主继续改元数据），PolarFS 则用经典的 Disk Paxos 在共享卷上做轻量互斥锁。
@@ -289,9 +289,9 @@ Socrates 把数据库沿纵向一刀切成了四层独立服务 [[15]](https://d
 1. **计算层（Compute Tier）**：一主多从的无状态 SQL Server 实例，只靠内存和本地高速 SSD 做缓冲池（RBPEX），故障切换时无需搬运数据，秒级接管。
 2. **日志层（XLOG Service）**：整个系统里唯一负责强持久性的独立一等公民。主计算节点提交事务时，把日志同步写进 XLOG 的高可靠着陆区（Landing Zone）即可返回提交成功；XLOG 异步把日志流同时推送给只读副本、Page Server 以及长期云存储。
 3. **页面服务层（Page Servers）**：专门负责高可用性与热数据读取的水平分片集群。每台 Page Server 管辖约 1 TB 的数据库分片，持续消费 XLOG 流在本地维护最新数据页；当计算节点缓存未命中时，直接向对应 Page Server 拉取指定 LSN 的页面。
-4. **冷备与快照层（XStore / Azure Storage）**：廉价高耐久的通用云对象存储，承载全量数据底座与增量日志归档。
+4. **冷备与快照层（XStore / Azure Storage）**：廉价高耐久的通用云对象存储，承载全量数据基础设施与增量日志归档。
 
-这样四层拆解换来一个传统数据库做梦都想不到的工程指标：「操作耗时与数据库体积解耦（Bounded-Time Operations）」[[15]](https://doi.org/10.1145/3299869.3314047)。哪怕数据库膨胀到 100 TB，因为底层备份直接依托 XStore 存储快照、只读扩容只挂载同一批 Page Server，一次全库备份、恢复或新增只读节点都能在恒定时间内完成，不再随容量线性恶化。当然，代价同样明明白白摆在台面上：四层跨网络服务意味着极度依赖云底座的高带宽低抖动数据中心网络，且一旦 Page Server 缓存击穿落到 XStore，尾延迟的排查链路会比单体库长出一大截。
+这样四层拆解换来一个传统数据库做梦都想不到的工程指标：「操作耗时与数据库体积解耦（Bounded-Time Operations）」[[15]](https://doi.org/10.1145/3299869.3314047)。哪怕数据库膨胀到 100 TB，因为底层备份直接依托 XStore 存储快照、只读扩容只挂载同一批 Page Server，一次全库备份、恢复或新增只读节点都能在恒定时间内完成，不再随容量线性恶化。当然，代价同样明明白白摆在台面上：四层跨网络服务意味着极度依赖云基础设施的高带宽低抖动数据中心网络，且一旦 Page Server 缓存击穿落到 XStore，尾延迟的排查链路会比单体库长出一大截。
 
 ### 4. Meta Delos：虚拟共识（Virtual Consensus）与生产零停机热切引擎
 
@@ -314,7 +314,7 @@ Socrates 把数据库沿纵向一刀切成了四层独立服务 [[15]](https://d
 
 这套设计绝非纸上谈兵。OSDI 2020 论文给出了硬核的生产战绩 [[16]](https://www.usenix.org/conference/osdi20/presentation/balakrishnan)：Delos 团队借助现成的 `ZKLoglet` 仅用 8 个月就将核心控制面表存储推上生产；上线 4 个月后，他们在生产环境在线热切为自研 `NativeLoglet`，做到全程零停机、写延迟直降 10 倍；在压力测试中，通过在线切换为存算分离 Loglet，在 15 ms p99 SLA 约束下把系统吞吐动态拉升高达 10 倍；而切换到 `StripedLoglet` 后，在不损失吞吐的情况下直接把集群容错门槛翻了一倍。
 
-一年后，Delos 团队又在 ACM SOSP 2021 发表续作《Log-structured Protocols in Delos》[[17]](https://doi.org/10.1145/3477132.3483544)，把上层状态机也拆成可堆叠的微引擎（如租约引擎、批处理引擎、会话引擎、表存储引擎），让同一套 VirtualLog 底座同时长出了表数据库 `DelosTable` 和 ZooKeeper 替代品 `Zelos`，靠租约微引擎把读延迟最高压低 100 倍、批处理引擎把吞吐翻倍。至此，共享日志从「一条能容错的磁盘字节流」进化成了「像乐高一样热插拔组装的分布式操作系统内核」。
+一年后，Delos 团队又在 ACM SOSP 2021 发表续作《Log-structured Protocols in Delos》[[17]](https://doi.org/10.1145/3477132.3483544)，把上层状态机也拆成可堆叠的微引擎（如租约引擎、批处理引擎、会话引擎、表存储引擎），让同一套 VirtualLog 基础设施同时长出了表数据库 `DelosTable` 和 ZooKeeper 替代品 `Zelos`，靠租约微引擎把读延迟最高压低 100 倍、批处理引擎把吞吐翻倍。至此，共享日志从「一条能容错的磁盘字节流」进化成了「像乐高一样热插拔组装的分布式操作系统内核」。
 
 ### 五大工业实现横向对照
 
@@ -325,7 +325,7 @@ Socrates 把数据库沿纵向一刀切成了四层独立服务 [[15]](https://d
 | 系统 / 论文 | 法定人数与共识机制 | 存算解耦形态 | 稳态延迟与吞吐优化 | 崩溃恢复与主要工程代价 |
 | :--- | :--- | :--- | :--- | :--- |
 | **AWS Aurora** [[12]](https://doi.org/10.1145/3035918.3056101) [[13]](https://doi.org/10.1145/3183713.3196937) | 3 AZ × 2 副本（$`N=6`$），$`V_w=4, V_r=3`$；3 Full + 3 Tail 异构保护组 | 两层：计算节点只发 Redo Log，智能存储层异步物化 10 GB 分段数据页 | 单主分配全局单调 LSN，稳态无两阶段共识；单节点就近直读最新页，免去常规法定人数读 | 依赖主库瞬态状态追踪持久位点，主库崩溃时需靠读法定人数重算 VCL/CPL 并截断未提交孤儿日志 |
-| **Alibaba PolarDB**（PolarFS）[[14]](https://www.vldb.org/pvldb/vol11/p1849-cao.pdf) | ChunkServer 3 副本跑 ParallelRaft（允许乱序确认、提交与应用）；元数据靠 Disk Paxos 互斥 | 共享分布式文件系统（`libpfs` 用户态挂载），一写多读计算节点共享逻辑卷 | 全用户态 RDMA + NVMe + SPDK 零拷贝；Look-Behind 缓冲区跳过无 LBA 冲突空洞，消除队头阻塞 | 选主流程必须新增 Merge 阶段向多数派收集并抚平日志空洞；强依赖 RDMA 高速硬件底座 |
+| **Alibaba PolarDB**（PolarFS）[[14]](https://www.vldb.org/pvldb/vol11/p1849-cao.pdf) | ChunkServer 3 副本跑 ParallelRaft（允许乱序确认、提交与应用）；元数据靠 Disk Paxos 互斥 | 共享分布式文件系统（`libpfs` 用户态挂载），一写多读计算节点共享逻辑卷 | 全用户态 RDMA + NVMe + SPDK 零拷贝；Look-Behind 缓冲区跳过无 LBA 冲突空洞，消除队头阻塞 | 选主流程必须新增 Merge 阶段向多数派收集并抚平日志空洞；强依赖 RDMA 高速硬件基础设施 |
 | **Apache BookKeeper**（Pulsar）[[9]](https://bookkeeper.apache.org/docs/getting-started/concepts/) [[11]](https://pulsar.apache.org/docs/concepts-architecture-overview/) | 单写者分段 Ledger + 三元条带参数 $`(E, Q_w, Q_a)`$；元数据交由 ZooKeeper / Oxia | 两层 + 元数据：无状态 Broker 负责路由与尾读缓存，Bookie 存储池独立水平扩缩 | 轮询条带化突破单机 IOPS；$`Q_a < Q_w`$ 削平慢盘尾延迟；Bookie 内部 Journal 与 EntryLog 物理分盘 | 切主依赖显式 Ledger Fencing 封口旧段并按 $`Q_w - Q_a + 1`$ 恢复读；多组件运维复杂度高于单体分区 |
 | **Microsoft Socrates**（Hyperscale）[[15]](https://doi.org/10.1145/3299869.3314047) | 持久性交由专用 XLOG 日志服务，可用性交由分片 Page Server，冷备交由 XStore | 四层极致拆分：Compute + XLOG + Page Servers + XStore 对象存储 | 写入落本地缓存并同步 XLOG 即提交；百 TB 级数据库快照备份、还原与加只读节点耗时与库体积解耦 | 请求路径横跨多层网络服务，对数据中心网络质量与多层 SSD/内存缓存命中率极度敏感 |
 | **Meta Delos** [[16]](https://www.usenix.org/conference/osdi20/presentation/balakrishnan) [[17]](https://doi.org/10.1145/3477132.3483544) | 控制面 VirtualLog 串联多段 Loglet；数据面可热插拔 ZKLoglet、NativeLoglet、LogDevice 或 StripedLoglet | 融合部署与存算分离可在线零停机互切，上层叠加可组合日志结构微引擎 | 从 ZK 热切 NativeLoglet 延迟降约 10 倍；StripedLoglet 并行条带提速并令容错阈值翻倍 | 需要高可靠 MetaStore 守住切链原子性；长期运行依赖上层状态机及时打快照并 Trim 回收旧段 |
@@ -347,9 +347,9 @@ Socrates 把数据库沿纵向一刀切成了四层独立服务 [[15]](https://d
    - 在偶数节点（$`N=4`$ 或 $`N=6`$）集群上，优先考虑 $`Q_2 = 3, Q_1 = 4`$（6 节点）或 $`Q_2 = 2, Q_1 = 3`$（4 节点），在不牺牲选主容错的前提下白赚 1 个节点的写容错与更低写延迟，而且 Raft 与 Paxos 都能直接兼容；
    - 在三 AZ 每区两副本（$`N=6`$）且数据安全压倒一切的存储系统里，采用 Aurora 同款 $`Q_2 = 4, Q_1 = 3`$（注意需用 Paxos 风格唯一 Ballot 或外部单主定序，不可直接塞进原版共享 Term 的 Raft）；
    - 仅当集群规模较大（如 $`N \ge 9`$）、跨城延迟极高且机房整区长期断电概率极低时，才审慎评估 Grid Quorum，并务必在故障演练里验证整行/整列失效时的降级预案。
-3. **第三问：确定要走存算分离共享日志，你的核心负载是流式平台底座，还是云原生 OLTP 数据库？**
-   - **消息队列、事件流、需要强读写隔离或可演进控制面底座**：首选独立分段共享日志架构。业务偏向实时消息与流存储，直接站在 Apache BookKeeper + Pulsar 的成熟生态上，按业务 SLA 调好 $`(E, Q_w, Q_a)`$ 旋钮与 Bookie 读写分盘；如果是自研大型控制面且预见未来需要跨代升级共识协议，参考 Meta Delos 的 `VirtualLog + Seal + MetaStore` 模式，哪怕第一版底层只套一个现成 Raft/ZK Loglet，也先用极薄的一层虚拟日志 API 把未来十年的演进退路留出来。
-   - **云原生关系型数据库（OLTP）**：如果你拥有大规模云存储底座与自研能力，面向通用 TCP 以太网环境，Aurora 的「计算只发 Redo + 存储异步物化 + 异构保护组」与 Socrates 的「XLOG 与 Page Server 分离」能把网络写放大和容量扩容弹性做到极致；如果你坐拥全栈 RDMA + NVMe + SPDK 高速硬件池且希望尽量少改上层数据库引擎，PolarFS + ParallelRaft 这条「用户态共享文件系统 + 乱序并行共识」路线能以更低的引擎改造代价榨干微秒级硬件性能。
+3. **第三问：确定要走存算分离共享日志，你的核心负载是流式平台基础设施，还是云原生 OLTP 数据库？**
+   - **消息队列、事件流、需要强读写隔离或可演进控制面基础设施**：首选独立分段共享日志架构。业务偏向实时消息与流存储，直接站在 Apache BookKeeper + Pulsar 的成熟生态上，按业务 SLA 调好 $`(E, Q_w, Q_a)`$ 旋钮与 Bookie 读写分盘；如果是自研大型控制面且预见未来需要跨代升级共识协议，参考 Meta Delos 的 `VirtualLog + Seal + MetaStore` 模式，哪怕第一版底层只套一个现成 Raft/ZK Loglet，也先用极薄的一层虚拟日志 API 把未来十年的演进退路留出来。
+   - **云原生关系型数据库（OLTP）**：如果你拥有大规模云存储基础设施与自研能力，面向通用 TCP 以太网环境，Aurora 的「计算只发 Redo + 存储异步物化 + 异构保护组」与 Socrates 的「XLOG 与 Page Server 分离」能把网络写放大和容量扩容弹性做到极致；如果你坐拥全栈 RDMA + NVMe + SPDK 高速硬件池且希望尽量少改上层数据库引擎，PolarFS + ParallelRaft 这条「用户态共享文件系统 + 乱序并行共识」路线能以更低的引擎改造代价榨干微秒级硬件性能。
 4. **第四问：你的底层网络与排障能力，兜得住「拆层后的尾延迟与恢复复杂度」吗？**
    存算分离本质上是把本地 PCIe 总线上的磁盘调用，换成了跨交换机的多次网络 RPC。如果没有 25GbE 以上低抖动数据中心网络、缺乏全链路 Trace 与确定性故障注入测试（见 [DIST-18](./18-verification-testing.md)），把单体库拆成四层往往换来的并非弹性，而是凌晨三点查不清究竟卡在计算缓存、XLOG、Page Server 还是元数据层的漫长事故。
 

@@ -43,7 +43,7 @@
       "t2": 3.8,
       "label": "e2 (t=12:04 准时)",
       "tone": "blue",
-      "label_pos": 0.50
+      "label_pos": 0.5
     },
     {
       "from": "EVT",
@@ -72,7 +72,7 @@
       "label": "e4 (t=12:02 严重迟到)",
       "tone": "red",
       "style": "drop",
-      "label_pos": 0.50
+      "label_pos": 0.5
     }
   ],
   "events": [
@@ -116,7 +116,7 @@
     {
       "node": "WIN",
       "t": 9.0,
-      "text": "超过容忍边界的 e4 不能无限占内存，必须直接丢弃或路由进 Side Output 旁路留档，交给离线对账兜底。",
+      "text": "超过容忍边界的 e4 不能无限占内存，必须直接丢弃或路由进 Side Output 旁路留档，交给离线对账备用保障。",
       "tone": "red"
     }
   ],

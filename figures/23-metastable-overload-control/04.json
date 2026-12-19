@@ -73,18 +73,30 @@
   ],
   "groups": [
     {
-      "label": "毒租户 T0 分片（4/32 台被打穿）",
-      "members": ["w0", "w1", "w2", "w3"],
+      "label": "毒租户 T0 分片（4/32 台被压垮）",
+      "members": [
+        "w0",
+        "w1",
+        "w2",
+        "w3"
+      ],
       "tone": "red"
     },
     {
       "label": "普通租户 T1（零交集 59.0%）",
-      "members": ["w6", "w7"],
+      "members": [
+        "w6",
+        "w7"
+      ],
       "tone": "green"
     },
     {
       "label": "普通租户 T2（仅 1 台重叠，余 3 台健康）",
-      "members": ["w3", "w4", "w5"],
+      "members": [
+        "w3",
+        "w4",
+        "w5"
+      ],
       "tone": "blue",
       "dashed": true
     }

@@ -32,7 +32,7 @@
 <text x="222.0" y="201.0" font-size="12.2" fill="#2B2D42">Decorrelated Jitter 退避 + 优</text>
 <text x="222.0" y="219.0" font-size="12.2" fill="#2B2D42">先级卸载</text>
 <path d="M 444.6 150.1 C 443.3 176.4, 444.7 203.6, 444.5 230.2" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
-<text x="454.1" y="165.0" font-size="12.2" fill="#2B2D42">毒租户只打穿自己 4/32 台虚拟分</text>
+<text x="454.1" y="165.0" font-size="12.2" fill="#2B2D42">毒租户只压垮自己 4/32 台虚拟分</text>
 <text x="454.1" y="183.0" font-size="12.2" fill="#2B2D42">片；随机全抖动打散重试波峰，防</text>
 <text x="454.1" y="201.0" font-size="12.2" fill="#2B2D42">止全网惊群共振</text>
 <path d="M 687.2 149.7 C 687.7 176.4, 685.9 203.6, 686.4 230.5" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>

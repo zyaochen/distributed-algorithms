@@ -7,7 +7,7 @@
 - **没有过期时间的分布式锁等于埋雷，加了过期时间的分布式锁默认不安全**：持锁节点一旦掉电，无期限互斥锁会把整套系统拖进永久死锁；引入有期限租约（Lease）虽能换回活性，但只要客户端遭遇长 GC、虚拟机冻结或网络积压，租约过期后苏醒的「僵尸客户端」仍会凭过时记忆覆写新持锁者的数据。
 - **任何锁服务都无法单方面保证互斥安全，真正锁住大门的是存储侧 Fencing Token**：无论是 Paxos 驱动的 Chubby、ZAB 驱动的 ZooKeeper，还是 Raft 驱动的 etcd，锁服务能做的上限只是在每次授锁时吐出一个全局严格单调递增的栅栏令牌（如 `Sequencer`、`zxid` 或 `CreateRevision`）；只有下游存储拒绝所有小于历史高水位的写入，才能把安全证明从「祈祷物理时钟与进程不卡顿」转为确定性不变量。
 - **2016 年 Redlock 论战的本质是故障模型之争，也是「效率锁」与「正确性锁」的楚河汉界**：Martin Kleppmann 站在异步网络与严格安全性立场，指出 Redlock 既缺乏全局单调令牌，又会被时钟跳变与未落盘重启击穿；Redis 作者 Salvatore Sanfilippo（Antirez）则从单调时钟与工程概率立场反击。双方交锋留给架构师最宝贵的遗产是一把手术刀——仅防重复计算的效率锁用单主 Redis 足够便宜，事关资金与状态完整性的正确性锁则绝不能托付给无栅栏的定时锁。
-- **五大工业锁实现沿着「共识深度 × 存储耦合度」分化出截然不同的边界**：Chubby 强调粗粒度建议锁与 `Lock-Delay` 宽限期；ZooKeeper 用临时顺序节点加前驱 Watch 化解惊群；etcd 用 Lease 绑定 Key 并把 `ModRevision` 塞进原生原子 `Txn`；Redis 守住亚毫秒低成本效率锁阵地；PostgreSQL 等关系型数据库则在锁与业务表同库时靠行锁、咨询锁与乐观锁版本实现零脑裂闭环。
+- **五大工业锁实现沿着「共识深度 × 存储耦合度」分化出截然不同的边界**：Chubby 强调粗粒度建议锁与 `Lock-Delay` 宽限期；ZooKeeper 用临时顺序节点加前驱 Watch 化解惊群；etcd 用 Lease 绑定 Key 并把 `ModRevision` 塞进原生原子 `Txn`；Redis 守住亚毫秒低成本效率锁阵地；PostgreSQL 等关系型数据库则在锁与业务表同库时靠行锁、咨询锁与乐观锁版本实现零脑裂完整链路。
 - **选型的第一条省钱法则，是先问一句「能不能根本不用分布式锁」**：只要受保护状态位于同一数据库或同一共识分片内，唯一索引、条件更新 `CAS` 或数据库事务行锁永远比外挂一套独立锁服务更简单、更安全。
 
 ---
@@ -40,7 +40,7 @@ Gray 与 Cheriton 提出了一个后来统治分布式协调领域四十年的�
 2. 客户端如果需要继续持有权限，必须在租期届满前主动发请求续租（Renew / Extend）。
 3. 如果客户端突然宕机或失联，服务器既不需要无限期干等，也不需要猜测对方是不是真的死了，只需耐心熬到这份租约自然到期，即可安全收回权限并转授给下一个请求者。
 
-这套设计优雅得像一笔精确的契约交易：它把「永远阻塞」的噩梦压缩成了「至多阻塞一个租期 $`T`$」，同时让客户端在绝大多数正常情况下享受本地快速操作。1996 年，图灵奖得主 Butler Lampson 在 WDAG 讲义《How to Build a Highly Available System Using Consensus》[[2]](https://doi.org/10.1007/3-540-61769-8_1)里进一步把租约提炼成共识系统里高可用选主与锁服务的通用基石，指出只要服务器与客户端之间的物理时钟漂移率有上界，租约就能在异步网络之上劈出一块有界时间的绿洲。
+这套设计优雅得像一笔精确的约定交易：它把「永远阻塞」的噩梦压缩成了「至多阻塞一个租期 $`T`$」，同时让客户端在绝大多数正常情况下享受本地快速操作。1996 年，图灵奖得主 Butler Lampson 在 WDAG 讲义《How to Build a Highly Available System Using Consensus》[[2]](https://doi.org/10.1007/3-540-61769-8_1)里进一步把租约提炼成共识系统里高可用选主与锁服务的通用基石，指出只要服务器与客户端之间的物理时钟漂移率有上界，租约就能在异步网络之上劈出一块有界时间的绿洲。
 
 ![从 Gray-Cheriton 租约到 Redlock 论战：分布式锁与防脑裂的四十年演进](assets/14-locks-leases-fencing/fig-01.svg)
 
@@ -71,7 +71,7 @@ $$T_{\text{client}} < \frac{T_{\text{lease}}}{1 + \rho} - R - \Delta_{\text{safe
 假设我们有一套高可用的文件存储服务，每次只能允许一个客户端改写关键配置文件，否则后写者会覆盖前写者的变更导致配置错乱。为此，团队引入了一个强一致的共识锁服务，约定租约时长 `lease_ttl = 10 s`。
 
 1. `t = 0 s`：Client 1 向锁服务申请锁，一切顺利，锁服务在共识日志里记下「Client 1 持锁至 `t = 10 s`」并返回成功。
-2. `t = 2 s`：Client 1 读出旧配置，在内存里拼装好新内容 `v1`，手都抬起来准备调用存储服务的 `Write(v1)` 了。就在这一毫秒，JVM 突然触发了一次老年代 Full GC 的 Stop-The-World（STW）全局停顿，整个进程的所有应用线程原地冻结，长达 `15 s`（从 `t = 2 s` 一直睡到 `t = 17 s`）。
+2. `t = 2 s`：Client 1 读出旧配置，在内存里拼装好新内容 `v1`，手都抬起来准备调用存储服务的 `Write(v1)` 了。就在这一毫秒，JVM 突然触发了一次老年代 Full GC 的 Stop-The-World（STW）全局停顿，整个进程的所有应用线程原地冻结，长达 15 s（从 `t = 2 s` 一直睡到 `t = 17 s`）。
 3. `t = 10 s`：外面的世界照常运转。锁服务看到 Client 1 既没有续租也没有释放，10 秒租期已满，于是忠实地履行租约协议，回收锁并开放竞争。
 4. `t = 11 s`：Client 2 赶来抢锁，锁服务爽快批准。Client 2 读出配置、计算最新状态 `v2`，在 `t = 13 s` 把 `v2` 写入存储服务并优雅释放锁。
 5. `t = 17 s`：冬眠结束，Client 1 揉着眼睛醒了过来。从 Client 1 的程序执行流视角看，上一行指令刚拿到锁，下一行指令就是发 HTTP/RPC 包写存储。它浑然不知洞中方一日、世上已千年，毫不犹豫地把手里攥着的那份过期数据 `v1` 发给了存储服务。
@@ -118,7 +118,7 @@ $$T_{\text{client}} < \frac{T_{\text{lease}}}{1 + \rho} - R - \Delta_{\text{safe
 
 现实工程总有骨感的一面。2006 年 Mike Burrows 写下 Chubby 论文时就坦白面对过一个棘手问题：如果受锁保护的下游是个老旧文件服务器或第三方硬件存储，你根本没法给它加上校验 64 位 Sequencer 的代码逻辑，怎么办[[3]](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)？
 
-Chubby 给出了一个充满工程智慧的次优妥协方案，叫 `Lock-Delay`（锁延迟 / 静默宽限期）。当一个客户端因为会话超时非正常丢失锁（未体面地主动调用 `Release`）时，Chubby 锁服务不会立刻把这把锁交给下一个排队者，而是强制把锁冻结一段宽限时间（默认上限约 `60 s`），等这段静默期熬过去了，才允许新客户端拿到锁。
+Chubby 给出了一个充满工程智慧的次优妥协方案，叫 `Lock-Delay`（锁延迟 / 静默宽限期）。当一个客户端因为会话超时非正常丢失锁（未体面地主动调用 `Release`）时，Chubby 锁服务不会立刻把这把锁交给下一个排队者，而是强制把锁冻结一段宽限时间（默认上限约 60 s），等这段静默期熬过去了，才允许新客户端拿到锁。
 
 这套做法的盘算很务实：绝大多数网络抖动、重传队列残留包和常规进程停顿都会在几十秒内消散；强行拉出一段真空隔离带，虽说拖慢了故障切换的恢复速度（牺牲了一点活性），却能把绝大多数无栅栏旧存储上的脑裂概率压低好几个数量级。不过 Burrows 也在论文里讲得很明白——`Lock-Delay` 只是给历史遗留系统打的一针止痛剂，绝不是万无一失的数学证明；凡是能够改造协议的现代系统（如 Google 自家的 GFS 与 Bigtable），一律老老实实走 Sequencer 栅栏校验[[3]](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)。
 
@@ -190,7 +190,7 @@ Antirez 的核心反驳集中在三个极具实战说服力的论点上：
 这场论战没有裁判举手宣判，双方甚至没有在博客里骂过一句脏话，却成了分布式系统史上含金量最高的公开课。站在十年后的今天回头复盘，我们能非常清晰地看到双方究竟为什么各自说服了一半读者：
 
 - **从严格形式化安全（Safety）角度看，Kleppmann 完胜。** 任何在异步或部分同步模型里把安全性（而不只是活性）押注在「物理时钟不会大跳、网络延迟有硬上界、运维绝不会误操 `ntpdate`、虚拟机绝不会热迁移冻结、崩溃节点绝不会提前拉起」之上的算法，在分布式理论里都属于不安全协议。更关键的是，Redlock 无法签发全局单调递增的 Fencing Token，这就注定它在需要绝对不破坏数据的场景下，永远补不上最后一公里缺口。连 Redis 官方文档后来也在页面顶部加上了醒目提示，专门附上 Kleppmann 与 Antirez 两篇辩论文章的链接，明确提醒读者审慎评估自身对正确性的要求[[13]](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/)。
-- **从工程复杂度与场景分层角度看，Antirez 同样道出了朴素真相。** 现实世界并不只有「银行核心清算」这一种业务。很多系统只需要一个尽力而为的防重护栏，而且运维团队已经把 Redis 集群养得滚瓜烂熟，不想为了几个定时任务的互斥去额外维护一套 ZooKeeper 或 etcd 集群。只是正如 Kleppmann 指出的那样，如果真属于这种可容忍极小概率失锁的场景，直接上单主 Redis 往往就够了，5 节点 Redlock 反而卡在了一个「比单机贵五倍、又比共识锁弱一截」的微妙中间地带。
+- **从工程复杂度与场景分层角度看，Antirez 同样道出了朴素真相。** 现实世界并不只有「银行核心清算」这一种业务。很多系统只需要一个尽力而为的防重保护机制，而且运维团队已经把 Redis 集群养得滚瓜烂熟，不想为了几个定时任务的互斥去额外维护一套 ZooKeeper 或 etcd 集群。只是正如 Kleppmann 指出的那样，如果真属于这种可容忍极小概率失锁的场景，直接上单主 Redis 往往就够了，5 节点 Redlock 反而卡在了一个「比单机贵五倍、又比共识锁弱一截」的微妙中间地带。
 
 这场辩论最终沉淀成了一条写入无数架构评审清单的金科玉律：**锁服务的选型起点，永远先问「双持锁会不会造成不可逆的数据损坏」，再决定是走便宜的效率锁，还是走「共识发号 + 存储侧 Fencing Token」的正确性锁。**
 
@@ -206,7 +206,7 @@ Antirez 的核心反驳集中在三个极具实战说服力的论点上：
 
 Chubby 最耐人寻味的设计决策，是它明确把自己定位成粗粒度（Coarse-Grained）锁服务，专为「拿一把锁一持就是几小时甚至几天」的场景服务——典型客户是 GFS 和 Bigtable 的主节点选举、以及极小规模的集群根元数据存储。为什么不做成微秒级细粒度锁？Burrows 做过一次冷静的架构权衡：细粒度锁要求极高吞吐与极低延迟，一旦锁服务成了数据面热路径，锁服务抖动就会直接拖垮所有业务；而粗粒度锁的请求频率低几个数量级，哪怕 Chubby 选主切换卡顿几秒钟，正在持锁干活的 GFS Master 根本感知不到。
 
-具体机制上，Chubby 把锁包装成了一套类 UNIX 文件系统接口（每个文件节点就是一个锁，支持排他写锁与共享读锁），并内置了三道极其老辣的防脑裂护栏[[3]](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)：
+具体机制上，Chubby 把锁包装成了一套类 UNIX 文件系统接口（每个文件节点就是一个锁，支持排他写锁与共享读锁），并内置了三道极其老辣的防脑裂保护机制[[3]](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)：
 
 1. **KeepAlive 阻塞长连接租约**：客户端与 Chubby Master 之间并未采用每秒轮询探活的笨办法，客户端发起一条 KeepAlive RPC 后，Master 故意把这条 RPC 捏在手里一直不回，直到快接近当前租约超时阈值（例如 12 秒）或者有监听事件触发时才回复并顺手把租约往后续期。客户端收到回复后立刻再发下一条 KeepAlive。这种长挂起设计把正常稳态下的网络包数量压到了极低水平。
 2. **宽限期（Jeopardy 与 Grace Period）**：一旦客户端在本地租约快到期时还没收到 Master 回复，它不会马上自杀，而是进入约 45 秒的宽限期（Grace Period），先清空本地文件缓存、暂停所有依赖锁的业务动作，并疯狂尝试重连可能已经切换的新 Master；如果在宽限期内接上了新 Master，业务丝滑恢复；若宽限期耗尽仍失联，客户端才正式认定会话死亡。
@@ -226,10 +226,10 @@ ZooKeeper 官方锁配方的破局设计堪称队列教科书[[7]](https://zooke
 
 1. 每个想抢锁的客户端，都在锁目录下创建一个临时顺序节点：`create -e -s /locks/job/lock-`。ZAB 共识保证服务端原子地给它挂上一个全局严格单调递增的 10 位十进制后缀，例如 `lock-0000000033`、`lock-0000000034`、`lock-0000000035`。
 2. 客户端调用 `getChildren(/locks/job)` 拿到当前所有子节点并按后缀排序。如果自己创建的节点序号最小，立刻宣布持锁成功。
-3. 如果自己排在后面，绝不监听锁目录，也不监听第一名，只对紧挨在自己前面那一个节点（例如 `35` 只 `exists(..., watch=true)` 盯住 `34`）注册一次性 Watch。
+3. 如果自己排在后面，绝不监听锁目录，也不监听第一名，只对紧挨在自己前面那一个节点（例如 35 只 `exists(..., watch=true)` 盯住 34）注册一次性 Watch。
 4. 前驱节点释放锁或因 Session 超时被自动删除时，ZooKeeper 精准只唤醒排在它身后的那唯一一个继承人。即使队列里排了一万个客户端，每次锁交接的网络唤醒风暴也是精确的 $`O(1)`$。
 
-同时，这套机制天然白送了两份可用的 Fencing Token：既可以直接拿顺序节点的递增后缀号（如 `33`、`34`），也可以取创建该节点时 ZAB 日志分配的 64 位全局事务号 `zxid`（`cZxid`）。
+同时，这套机制天然白送了两份可用的 Fencing Token：既可以直接拿顺序节点的递增后缀号（如 33、34），也可以取创建该节点时 ZAB 日志分配的 64 位全局事务号 `zxid`（`cZxid`）。
 
 不过 ZooKeeper 也有两处令一线工程师掉过无数头发的经典暗礁[[8]](https://zookeeper.apache.org/doc/current/zookeeperProgrammers.html)：
 - **Session 超时与 JVM GC 的相爱相杀**：ZooKeeper 的客户端和服务端大多跑在 JVM 上。一旦持锁客户端触发长 GC，心跳断档超过 `sessionTimeout`，服务端就会判定会话失效并删掉它的临时节点把锁发给下家；客户端醒来后会收到 `SessionExpiredException`，可这句异常是在客户端下一次跟 ZooKeeper 说话时才抛出来的——在它没开口之前、刚好拿着旧内存去写下游数据库的那几百毫秒，如果没有传递 `cZxid` 做存储侧栅栏校验，照样发生僵尸覆盖。
@@ -237,7 +237,7 @@ ZooKeeper 官方锁配方的破局设计堪称队列教科书[[7]](https://zooke
 
 ### 4.3 etcd v3：Raft 共识、Lease 复用与把栅栏写进原子 Txn
 
-到了云原生时代，Kubernetes 把控制面底座押在了 CoreOS 开发的 etcd 之上（关于 etcd 底层 Raft 工程实现，详见 [DIST-06｜Raft 的可理解性革命](./06-raft-design.md) 与 [DIST-07｜同一种 Raft，八种工业魔改](./07-raft-in-industry.md)）。
+到了云原生时代，Kubernetes 把控制面基础设施押在了 CoreOS 开发的 etcd 之上（关于 etcd 底层 Raft 工程实现，详见 [DIST-06｜Raft 的可理解性革命](./06-raft-design.md) 与 [DIST-07｜同一种 Raft，八种工业魔改](./07-raft-in-industry.md)）。
 
 早年 etcd v2 还是内存树结构，键自带 TTL，不仅写放大严重，而且在 2014 年的【公开事故】测试报告 *Jepsen: etcd and Consul*[[15]](https://aphyr.com/posts/316-jepsen-etcd-and-consul)中还暴露过旧版默认非强一致读在网络分区下返回陈旧值的问题。于是团队在 etcd v3 中彻底推倒重来，换上了基于 bbolt 的 MVCC（多版本并发控制）引擎、一等公民 `Lease` 对象，以及把 Fencing 理念原生融入数据模型的原子事务 `Txn`[[9]](https://etcd.io/docs/v3.5/learning/api/)。
 
@@ -247,7 +247,7 @@ etcd v3 的分布式锁设计有三个极其精妙的工程升级：
 
 1. **多键复用同一条 Lease，砍掉心跳风暴**：如果一个节点要同时注册 500 个服务实例和 10 把锁，在 v2 时代得分别给 510 个键续期；在 v3 里，客户端只需调用一次 `LeaseGrant(TTL)` 拿到一个 64 位 `LeaseID`，然后把这 510 个键全部 `Attach` 到同一个 `LeaseID` 上，再用一条 gRPC 双向流 `LeaseKeepAlive` 维持心跳。一旦客户端宕机，Raft Leader 检测到租约过期后绝不偷偷在本地删内存，而是生成一条 `LeaseRevoke` 提案经由 Raft 日志复制到多数派，原子撤销该 `LeaseID` 下挂载的全部 Key，并精确触发 Watch 通知[[9]](https://etcd.io/docs/v3.5/learning/api/)。
 2. **用 `CreateRevision` 替代临时顺序号排队**：etcd 官方并发包 `go.etcd.io/etcd/client/v3/concurrency` 里的 `Mutex` 借鉴了 ZooKeeper 的防惊群思想，但写得更简洁[[10]](https://pkg.go.dev/go.etcd.io/etcd/client/v3/concurrency)。抢锁者在前缀 `/my-lock/` 下用自己的 `LeaseID` 拼接出唯一键 `/my-lock/<leaseID>`，通过原子 `Txn` 判断该键的 `CreateRevision == 0`（防止重试时重复创建）后写入。etcd 的 MVCC 引擎为每一次写操作都分配一个随 Raft 日志严格单调递增的全局 64 位 `Revision`；谁的 `CreateRevision` 在当前前缀里最小，谁就持锁，其余竞争者只 Watch 比自己 `CreateRevision` 略小的那个最大前驱键，彻底告别惊群。
-3. **原生闭环栅栏：把 `Txn` 变成锁与存储的合体防线**：如果受锁保护的元数据就存在同一个 etcd 集群里，连额外的存储侧高水位都省了——客户端在修改业务键 `/config/primary` 时，直接发一条原生 Compare-And-Swap 事务：
+3. **原生完整链路栅栏：把 `Txn` 变成锁与存储的合体防线**：如果受锁保护的元数据就存在同一个 etcd 集群里，连额外的存储侧高水位都省了——客户端在修改业务键 `/config/primary` 时，直接发一条原生 Compare-And-Swap 事务：
    `If(CreateRevision("/my-lock/<leaseID>") == myRev) Then(Put("/config/primary", newVal))`
    这条 `If-Then` 在 Raft 状态机里作为单条日志原样原子执行。只要持锁者遭遇 GC 停顿导致租约过期、锁键被删，哪怕一微秒后它把 `Txn` 发了过去，`CreateRevision` 条件也会精准失败，僵尸写被当场拒之门外。而如果业务数据在外部存储（比如对象存储或下游数据库），只需把 `myRev` 作为 Fencing Token 透传给外部存储核验即可。
 
@@ -268,7 +268,7 @@ etcd v3 的分布式锁设计有三个极其精妙的工程升级：
 如果受保护的业务状态本来就住在同一个 PostgreSQL（或 MySQL InnoDB）实例或同一分片里，引入外部锁服务反而是把一件单机事务能 100% 原子做完的事，硬生生拆成了跨两个系统的分布式竞态问题。PostgreSQL 原生提供了三把趁手的利器[[16]](https://www.postgresql.org/docs/current/explicit-locking.html)：
 
 1. **悲观行锁 `SELECT ... FOR UPDATE [NOWAIT | SKIP LOCKED]`**：在事务内直接锁住目标数据行，锁的生命周期与 ACID 事务完全绑定。事务提交或回滚、甚至客户端 TCP 连接突然断开，数据库内核自动释放行锁并回滚未提交修改，从根源上消灭了「锁释放了但写还在路上」的僵尸窗口。
-2. **咨询锁（Advisory Locks）**：对于没有现成数据行可锁的逻辑资源（比如按租户 ID 做批处理互斥），PostgreSQL 提供内存级轻量咨询锁 `pg_advisory_xact_lock(key)`（事务级，提交自动释放）和 `pg_advisory_lock(key)`（会话级，断连自动释放）[[16]](https://www.postgresql.org/docs/current/explicit-locking.html)。它不写表页、不触发 MVCC 行版本膨胀，且由数据库同一套死锁检测器兜底。
+2. **咨询锁（Advisory Locks）**：对于没有现成数据行可锁的逻辑资源（比如按租户 ID 做批处理互斥），PostgreSQL 提供内存级轻量咨询锁 `pg_advisory_xact_lock(key)`（事务级，提交自动释放）和 `pg_advisory_lock(key)`（会话级，断连自动释放）[[16]](https://www.postgresql.org/docs/current/explicit-locking.html)。它不写表页、不触发 MVCC 行版本膨胀，且由数据库同一套死锁检测器备用保障。
 3. **无锁乐观 CAS 与唯一约束**：连长事务持锁都不需要——在业务表上放一列单调版本号 `version`（或状态机字段），更新时直接写 `UPDATE accounts SET balance = balance - 100, version = version + 1 WHERE id = 42 AND version = 7`；或者对幂等建单直接建唯一索引 `UNIQUE(order_no)`。数据库引擎靠单行原子修改充当了最完美的本地 Fencing Token，吞吐远超长事务行锁。
 
 数据库锁的真正边界在哪里？一是切忌在持锁事务里发跨网络外部 RPC（比如锁住订单行后去调第三方支付接口等 5 秒），那样会把宝贵的数据库连接池迅速耗干，并阻塞 PostgreSQL 的 `AUTOVACUUM` 清理旧版本元组引发膨胀；二是跨库、跨异构存储或无主选主协调时，单库锁管不到外部系统，这时才真正轮到 etcd 或 ZooKeeper 登场。
@@ -281,9 +281,9 @@ etcd v3 的分布式锁设计有三个极其精妙的工程升级：
 |---|---|---|---|---|---|---|
 | **Google Chubby** | Multi-Paxos（5 节点 Cell） | 粗粒度读写建议锁 + 文件句柄与事件通知 | KeepAlive 长挂起租约 + 45 s 宽限期 + 60 s `Lock-Delay` | 64 位单调 `Sequencer`（锁名+模式+代次） | 强一致不双授；配合下游验 `Sequencer` 可保严格安全 | 小时/天级选主与根元数据，不适合高频细粒度锁 |
 | **Apache ZooKeeper** | ZAB 原子广播 | `Ephemeral Sequential` 排队 + Watch 紧邻前驱（$`O(1)`$ 唤醒） | Session 心跳超时自动删临时节点 | 顺序后缀号或 64 位 `cZxid` | 强一致；需下游验令牌拦截 GC 假死僵尸客户端 | 大规模传统大数据生态（HBase/Kafka 旧版/HDFS）选主与协调 |
-| **etcd v3** | Raft + bbolt MVCC | `Lease` 绑定前缀键 + 前驱 `CreateRevision` Watch | gRPC 流式 `LeaseKeepAlive`；到期经 Raft 复制删除 | 全局 64 位 `CreateRevision` / `ModRevision` | 强一致；同集群可用原子 `Txn` 闭环，跨库须透传 `Revision` | 云原生控制面选主、配置协调、低中频强正确性锁 |
+| **etcd v3** | Raft + bbolt MVCC | `Lease` 绑定前缀键 + 前驱 `CreateRevision` Watch | gRPC 流式 `LeaseKeepAlive`；到期经 Raft 复制删除 | 全局 64 位 `CreateRevision` / `ModRevision` | 强一致；同集群可用原子 `Txn` 完整链路，跨库须透传 `Revision` | 云原生控制面选主、配置协调、低中频强正确性锁 |
 | **Redis 单主 / Redlock** | 无共识（单机内存 / 5 节点独立投票） | `SET NX PX` + Lua 校验删除（轮询或 Pub/Sub 唤醒） | 键级毫秒 TTL + 客户端 Watchdog 定时续期 | **无**（随机 UUID 仅防误删，非单调栅栏） | 主从异步切换丢锁；Redlock 怕时钟跳变与未落盘重启 | 亚毫秒级高频效率锁（防缓存击穿、任务去重） |
-| **PostgreSQL / RDBMS** | 单主 ACID（或底层同步复制） | 行锁 `FOR UPDATE`、咨询锁 `pg_advisory_xact_lock`、唯一键/CAS | 事务结束或连接断开内核自动释放 + 死锁检测 | 数据库事务隔离与行级 `version` 原生闭环 | 同库写入零脑裂；跨库外部调用无法直接防护 | 锁与业务数据同库时的金融扣款、库存扣减、订单幂等 |
+| **PostgreSQL / RDBMS** | 单主 ACID（或底层同步复制） | 行锁 `FOR UPDATE`、咨询锁 `pg_advisory_xact_lock`、唯一键/CAS | 事务结束或连接断开内核自动释放 + 死锁检测 | 数据库事务隔离与行级 `version` 原生完整链路 | 同库写入零脑裂；跨库外部调用无法直接防护 | 锁与业务数据同库时的金融扣款、库存扣减、订单幂等 |
 
 ---
 

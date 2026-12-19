@@ -8,7 +8,7 @@
 - **岔路一（Percolator / TiDB）用单行原子写消灭有状态协调者**：Google Percolator 把全局提交状态折叠进 Primary Key 的一行元数据，配合中心化 TSO 授时实现跨行快照隔离（SI）；为应对热点 OLTP 下的重试风暴，TiDB 进一步演化出悲观锁、Async Commit 与单分片 1PC，把跨区提交从 2 WAN RTT 压向 1 WAN RTT。
 - **岔路二（Spanner / CockroachDB）用共识组托底 2PC，再用时钟决定延迟上限**：Spanner 用 Paxos 组替代单机参与者消除 2PC 阻塞，靠 TrueTime 的 7 ms Commit Wait 换来外部一致性与全局无锁快照读（跨区读写事务 127.0 ms）；CockroachDB 在商用服务器上用 HLC 替代原子钟，靠 Parallel Commits 的 `STAGING` 状态记录将 60 ms WAN 下的跨区写延迟压到 61.0 ms。
 - **岔路三（Calvin / FoundationDB）直接掀翻 2PC 牌桌**：Calvin 先用 Sequencer 在 1 轮跨区共识里定死事务输入序（65.0 ms），再让各分片无死锁确定性执行，全程零 2PC 往返，代价是必须提前声明读写集；FoundationDB 将存储、日志与内存 OCC 裁决器（Resolver）解耦，在单域内实现极速严格可串行化，但硬性限制单事务存活不超过 5 秒。
-- **岔路四（Saga / TCC）承认跨异构系统无法共享数据库锁**：跨越支付、库存、航旅等外部服务的长事务只能拆成一串本地短事务，失败时用逆向补偿（Saga）或资源预留回滚（TCC）兜底；这条路线彻底交出了 ACID 中的隔离性（I），业务必须补齐语义锁、全局幂等表、空回滚占位与防悬挂闸门。
+- **岔路四（Saga / TCC）承认跨异构系统无法共享数据库锁**：跨越支付、库存、航旅等外部服务的长事务只能拆成一串本地短事务，失败时用逆向补偿（Saga）或资源预留回滚（TCC）备用保障；这条路线彻底交出了 ACID 中的隔离性（I），业务必须补齐语义锁、全局幂等表、空回滚占位与防悬挂闸门。
 
 ---
 
@@ -63,9 +63,9 @@ Percolator 在底层分布式 KV（原论文为 Bigtable，开源界落地为基
 
 整笔事务无需任何有状态协调者节点，客户端自己跑完两阶段，只依赖一个轻量级的全局单调授时服务 TSO（Timestamp Oracle）[[1]](https://www.usenix.org/conference/osdi10/large-scale-incremental-processing-using-distributed-transactions-and-notifications)：
 
-1. **取开始戳与本地缓冲**：客户端向 TSO 申请全局唯一且单调递增的 `start_ts`（例如 `10`）。执行期间所有读请求只读 `write` 列族中 `commit_ts <= 10` 的最新版本，撞见 `lock` 列族里更小的未提交锁则等待或清理；所有写入先缓存在客户端内存里，不碰存储层。
+1. **取开始戳与本地缓冲**：客户端向 TSO 申请全局唯一且单调递增的 `start_ts`（例如 10）。执行期间所有读请求只读 `write` 列族中 `commit_ts <= 10` 的最新版本，撞见 `lock` 列族里更小的未提交锁则等待或清理；所有写入先缓存在客户端内存里，不碰存储层。
 2. **第一阶段 Prewrite（并行预写）**：客户端从待写键中挑一个作为 Primary（键 `P`），其余标为 Secondary（键 `S`），并行向各分片发 `Prewrite`。分片在单行原子操作里检查两项：是否存在 `commit_ts >= start_ts` 的较新提交（写写冲突则中止重试），以及是否存在其他事务留下的 `lock`（撞锁中止）。两项皆无冲突时，原子写入 `data@10` 与 `lock@10`（`S` 的锁里写下指针 `ptr -> P`）。
-3. **第二阶段 Commit（单点原子提交）**：所有 Prewrite 成功后，客户端再次向 TSO 取 `commit_ts`（例如 `15`，严格大于 `start_ts`）。紧接着客户端只先提交 Primary Key `P`——在 `P` 的单行原子操作里确认 `lock@10` 仍健在，然后删掉 `lock@10` 并写入 `write@15`（指向 `start_ts=10`）。
+3. **第二阶段 Commit（单点原子提交）**：所有 Prewrite 成功后，客户端再次向 TSO 取 `commit_ts`（例如 15，严格大于 `start_ts`）。紧接着客户端只先提交 Primary Key `P`——在 `P` 的单行原子操作里确认 `lock@10` 仍健在，然后删掉 `lock@10` 并写入 `write@15`（指向 `start_ts=10`）。
 4. **异步清理 Secondary**：Primary 的 `Commit` 一旦落盘，整笔事务在数学上就不可逆转地提交了。客户端立即返回业务成功，把剩余 Secondary 键的提交（删 `lock@10`、写 `write@15`）丢到后台异步完成。
 
 ![Google Percolator 事务时序：Primary Lock 单点提交与 Secondary 懒恢复](assets/13-distributed-transactions/fig-02.svg)
@@ -104,7 +104,7 @@ Percolator 在底层分布式 KV（原论文为 Bigtable，开源界落地为基
 
 ---
 
-## 岔路二：共识兜底 2PC + 物理/混合时钟——Spanner 与 CockroachDB 的时钟与延迟博弈
+## 岔路二：共识备用保障 2PC + 物理/混合时钟——Spanner 与 CockroachDB 的时钟与延迟博弈
 
 ### Google Spanner：用 Paxos 治好 2PC 阻塞，用原子钟买下无锁快照读
 
@@ -136,7 +136,7 @@ CockroachDB 工程师在事务状态机里插入了一个精巧的中间态 `STA
 对照图 3 下半部分，Parallel Commits 仅用三步就把 2 轮 WAN RTT 压成 1 轮：
 
 1. **并发一击（1 WAN RTT）**：提交时，网关节点（`TxnCoordSender`）将所有在途 Write Intents 与一条状态为 `STAGING` 的 Transaction Record 在同一轮网络往返里并发发出；这条 `STAGING` 记录的载荷里额外塞入了全部在途 Write Intents 的键清单（`in_flight_writes`）。
-2. **逻辑提交即刻返回（61.0 ms）**：网关收齐「`STAGING` 记录落盘」与「清单里全部 Write Intents 落盘」的回包后，事务在数学上已达成不可逆转的隐式提交。网关不等第二轮跨区复制，立即向客户端返回 `COMMIT OK`，把耗时死死压在 `1 WAN RTT + 1 Local RTT = 61.0 ms`，比 Spanner 的 `127.0 ms` 快了一倍有余。
+2. **逻辑提交即刻返回（61.0 ms）**：网关收齐「`STAGING` 记录落盘」与「清单里全部 Write Intents 落盘」的回包后，事务在数学上已达成不可逆转的隐式提交。网关不等第二轮跨区复制，立即向客户端返回 `COMMIT OK`，把耗时死死压在 `1 WAN RTT + 1 Local RTT = 61.0 ms`，比 Spanner 的 127.0 ms 快了一倍有余。
 3. **异步翻转与故障恢复**：返回客户端后，网关异步把记录从 `STAGING` 翻成显式 `COMMITTED` 并清理 Intents。万一网关刚返回就宕机，后续撞见 Intent 的并发事务只需读取 `STAGING` 记录里的 `in_flight_writes` 清单逐一核验——清单中每个 Intent 都健在（且时间戳未被推高）就翻为 `COMMITTED`，缺哪怕一个就安全翻为 `ABORTED` 并回滚。
 
 把 TiDB 的 Async Commit 与 CockroachDB 的 Parallel Commits 并排放在桌面上，你会看到一种惊人的工程趋同：尽管一个出身 Percolator、一个脱胎 Spanner，但在面对「把 2 轮跨区 2PC 压成 1 轮」这道物理题时，两者殊途同归——把全量在途键清单塞进唯一主状态记录，用「所有从键均存在」这个可核验谓词充当隐式提交位，从而把显式状态翻转踢出关键路径。
@@ -185,7 +185,7 @@ FoundationDB 将分布式 KV 拆成五个专一角色 [[11]](https://dl.acm.org/
 
 事务执行流干净利落：读阶段客户端找 Proxy 拿全局 `read_version`（如 `V = 1000`），直连 Storage Server 无锁读快照，同时本地记录读冲突键范围（`read_conflict_ranges`）与写冲突键范围（`write_conflict_ranges`）。提交时 Proxy 取到递增 `commit_version`（如 `V = 1050`），只把极小的冲突键元数据发给内存 Resolvers。Resolver 按序检查一条铁律：在 `(read_version, commit_version)` 区间内，是否有更早提交的事务写过本事务的 `read_conflict_ranges`？全部 Resolver 放行后，Proxy 并行把变更顺序追加进 TLogs 落盘即返回成功——严格可串行化达成，全程无 Storage 2PC、无跨节点行锁；若冲突则直接拒绝重试，连 TLogs 磁盘都不用碰。
 
-代价同样赤裸直白：为防 Resolver 内存撑爆，FDB 划死了两条硬红线——单笔事务存活最长 5 秒、总大小不超过 10 MB [[11]](https://dl.acm.org/doi/10.1145/3448016.3457559)，超时即报 `transaction_too_old` 中止。正是这种克制的边界，使 FDB 成为 Apple CloudKit 与 Snowflake 元数据层的黄金底座，并借确定性仿真测出了绝大多数极端并发故障（详见 [DIST-18](./18-verification-testing.md)）。
+代价同样赤裸直白：为防 Resolver 内存撑爆，FDB 划死了两条硬红线——单笔事务存活最长 5 秒、总大小不超过 10 MB [[11]](https://dl.acm.org/doi/10.1145/3448016.3457559)，超时即报 `transaction_too_old` 中止。正是这种克制的边界，使 FDB 成为 Apple CloudKit 与 Snowflake 元数据层的黄金基础设施，并借确定性仿真测出了绝大多数极端并发故障（详见 [DIST-18](./18-verification-testing.md)）。
 
 ---
 
@@ -215,17 +215,17 @@ FoundationDB 将分布式 KV 拆成五个专一角色 [[11]](https://dl.acm.org/
 - **语义锁（Semantic Lock）**：正向 $`T_1`$ 提交时写入显式中间态（如 `status = PENDING_PAYMENT`），其他并发事务见此标记主动退避或提示「处理中」，在应用层重建逻辑锁；
 - **可交换更新（Commutative Updates）**：优先采用满足交换律的增量更新（`balance = balance - 100`）而非绝对值覆盖，防乱序丢失更新；
 - **枢轴事务（Pivot Transaction）**：将链路切为「可补偿步骤 → 唯一不可逆枢轴步骤（如银行最终扣款）→ 必成功可重试步骤（发积分、短信）」，跨过枢轴后只准向前无限重试，绝不回滚；
-- **事后对账巡检（Reconciliation）**：用分钟级或日终资金对账兜底，确保极端补偿失败可被迅速暴露闭环。
+- **事后对账巡检（Reconciliation）**：用分钟级或日终资金对账备用保障，确保极端补偿失败可被迅速暴露完整链路。
 
 ### TCC（Try-Confirm-Cancel）与三大网络并发梦魇
 
 对资金冻结隔离要求更高的金融核心链路，往往把语义锁标准化成两阶段业务协议 TCC [[15]](https://seata.apache.org/docs/dev/mode/tcc-mode/)：
 
-- **Try（检查与冻结预留）**：把 `100` 元从 `available_balance` 划进 `frozen_balance`（钱未真扣，但别的交易抢不走也提不现）；
+- **Try（检查与冻结预留）**：把 100 元从 `available_balance` 划进 `frozen_balance`（钱未真扣，但别的交易抢不走也提不现）；
 - **Confirm（确认核销）**：所有参与方 Try 成功后，从 `frozen_balance` 真正扣除；
 - **Cancel（取消解冻）**：任一 Try 失败或超时，把 `frozen_balance` 原路退回 `available_balance`。
 
-逻辑看似严密，可一放进会丢包、乱序、超时的真实网络，新手写的 TCC 第一周就会被三个并发幽灵打穿 [[15]](https://seata.apache.org/docs/dev/mode/tcc-mode/)：
+逻辑看似严密，可一放进会丢包、乱序、超时的真实网络，新手写的 TCC 第一周就会被三个并发幽灵压垮 [[15]](https://seata.apache.org/docs/dev/mode/tcc-mode/)：
 
 ![长事务防御状态机：Saga 补偿链路与 TCC 空回滚、防悬挂闸门](assets/13-distributed-transactions/fig-05.svg)
 
@@ -237,7 +237,7 @@ FoundationDB 将分布式 KV 拆成五个专一角色 [[11]](https://dl.acm.org/
 
 ### 现代工业演化：Temporal 持久化执行与 Apache Seata
 
-早年手写 Saga 编排状态机，光处理「重启恢复」「重试退避」「防重入」就要写数千行脆弱胶水代码。如今岔路四演化出两套标杆底座：
+早年手写 Saga 编排状态机，光处理「重启恢复」「重试退避」「防重入」就要写数千行脆弱胶水代码。如今岔路四演化出两套标杆基础设施：
 
 - **Temporal（持久化执行引擎）**：由前 Uber Cadence 核心作者打造 [[14]](https://docs.temporal.io/evaluate/why-temporal)。开发者直接用 Go / Java / TypeScript / Python 写 Saga Workflow，引擎以事件溯源（Event Sourcing）持久化每一步外部调用（Activity）与计时器。即便跑在半路的容器物理断电，集群在另一节点通过确定性重放（Deterministic Replay）瞬间还原内存现场，跳过已完成的第 1–3 步继续推进或倒序触发补偿，失败超阈值自动转人工介入。
 - **Apache Seata（微服务分布式事务框架）**：广泛落地于 Java/Go 微服务体系，提供 AT（基于 SQL 解析生成 `undo_log` 的自动两阶段提交）、TCC（内置 `tcc_fence_log` 防空回滚/防悬挂拦截器）与状态机 Saga 模式 [[15]](https://seata.apache.org/docs/dev/mode/tcc-mode/)。AT 模式适合库内轻量改造（默认读未提交，防脏读需加全局锁）；高并发核心资金链路则更偏向 TCC 防悬挂表或 Temporal 显式 Saga 编排。
@@ -334,7 +334,7 @@ python3 tools/sim.py txn
    - **否（需要通用 SQL、ORM 框架、动态二级索引与交互式 `BEGIN ... COMMIT`）→ 进入第三问**。
 3. **第三问：核心写流量集中在同城单地域（低延迟局域网），还是必须跨洲际多活强一致写？**
    - **同城 / 近距多机房 → 优先考察岔路一（TiDB / Percolator）或岔路三（FoundationDB）**。要开箱即用 MySQL 生态与 HTAP 扩展选 TiDB（热点交易开悲观模式，短事务吃 Async Commit / 1PC 红利）；若为云存储、分布式文件系统或上层多模库挑底层事务 KV 内核且单事务严守 5 秒 / 10 MB 边界，FoundationDB 几乎是开源黄金标准。
-   - **跨洲际多活强一致写 → 走岔路二（Spanner 或 CockroachDB）**。具备高精度硬件时间底座且强要求跨键外部一致性与全球无锁本地读，选 Spanner 路线；跑在多云商用主机、偏好 PostgreSQL 生态且追求 1 WAN RTT 跨区写延迟，选 CockroachDB（务必做好全集群 NTP/PTP 时钟监控）。
+   - **跨洲际多活强一致写 → 走岔路二（Spanner 或 CockroachDB）**。具备高精度硬件时间基础设施且强要求跨键外部一致性与全球无锁本地读，选 Spanner 路线；跑在多云商用主机、偏好 PostgreSQL 生态且追求 1 WAN RTT 跨区写延迟，选 CockroachDB（务必做好全集群 NTP/PTP 时钟监控）。
 4. **第四问：在引入任何分布式事务之前，先问一句——这笔业务真的非跨分片不可吗？**
    现实 SaaS、电商与金融系统里，九成高频交易其实只涉及同一租户或同一订单。建模时按 `tenant_id` 或 `user_id` 把父子表共置在同一分片（借助 TiDB 1PC 或 Spanner Interleaved Tables），昂贵的分布式事务就会瞬间退化成单 Raft 组本地事务——零跨区协调、零分布式死锁，延迟直降一个数量级。
 

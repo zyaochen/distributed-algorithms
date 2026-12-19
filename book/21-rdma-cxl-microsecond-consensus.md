@@ -1,6 +1,6 @@
 # DIST-21｜前沿番外｜微秒级硬件共识：RDMA 单边原语、权限隔离与 CXL 池化内存
 
-> 过去二十年，分布式共识协议几乎全部默认站在「异步不可靠网络 + 毫秒级内核协议栈」的软件假设之上：即便两台服务器紧挨在同一机柜里，一次 Raft 日志复制也动辄耗时 170 微秒到 2 毫秒。可当 NVMe 固态盘、持久内存与 100GbE/400GbE 网卡把硬件往返压进个位数微秒后，操作系统内核与远端 CPU 调度本身反而变成了共识路径上最粗的瓶颈。从双边 RDMA 绕过内核，到 Mu 用单边 RDMA 写叠加网卡级权限吊销把切主从 150 毫秒砍到 950 微秒，再到 CXL 池化共享内存把跨机访存推到 350 纳秒却顺手击穿 Shared-Nothing 故障隔离底线，微秒级共识的每一次提速，本质上都是在用硬件边界重写分布式容错契约。读完本章，你能厘清单边 RDMA 权限隔离的底层机理、看透六大工业路线的魔改取舍，并在物理光速墙与爆炸半径之间做出清醒的硬件架构拍板。
+> 过去二十年，分布式共识协议几乎全部默认站在「异步不可靠网络 + 毫秒级内核协议栈」的软件假设之上：即便两台服务器紧挨在同一机柜里，一次 Raft 日志复制也动辄耗时 170 微秒到 2 毫秒。可当 NVMe 固态盘、持久内存与 100GbE/400GbE 网卡把硬件往返压进个位数微秒后，操作系统内核与远端 CPU 调度本身反而变成了共识路径上最粗的瓶颈。从双边 RDMA 绕过内核，到 Mu 用单边 RDMA 写叠加网卡级权限吊销把切主从 150 毫秒砍到 950 微秒，再到 CXL 池化共享内存把跨机访存推到 350 纳秒却顺手击穿 Shared-Nothing 故障隔离底线，微秒级共识的每一次提速，本质上都是在用硬件边界重写分布式容错约定。读完本章，你能厘清单边 RDMA 权限隔离的底层机理、看透六大工业路线的魔改取舍，并在物理光速墙与爆炸半径之间做出清醒的硬件架构拍板。
 
 ## 核心结论
 
@@ -35,7 +35,7 @@
 
 ![微秒级共识的硬件跃迁：从内核 TCP 协议栈到单边 RDMA 与 CXL 内存池](assets/21-rdma-cxl-microsecond-consensus/fig-01.svg)
 
-破局路径唯有沿着硬件栈逐层剥离软件冗余：先用内核旁路与双边 RDMA 踢走操作系统，再用单边 RDMA 绕开远端 CPU，再把 Fencing 门禁刻进网卡硬件权限表，最后直面 CXL 池化内存带来的亚微秒诱惑与故障域反噬。
+破局路径唯有沿着硬件栈逐层剥离软件冗余：先用内核旁路与双边 RDMA 踢走操作系统，再用单边 RDMA 绕开远端 CPU，再把 Fencing 校验机制刻进网卡硬件权限表，最后直面 CXL 池化内存带来的亚微秒诱惑与故障域反噬。
 
 ---
 
@@ -146,7 +146,7 @@ CXL（Compute Express Link）标准 [[19]](https://computeexpresslink.org/cxl-sp
 
 看清这层物理反差后，头部云厂商的首代 CXL 落地论文极其克制——他们先把 CXL 用在了「消灭内存搁浅」而非「替代多机架共识」：
 
-- **Microsoft Azure Pond（ASPLOS 2023 杰出论文）**[[17]](https://doi.org/10.1145/3575693.3578835)：针对云主机 CPU 卖光但内存闲置的「内存搁浅」痛点，Pond 用 CXL 2.0 组建 8–16 插槽小内存池，结合机器学习预测虚拟机对内存延迟的敏感度，最终削减云平台 7% DRAM 成本且将性能损耗压在 1%–5%。它明确把 CXL 池当作易失扩展内存，容灾仍交由上层跨机架多副本兜底。
+- **Microsoft Azure Pond（ASPLOS 2023 杰出论文）**[[17]](https://doi.org/10.1145/3575693.3578835)：针对云主机 CPU 卖光但内存闲置的「内存搁浅」痛点，Pond 用 CXL 2.0 组建 8–16 插槽小内存池，结合机器学习预测虚拟机对内存延迟的敏感度，最终削减云平台 7% DRAM 成本且将性能损耗压在 1%–5%。它明确把 CXL 池当作易失扩展内存，容灾仍交由上层跨机架多副本备用保障。
 - **Meta TPP（Transparent Page Placement，ASPLOS 2023）**[[18]](https://doi.org/10.1145/3582016.3582063)：在 Linux 内核层实现冷页降级到 CXL、热页晋升回本地 DRAM 的透明分层放置（核心补丁已入 Linux 5.18+），实测跑出接近全本地内存 99% 的性能，较默认 Linux 最高提升 18%。
 - **Hydra（USENIX FAST 2022）**[[16]](https://www.usenix.org/conference/fast22/presentation/lee)：若要让远程内存真正扛住节点与域级故障，Hydra 给出了蓝本——对远程内存页施加在线纠删码，配合 CodingSets 放置算法把分片打散到独立故障域，在维持个位数微秒访问延迟的同时，把多机并发共死丢数概率降低约 10 倍，且比纯内存复制节省 1.6 倍内存开销。
 
@@ -156,7 +156,7 @@ CXL（Compute Express Link）标准 [[19]](https://computeexpresslink.org/cxl-sp
 
 ## 工业落地与系统级魔改对照：六条微秒级路线的取舍
 
-过去十年，六类代表性微秒级系统分别踩在各自最痛的业务场景与硬件底座上，在单双边原语、Fencing 手段、持久介质与吞吐重心之间走出了六条泾渭分明的工程路线。
+过去十年，六类代表性微秒级系统分别踩在各自最痛的业务场景与硬件基础设施上，在单双边原语、Fencing 手段、持久介质与吞吐重心之间走出了六条泾渭分明的工程路线。
 
 ### 1. Microsoft FaRM / FaRMv2：电池备电 DRAM 叠加单边 RDMA 事务
 
@@ -172,7 +172,7 @@ Mu [[6]](https://www.usenix.org/conference/osdi20/presentation/aguilera) 聚焦�
 
 ### 4. Alibaba PolarFS / PolarDB：用户态 RDMA + SPDK + ParallelRaft 解除存储队头阻塞
 
-阿里云 PolarFS（PVLDB 2018）[[11]](https://www.vldb.org/pvldb/vol11/p1849-cao.pdf) 坐拥全用户态 RoCEv2 RDMA 与 SPDK + NVMe SSD 硬件底座，却撞上了标准 Raft 严格顺序提交制造的块存储队头阻塞：哪怕相邻两条 I/O 写入完全不重叠的磁盘逻辑块地址（LBA），前面一条偶发盘抖动也会卡死整条流水线。PolarFS 用 ParallelRaft 破局：日志携带 Look-Behind 缓冲区记录前序未确认 LBA，凡无地址冲突即可乱序确认、提交并落盘；代价是切主时必须新增复杂的 Merge 阶段向多数派收集并抚平乱序空洞，用罕见切主复杂度换取日常满载微秒级并发。
+阿里云 PolarFS（PVLDB 2018）[[11]](https://www.vldb.org/pvldb/vol11/p1849-cao.pdf) 坐拥全用户态 RoCEv2 RDMA 与 SPDK + NVMe SSD 硬件基础设施，却撞上了标准 Raft 严格顺序提交制造的块存储队头阻塞：哪怕相邻两条 I/O 写入完全不重叠的磁盘逻辑块地址（LBA），前面一条偶发盘抖动也会卡死整条流水线。PolarFS 用 ParallelRaft 破局：日志携带 Look-Behind 缓冲区记录前序未确认 LBA，凡无地址冲突即可乱序确认、提交并落盘；代价是切主时必须新增复杂的 Merge 阶段向多数派收集并抚平乱序空洞，用罕见切主复杂度换取日常满载微秒级并发。
 
 ### 5. DARE 与 APUS：早期纯单边先驱与零代码改动透明代理
 
@@ -189,7 +189,7 @@ Pond [[17]](https://doi.org/10.1145/3575693.3578835) 与 TPP [[18]](https://doi.
 | **Microsoft FaRM / FaRMv2** [[7]](https://www.usenix.org/system/files/conference/nsdi14/nsdi14-paper-dragojevic.pdf) [[8]](https://doi.org/10.1145/2815400.2815425) | 单边 `RDMA Read` 读远程对象 + `RDMA Write` 写环形日志；机架电池备电非易失 DRAM（UPS） | 乐观并发控制（OCC）+ 版本号校验 + 精简 RDMA 2PC；配置管理器（CM）与毫秒级租约 | 事务读几乎零对端 CPU 开销，单集群实现千万级 TPS 与数十微秒强一致分布式事务 | 强绑定定制机架备电硬件保证断电不丢 DRAM；软硬件垂直耦合，跨云移植门槛高 |
 | **Cornell Derecho** [[9]](https://doi.org/10.1145/3302258) [[10]](https://github.com/Derecho-Project/derecho) | 控制面用单边 `RDMA Write` 维护共享状态表（SST）；数据面用 RDMC 二项式管道多播 | 单写者独占 SST 行 + 无锁单调谓词求值；定序流与大数据流彻底解耦 | 100Gbps RDMA 下单分片峰值吞吐高达 16 GB/s、每秒数百万事件，吃满全网线速 | 重吞吐轻超小包单笔延迟；成员视图变更（View Change）需短暂静默切换新视图 |
 | **EPFL Mu** [[6]](https://www.usenix.org/conference/osdi20/presentation/aguilera) | 稳态纯单边 `RDMA Write` 直写 Follower 日志 MR；后台轻量 `RDMA Read` 轮询心跳 | 本机 `ModifyQP` 硬件级吊销旧主写权（Revoke-Before-Grant），网卡入口硬拒脑裂报文 | 小消息内存复制中位数低至 1.3 µs（P99 1.6 µs），仿真 P50 2.75 µs / P99 5.14 µs | 依赖可信 RNIC 硬件权限语义；默认面向内存状态机，落盘持久化需另接持久介质 |
-| **Alibaba PolarFS** [[11]](https://www.vldb.org/pvldb/vol11/p1849-cao.pdf) | 全用户态数据面：RoCEv2 RDMA + NVMe SSD + SPDK 轮询，零内核拷贝直通裸盘 | ParallelRaft 放宽严格顺序提交，靠 Look-Behind 缓冲区允许无 LBA 冲突写乱序确认 | 彻底消除高并发块存储队头阻塞，在公有云数据库底座上释放微秒级 NVMe 性能 | 切主必须新增复杂 Merge 阶段收拢并抚平乱序空洞；需配套运维全栈 RDMA 与 SPDK |
+| **Alibaba PolarFS** [[11]](https://www.vldb.org/pvldb/vol11/p1849-cao.pdf) | 全用户态数据面：RoCEv2 RDMA + NVMe SSD + SPDK 轮询，零内核拷贝直通裸盘 | ParallelRaft 放宽严格顺序提交，靠 Look-Behind 缓冲区允许无 LBA 冲突写乱序确认 | 彻底消除高并发块存储队头阻塞，在公有云数据库基础设施上释放微秒级 NVMe 性能 | 切主必须新增复杂 Merge 阶段收拢并抚平乱序空洞；需配套运维全栈 RDMA 与 SPDK |
 | **DARE / APUS** [[12]](https://doi.org/10.1145/2749246.2749267) [[13]](https://doi.org/10.1145/3127479.3128609) | DARE 用单边 Write + CAS 实现无等待日志；APUS 用户态拦截 Socket 并经 RDMA 复制输入流 | DARE 靠无等待环形槽位与 CAS 选主；APUS 借 Fast Paxos 并发定序降低多连接争用 | DARE 验证纯单边 SMR 路线；APUS 让未修改的 Redis / MySQL 直接获得微秒级复制能力 | DARE 切主未用 `ModifyQP` 细粒度权限切换、开销较重；APUS 代理层限制了延迟下限 |
 | **Pond / TPP / Hydra** [[16]](https://www.usenix.org/conference/fast22/presentation/lee) [[17]](https://doi.org/10.1145/3575693.3578835) [[18]](https://doi.org/10.1145/3582016.3582063) | Pond / TPP 基于 CXL.mem 缓存一致总线（~350 ns）；Hydra 基于 RDMA 远程内存施加纠删码 | TPP 用内核透明页冷降热升控延迟；Hydra 用 CodingSets 算法降低多机共死丢数率 | Pond 省下 7% 云平台 DRAM 成本且损耗 1–5%；Hydra 比全内存复制省 1.6 倍内存开销 | 单 CXL 交换机内存池打破无共享隔离（100% 爆炸半径），绝不可直接替代跨机架共识 |
 
@@ -299,7 +299,7 @@ $$P_{\text{down, 3-Rack}} = \binom{3}{2} p^2 (1 - p) + p^3 \approx 3p^2 = 3 \tim
 
 - **反模式一：把同机房 RoCEv2 无损队列直接拉到跨 AZ 链路跑共识**。光速墙先抹掉延迟收益，长距微突发叠加 PFC 反压还会引爆交换机死锁并波及同网段业务 [[15]](https://doi.org/10.1145/2934872.2934908)。
 - **反模式二：拿单交换机 CXL 共享内存池冒充「三副本容灾共识」**。共享内存容量视图不等于独立故障域隔离；在缺乏多交换机多池复制或跨故障域纠删码前，单池始终背负 100% 爆炸半径。
-- **反模式三：上了单边 `RDMA Write` 却仅靠软件心跳超时防脑裂**。旧主残留的 `rkey` 会让 RNIC 忠实执行滞后 DMA 静默踩烂已提交日志；绕过对端 CPU 就必须用本地 `ModifyQP` 将 Fencing 门禁焊死在网卡入口。
+- **反模式三：上了单边 `RDMA Write` 却仅靠软件心跳超时防脑裂**。旧主残留的 `rkey` 会让 RNIC 忠实执行滞后 DMA 静默踩烂已提交日志；绕过对端 CPU 就必须用本地 `ModifyQP` 将 Fencing 校验机制焊死在网卡入口。
 
 回头对照两篇前沿番外，[DIST-20](./20-zero-disk-object-store-consensus.md) 把共识推向无盘对象存储的极致低成本，本章则将共识推向单边 RDMA 与 CXL 的极致微秒物理极限。两极殊途同归：共识协议永远是硬件物理约束、传播规律与故障域边界共同雕塑的工程解。下一篇 [DIST-22](./22-distributed-scheduling-placement.md)，我们将视角拉升至万台集群，看分布式调度器如何用双选幂次、主导资源公平与多可用区反亲和放置，把海量副本精准铺进彼此隔离的物理故障域里。
 

@@ -5,7 +5,12 @@
   "width": 1160,
   "name_col_width": 188,
   "name_col_title": "系统 / 代表文献",
-  "col_weights": [1.1, 1.05, 1.15, 1.15],
+  "col_weights": [
+    1.1,
+    1.05,
+    1.15,
+    1.15
+  ],
   "columns": [
     "架构与并发控制",
     "公平性与评分机制",
@@ -51,7 +56,7 @@
     },
     {
       "name": "Ceph CRUSH",
-      "subtitle": "SC 2006 · RADOS 底座",
+      "subtitle": "SC 2006 · RADOS 基础设施",
       "badge": "零查表层级伪随机",
       "tone": "purple",
       "cells": [

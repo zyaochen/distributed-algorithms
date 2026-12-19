@@ -30,7 +30,7 @@
       "id": "c_db",
       "kind": "choice",
       "label": "DB 原生锁 / 唯一键 / 乐观锁 CAS",
-      "detail": "SELECT FOR UPDATE、Advisory Lock 或 WHERE version=v，锁与写同事务原子闭环",
+      "detail": "SELECT FOR UPDATE、Advisory Lock 或 WHERE version=v，锁与写同事务原子完整链路",
       "tone": "green"
     },
     {

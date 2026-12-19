@@ -9,7 +9,7 @@
       "title": "静态取模 hash(k) % N",
       "problem": "单机内存与磁盘吞吐触顶，需要把海量键打散到多台机器",
       "breakthrough": "一行取模运算实现 O(1) 无状态路由，完全免去中央路由表",
-      "new_pain": "10 台扩 11 台时 90.91% 的键改变归属，缓存瞬间雪崩打穿源站",
+      "new_pain": "10 台扩 11 台时 90.91% 的键改变归属，缓存瞬间雪崩压垮源站",
       "paper": "Early Web Caches & Static Sharding",
       "tone": "red"
     },

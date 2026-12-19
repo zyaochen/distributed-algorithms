@@ -1,7 +1,7 @@
 {
   "type": "matrix_diff",
   "width": 1180,
-  "title": "五大工业成员管理实现源码级对照：协议底座、故障检测与规模上限",
+  "title": "五大工业成员管理实现源码级对照：协议基础设施、故障检测与规模上限",
   "subtitle": "同样是维护集群花名册，协议载荷大小、探活机制与一致性目标直接决定了系统的真实规模天花板",
   "name_col_title": "系统 / 开源实现",
   "name_col_width": 195,
@@ -11,7 +11,12 @@
     "单包载荷与带宽瓶颈",
     "真实规模上限与致命短板"
   ],
-  "col_weights": [1.0, 1.15, 1.15, 1.2],
+  "col_weights": [
+    1.0,
+    1.15,
+    1.15,
+    1.2
+  ],
   "rows": [
     {
       "name": "HashiCorp Consul / Serf",
@@ -21,7 +26,7 @@
       "cells": [
         "双层架构：LAN/WAN 走 Memberlist SWIM Gossip，控制面 3–5 台 Server 走 Raft 共识",
         "每周期 O(1) 直探 + k 个间接 ping-req；Lifeguard LHA 本地健康乘数 + Buddy System 极速反驳",
-        "UDP 包压在 1400 B 内捎带增量事件；辅以定时 TCP Push-Pull 兜底防漂移",
+        "UDP 包压在 1400 B 内捎带增量事件；辅以定时 TCP Push-Pull 备用保障防漂移",
         "单数据中心实测可撑上万节点；但 Gossip 平面弱一致，选主与 KV 强一致必须回退到 3–5 台 Raft"
       ]
     },

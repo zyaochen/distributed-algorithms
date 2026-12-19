@@ -67,7 +67,7 @@
     },
     {
       "name": "经典 Multi-Paxos",
-      "subtitle": "Chubby / Spanner 底座",
+      "subtitle": "Chubby / Spanner 基础设施",
       "badge": "稳健基准线",
       "tone": "amber",
       "cells": [

@@ -1,7 +1,7 @@
 {
   "type": "state_machine",
   "title": "etcd Lease 生命周期与基于 ModRevision 的 CAS 事务防脑裂状态机",
-  "subtitle": "把租约续期、Raft 日志删除与存储端全局单调版本号拧成一套闭环状态机",
+  "subtitle": "把租约续期、Raft 日志删除与存储端全局单调版本号拧成一套完整链路状态机",
   "width": 1060,
   "row_height": 170,
   "states": [
@@ -113,7 +113,7 @@
   "guards": [
     "单调性保证：etcd 的全局 64 位 Revision 绑定 Raft 日志索引，跨 Leader 切换永不回退，天然充当 Fencing Token",
     "Lease 过期判定由当前 Raft Leader 计时，但关联 Key 的删除动作必须走 Raft 日志复制到多数派，防止脑裂各删各的",
-    "锁内写 etcd 自身可用 Txn(If(CreateRevision(lockKey)==R)) 一步闭环；写外部存储则须把 R 透传为栅栏令牌"
+    "锁内写 etcd 自身可用 Txn(If(CreateRevision(lockKey)==R)) 一步完整链路；写外部存储则须把 R 透传为栅栏令牌"
   ],
   "note": "对应 etcd v3 API（Lease / MVCC / Txn）及 go.etcd.io/etcd/client/v3/concurrency.Mutex 实现。"
 }

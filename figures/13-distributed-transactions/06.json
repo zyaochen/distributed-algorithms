@@ -13,7 +13,14 @@
     "最大短板与工程暗礁",
     "典型生产主战场"
   ],
-  "col_weights": [1.15, 1.0, 0.9, 0.95, 1.25, 1.05],
+  "col_weights": [
+    1.15,
+    1.0,
+    0.9,
+    0.95,
+    1.25,
+    1.05
+  ],
   "rows": [
     {
       "name": "Percolator / TiDB",
@@ -82,7 +89,7 @@
         "严格可串行化（Strict Serializability）",
         "单域极低（数 ms）；跨区受日志同步与中心定序 RTT 约束",
         "事务硬限时 5 秒、大小限 10 MB；不直接提供 SQL 优化器",
-        "云存储元数据底座（如 CloudKit）、Snowflake 及多层 KV 内核"
+        "云存储元数据基础设施（如 CloudKit）、Snowflake 及多层 KV 内核"
       ]
     },
     {

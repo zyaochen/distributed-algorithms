@@ -46,7 +46,7 @@
     {
       "id": "q4",
       "kind": "question",
-      "label": "异构库跨资源：能否接受阻塞巡检与人工兜底？",
+      "label": "异构库跨资源：能否接受阻塞巡检与人工备用保障？",
       "tone": "amber"
     },
     {
@@ -65,14 +65,54 @@
     }
   ],
   "edges": [
-    { "from": "q1", "to": "c_local", "label": "能收敛", "tone": "green" },
-    { "from": "q1", "to": "q2", "label": "必须跨分片", "tone": "slate" },
-    { "from": "q2", "to": "c_saga", "label": "能接受补偿", "tone": "teal" },
-    { "from": "q2", "to": "q3", "label": "必须强原子", "tone": "slate" },
-    { "from": "q3", "to": "c_modern", "label": "同构引擎", "tone": "blue" },
-    { "from": "q3", "to": "q4", "label": "异构数据库", "tone": "slate" },
-    { "from": "q4", "to": "c_xa", "label": "能运维兜底", "tone": "purple" },
-    { "from": "q4", "to": "c_3pc", "label": "妄图靠 3PC 消阻塞", "tone": "red" }
+    {
+      "from": "q1",
+      "to": "c_local",
+      "label": "能收敛",
+      "tone": "green"
+    },
+    {
+      "from": "q1",
+      "to": "q2",
+      "label": "必须跨分片",
+      "tone": "slate"
+    },
+    {
+      "from": "q2",
+      "to": "c_saga",
+      "label": "能接受补偿",
+      "tone": "teal"
+    },
+    {
+      "from": "q2",
+      "to": "q3",
+      "label": "必须强原子",
+      "tone": "slate"
+    },
+    {
+      "from": "q3",
+      "to": "c_modern",
+      "label": "同构引擎",
+      "tone": "blue"
+    },
+    {
+      "from": "q3",
+      "to": "q4",
+      "label": "异构数据库",
+      "tone": "slate"
+    },
+    {
+      "from": "q4",
+      "to": "c_xa",
+      "label": "能运维备用保障",
+      "tone": "purple"
+    },
+    {
+      "from": "q4",
+      "to": "c_3pc",
+      "label": "妄图靠 3PC 消阻塞",
+      "tone": "red"
+    }
   ],
   "note": "异构 XA 场景若还要求跨库全局一致读（无读偏斜），常规 XA 无法提供，应转向分布式 NewSQL 数据库或业务层版本号快照。"
 }

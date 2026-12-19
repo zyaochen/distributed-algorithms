@@ -45,7 +45,7 @@
     {
       "id": "c_stream",
       "kind": "choice",
-      "label": "纯无盘流底座（WarpStream）",
+      "label": "纯无盘流基础设施（WarpStream）",
       "detail": "250 ms 攒包直写 S3，跨 AZ 流量账单归零，无 Rebalance"
     },
     {
@@ -62,15 +62,60 @@
     }
   ],
   "edges": [
-    {"from": "q1", "to": "q2", "label": "否 (<20ms)", "tone": "red"},
-    {"from": "q1", "to": "q3", "label": "是 (≥50ms)", "tone": "green"},
-    {"from": "q2", "to": "a_oltp", "label": "微秒 OLTP", "tone": "red"},
-    {"from": "q2", "to": "c_hybrid", "label": "10ms 级流", "tone": "blue"},
-    {"from": "q3", "to": "a_cas", "label": "并发热抢", "tone": "red"},
-    {"from": "q3", "to": "q4", "label": "单写者攒包", "tone": "green"},
-    {"from": "q4", "to": "c_stream", "label": "日志流", "tone": "green"},
-    {"from": "q4", "to": "c_kv", "label": "嵌入式 KV", "tone": "purple"},
-    {"from": "q4", "to": "c_lake", "label": "湖仓/检索", "tone": "amber"}
+    {
+      "from": "q1",
+      "to": "q2",
+      "label": "否 (<20ms)",
+      "tone": "red"
+    },
+    {
+      "from": "q1",
+      "to": "q3",
+      "label": "是 (≥50ms)",
+      "tone": "green"
+    },
+    {
+      "from": "q2",
+      "to": "a_oltp",
+      "label": "微秒 OLTP",
+      "tone": "red"
+    },
+    {
+      "from": "q2",
+      "to": "c_hybrid",
+      "label": "10ms 级流",
+      "tone": "blue"
+    },
+    {
+      "from": "q3",
+      "to": "a_cas",
+      "label": "并发热抢",
+      "tone": "red"
+    },
+    {
+      "from": "q3",
+      "to": "q4",
+      "label": "单写者攒包",
+      "tone": "green"
+    },
+    {
+      "from": "q4",
+      "to": "c_stream",
+      "label": "日志流",
+      "tone": "green"
+    },
+    {
+      "from": "q4",
+      "to": "c_kv",
+      "label": "嵌入式 KV",
+      "tone": "purple"
+    },
+    {
+      "from": "q4",
+      "to": "c_lake",
+      "label": "湖仓/检索",
+      "tone": "amber"
+    }
   ],
   "note": "切记核对云上网络路径：计算节点访问同区域 S3 必须经私网 Gateway Endpoint，误走 NAT 网关会瞬间抵消全部跨 AZ 成本红利。"
 }

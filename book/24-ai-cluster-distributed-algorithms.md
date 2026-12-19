@@ -156,7 +156,7 @@ $$P_{\text{hit}}(N) = 1 - (1 - p)^N$$
 
 至此，经典强一致共识协议（etcd/Raft、ZooKeeper/ZAB）在万卡集群里的真实站位就非常清晰了：控制面严守强一致，数据面彻底零共识。
 
-没人会拿 Raft 管每步百 GB 梯度，原因有三条：其一，训练数据面吞吐比控制面大 8 个数量级，单 Leader 串行转发与 WAL 落盘会让算力归零；其二，同步训练要求全员无遗漏聚合而非过半数截断，漏掉任意分片都会破坏并行切片语义；其三，每 10–30 分钟一次的异步快照已足够兜底，丢掉几分钟算力远比每步写多副本日志便宜。
+没人会拿 Raft 管每步百 GB 梯度，原因有三条：其一，训练数据面吞吐比控制面大 8 个数量级，单 Leader 串行转发与 WAL 落盘会让算力归零；其二，同步训练要求全员无遗漏聚合而非过半数截断，漏掉任意分片都会破坏并行切片语义；其三，每 10–30 分钟一次的异步快照已足够备用保障，丢掉几分钟算力远比每步写多副本日志便宜。
 
 但一旦转回控制面——成员变更、坏机剔除、热备补位、NCCL 通信域重建与快照提交——离开强一致共识立刻出大事故。以 PyTorch TorchElastic / C10d Rendezvous 为例，当 2,048 台节点中坏了 1 台触发弹性重聚，etcd/Raft 必须守住三条硬不变式：
 
@@ -166,7 +166,7 @@ $$P_{\text{hit}}(N) = 1 - (1 - p)^N$$
 
 ![万卡弹性训练控制面状态机：Rendezvous、故障剔除与 Checkpointing 元数据守恒](assets/24-ai-cluster-distributed-algorithms/fig-04.svg)
 
-正是这套状态机闭环，让 Meta 在平均每 3 小时一次硬件中断的高压环境下把有效训练时间稳在了 90% 以上，也让 MegaScale 在超万卡集群上实现了分钟级故障自愈 [[11]](https://arxiv.org/abs/2402.15627)。
+正是这套状态机完整链路，让 Meta 在平均每 3 小时一次硬件中断的高压环境下把有效训练时间稳在了 90% 以上，也让 MegaScale 在超万卡集群上实现了分钟级故障自愈 [[11]](https://arxiv.org/abs/2402.15627)。
 
 ---
 
@@ -272,10 +272,10 @@ python3 tools/sim.py ai_cluster
 
 四组数据逐一拆解：
 
-1. **Ring vs Tree AllReduce 的规模反杀拐点**（单跳延迟 $`\alpha = 15\;\mu\text{s}`$、有效带宽 $`B = 50\;\text{GB/s}`$）：对于 `16 MB` 中小张量，8 卡时 Ring 略快（`0.77 ms` vs `0.83 ms`），64 卡即被反超（`2.52 ms` vs `0.92 ms`），扩到 4,096 卡时 Ring 崩到 `123.49 ms`，而 Tree 仅缓升至 `1.10 ms`（快 112 倍）。对于 `2 GB` 大张量，8–64 卡上 Ring 凭借带宽下界占优（`70.21 ms` vs `92.09 ms`；`80.64 ms` vs `92.18 ms`），但跨越 512 卡出现交叉（`95.17 ms` vs `92.27 ms`），到 4,096 卡连大张量也被 Ring 的 $`O(N)`$ 延迟项反杀（`202.83 ms` vs `92.36 ms`）。
-2. **同步屏障下的慢卡拖尾放大**：基准步时 100 ms、单卡 0.2% 概率触发 18–48 ms 抖动（连续 80 步均值）。8 卡集群平均步时仅 `102.3 ms`（额外开销 `2.3%`），64 卡升至 `106.9 ms`（`6.9%`），512 卡跳至 `124.3 ms`（`24.3%`），到 4,096 卡恶化至 `144.8 ms`，直接吃掉 `44.8%` 步时。这说明把 8 卡单机实测的算力利用率线性外推到万卡集群，必然严重低估尾部开销。
-3. **DiLoCo 广域网流量压缩**：在 7B bf16（14 GB 参数）模型上，单次全局同步双程流量恒为 `28.0 GB / 副本`。同步 DDP（`H=1`）每步均摊 `28.0 GB`；`H=50` 压至 `0.56 GB`（50× 压缩）；`H=500` 压至 `0.056 GB`（500× 压缩），跨机房训练的广域网压力直接降低两个多数量级。
-4. **16 节点推理集群 Prefix 亲和路由**：模拟 800 条二八热点请求（20% 高频系统提示词承载 80% 流量，共 40 种前缀）进入 16 台单机容量 6 个前缀的 Worker。轮询路由反复驱逐热点前缀，命中率仅 `44.1%`；Prefix 亲和路由将热点稳定汇聚在对应宿主节点，命中率飙升至 `95.2%`。
+1. **Ring vs Tree AllReduce 的规模反杀拐点**（单跳延迟 $`\alpha = 15\;\mu\text{s}`$、有效带宽 $`B = 50\;\text{GB/s}`$）：对于 16 MB 中小张量，8 卡时 Ring 略快（0.77 ms vs 0.83 ms），64 卡即被反超（2.52 ms vs 0.92 ms），扩到 4,096 卡时 Ring 崩到 123.49 ms，而 Tree 仅缓升至 1.10 ms（快 112 倍）。对于 2 GB 大张量，8–64 卡上 Ring 凭借带宽下界占优（70.21 ms vs 92.09 ms；80.64 ms vs 92.18 ms），但跨越 512 卡出现交叉（95.17 ms vs 92.27 ms），到 4,096 卡连大张量也被 Ring 的 $`O(N)`$ 延迟项反杀（202.83 ms vs 92.36 ms）。
+2. **同步屏障下的慢卡拖尾放大**：基准步时 100 ms、单卡 0.2% 概率触发 18–48 ms 抖动（连续 80 步均值）。8 卡集群平均步时仅 102.3 ms（额外开销 2.3%），64 卡升至 106.9 ms（6.9%），512 卡跳至 124.3 ms（24.3%），到 4,096 卡恶化至 144.8 ms，直接吃掉 44.8% 步时。这说明把 8 卡单机实测的算力利用率线性外推到万卡集群，必然严重低估尾部开销。
+3. **DiLoCo 广域网流量压缩**：在 7B bf16（14 GB 参数）模型上，单次全局同步双程流量恒为 `28.0 GB / 副本`。同步 DDP（`H=1`）每步均摊 28.0 GB；`H=50` 压至 0.56 GB（50× 压缩）；`H=500` 压至 0.056 GB（500× 压缩），跨机房训练的广域网压力直接降低两个多数量级。
+4. **16 节点推理集群 Prefix 亲和路由**：模拟 800 条二八热点请求（20% 高频系统提示词承载 80% 流量，共 40 种前缀）进入 16 台单机容量 6 个前缀的 Worker。轮询路由反复驱逐热点前缀，命中率仅 44.1%；Prefix 亲和路由将热点稳定汇聚在对应宿主节点，命中率飙升至 95.2%。
 
 ---
 
@@ -288,7 +288,7 @@ python3 tools/sim.py ai_cluster
 - **NVIDIA NCCL（2.4+ / NVLS / SHARP）**：启动时穿透 sysfs 自发现 GPU、PCIe Switch、NUMA、NVLink 与 RDMA 网卡拓扑，编织多条互不干扰的并行 Channel [[4]](https://developer.nvidia.com/blog/massively-scale-deep-learning-training-nccl-2-4/) [[5]](https://github.com/NVIDIA/nccl)。运行期按 `(N, M)` 动态在 Ring、Double Binary Tree、CollNet（IB SHARP）与 NVLS（NVSwitch 在网归约）间切换；小消息走 LL/LL128 低延迟协议，大消息走 Simple 零拷贝协议。数据面刻意不引入任何共识或局部摘除逻辑，异常直接抛超时交由上层框架重建通信域。
 - **Meta Llama 3（16,384 张 H100 RoCEv2 集群）**：在 2024 年报告中把 4D 并行（TP/CP/PP/DP）严格映射到三级胖树（Clos）物理拓扑上——Pod 内无收敛比、跨 Pod 收敛比 1:7，强行把 TP=8 锁进单机 NVLink，CP/PP 留在同 Pod 内，仅让 FSDP/DP 跨越收敛层 [[10]](https://arxiv.org/abs/2407.21783)。网络层改造交换机 ECN 阈值与增强型 ECMP 路由消除 RoCEv2 微突发拥塞；容错层依靠 PyTorch Flight Recorder 快速定界 54 天内的 419 次中断、自动化剔除坏机并拉起热备，把有效训练时间稳在 90% 以上。
 - **Google DeepMind DiLoCo 与 Pathways**：在单园区多 Pod 编排层，Pathways（MLSys 2022）用集中式轻量数据流调度与 Gang Scheduling 取代刚性 SPMD，把跨 Pod TPU 切片编排成异步计算图 [[15]](https://arxiv.org/abs/2203.12533)；在跨地域广域网层，DiLoCo 用 $`H=500`$ 步内层 AdamW 叠加外层 Nesterov 动量聚合伪梯度 [[14]](https://arxiv.org/abs/2311.08105)，使跨数据中心训练摆脱百 Gbps 专线桎梏并获得孤岛级故障隔离。
-- **PyTorch FSDP / DeepSpeed ZeRO-3**：把 AllReduce 拆成前向 `AllGather` 与反向 `ReduceScatter` 并与计算流深度重叠 [[6]](https://arxiv.org/abs/1910.02054) [[7]](https://arxiv.org/abs/2304.11277)；通过 Hybrid Sharding（HSDP）在机内做全分片、跨机做常规复制平衡通信与显存；配合 TorchElastic Rendezvous 与可重分片 PyTorch DCP 异步快照 [[13]](https://pytorch.org/docs/stable/distributed.checkpoint.html)，打通大规模弹性续训闭环。
+- **PyTorch FSDP / DeepSpeed ZeRO-3**：把 AllReduce 拆成前向 `AllGather` 与反向 `ReduceScatter` 并与计算流深度重叠 [[6]](https://arxiv.org/abs/1910.02054) [[7]](https://arxiv.org/abs/2304.11277)；通过 Hybrid Sharding（HSDP）在机内做全分片、跨机做常规复制平衡通信与显存；配合 TorchElastic Rendezvous 与可重分片 PyTorch DCP 异步快照 [[13]](https://pytorch.org/docs/stable/distributed.checkpoint.html)，打通大规模弹性续训完整链路。
 - **SGLang Router / vLLM Production Stack / Mooncake**：SGLang 在单机 RadixAttention 基础上推出带近似前缀树与负载均衡熔断的分布式路由器 [[16]](https://arxiv.org/abs/2312.07104)；vLLM 以 PagedAttention 解决显存碎片并向 PD 分离与缓存感知路由演进 [[17]](https://arxiv.org/abs/2309.06180)；Mooncake 更进一步以分布式 RDMA KV-Cache 池为中心，通过全局调度器 Conductor 统一协管 Prefill 池、Decode 池、前缀路由与过载早拒绝（Early Rejection）[[18]](https://arxiv.org/abs/2407.00079)，防止过载请求触发全集群亚稳态崩塌（见 [DIST-23](./23-metastable-overload-control.md)）。
 
 | 工业系统 / 框架 | 核心解决的分布式痛点 | 关键通信 / 路由算法魔改 | 一致性与容错边界 | 工程代价与适用盲区 |

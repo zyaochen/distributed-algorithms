@@ -113,8 +113,8 @@
 <text x="451.0" y="545.0" font-size="12.2" fill="#2B2D42">器</text>
 <path d="M 663.9 494.0 C 664.5 522.0, 662.9 551.0, 663.7 579.1" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="674.0" y="509.0" font-size="12.2" fill="#2B2D42">事务隔离与乐观锁 version =</text>
-<text x="674.0" y="527.0" font-size="12.2" fill="#2B2D42">version + 1 原生闭环，无需外</text>
-<text x="674.0" y="545.0" font-size="12.2" fill="#2B2D42">部令牌</text>
+<text x="674.0" y="527.0" font-size="12.2" fill="#2B2D42">version + 1 原生完整链路，无</text>
+<text x="674.0" y="545.0" font-size="12.2" fill="#2B2D42">需外部令牌</text>
 <path d="M 887.3 494.4 C 886.6 522.0, 886.6 551.0, 886.8 578.8" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="897.0" y="509.0" font-size="12.2" fill="#2B2D42">锁与数据同库最强；但跨库需另</text>
 <text x="897.0" y="527.0" font-size="12.2" fill="#2B2D42">配机制，长持锁易拖垮连接池与</text>

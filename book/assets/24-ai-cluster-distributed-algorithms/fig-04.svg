@@ -73,5 +73,5 @@
 <text x="54.0" y="524.0" font-size="12.5" fill="#14532D">✓ Fencing 纪元单调递增：任何旧 Epoch 进程尚未刷完的异步快照，在提交元数据时都会因 Epoch 过期被存储控制面拒收。</text>
 <text x="54.0" y="546.0" font-size="12.5" fill="#14532D">✓ 状态可重分片（Reshardable DCP）：重启时若集群规模因缩容变化，分布式 Checkpoint 按逻辑张量名动态重映射分片边界。</text>
 <rect x="34.0" y="574.0" width="1032.0" height="34.5" rx="8.0" fill="#F7F3E8" fill-opacity="0.9"/><path d="M 42.0 574.4 Q 551.3 573.8, 1058.4 574.4 Q 1066.1 574.0, 1065.3 582.1 Q 1066.2 590.7, 1066.0 601.0 Q 1066.6 608.5, 1057.8 608.9 Q 550.3 608.1, 41.7 608.8 Q 33.5 608.6, 33.5 601.1 Q 34.9 590.6, 34.3 581.4 Q 34.3 574.2, 41.7 573.3" fill="none" stroke="#C7BEAA" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/><path d="M 41.1 573.7 Q 551.7 573.1, 1058.5 574.4 Q 1065.5 574.5, 1065.5 582.0 Q 1066.4 590.1, 1065.4 600.6 Q 1066.2 607.9, 1057.5 607.7 Q 550.5 609.8, 42.1 608.8 Q 34.1 609.1, 33.8 600.0 Q 34.0 590.5, 34.2 582.6 Q 34.6 573.5, 41.7 574.0" fill="none" stroke="#C7BEAA" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
-<text x="46.0" y="594.0" font-size="12.5" fill="#5C6378">注：示意图，抽象自 PyTorch TorchElastic / C10d Rendezvous、Meta Llama 3 自动故障自愈与 MegaScale 诊断闭环。</text>
+<text x="46.0" y="594.0" font-size="12.5" fill="#5C6378">注：示意图，抽象自 PyTorch TorchElastic / C10d Rendezvous、Meta Llama 3 自动故障自愈与 MegaScale 诊断完整链路。</text>
 </svg>

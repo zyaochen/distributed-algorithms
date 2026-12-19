@@ -52,9 +52,9 @@
     },
     {
       "era": "1999–2026 拜占庭与验钞",
-      "title": "跨组织零信任与确定性验证闭环",
+      "title": "跨组织零信任与确定性验证流程",
       "problem": "跨机构账本要防恶意叛变，复杂并发实现光靠单测测不出脑裂",
-      "breakthrough": "PBFT→Tendermint→HotStuff 压低视图切换至 O(n)；TLA+、DST 与 Jepsen 闭环验钞",
+      "breakthrough": "PBFT→Tendermint→HotStuff 压低视图切换至 O(n)；TLA+、DST 与 Jepsen 完整链路验钞",
       "new_pain": "3f+1 冗余与签名开销高，确定性仿真要求从零约束线程与 I/O 边界",
       "paper": "PBFT 1999 · TLA+ 2002 · HotStuff 2019 · FoundationDB DST 2021",
       "tone": "red"
