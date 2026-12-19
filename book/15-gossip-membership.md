@@ -53,7 +53,7 @@
 
 基于这三种状态，Demers 团队提出了两种互补的随机传播原语，至今仍是所有 Gossip 协议的骨架 [[1]](https://dl.acm.org/doi/10.1145/41840.41841)：
 
-### 原语一：反熵（Anti-Entropy）——慢热但绝对不漏网的兜底对账
+### 原语一：反熵（Anti-Entropy）——慢热但绝对不漏网的备用保障对账
 
 在反熵模式下，每个节点每隔固定周期随机挑选一个同伴，双方完整比对各自持有的状态摘要（我们在 [DIST-10](./10-dynamo-quorum-anti-entropy.md) 中见过的 Merkle Tree 或版本向量就常用于此），把彼此缺失的增量补齐。反熵从不「免疫」，只要集群保持连通，它能以概率 1 保证任意一条被直邮漏掉的更新最终覆盖所有节点。
 
@@ -239,7 +239,7 @@ $$\phi_{\text{Cassandra}}(\Delta t) = -\log_{10}\left(e^{-\Delta t / \mu}\right)
 
 纸面上的算法永远简洁优雅，一旦真正落进 C、Go、Java 和 Scala 的生产代码库，每一个数据结构里多塞进去的几百字节，都会在千节点规模上被放大成决定生死的天花板。我们挑出工业界最具代表性的五套成员管理实现，直接剖开它们的协议载荷与真实边界。
 
-![五大工业成员管理实现源码级对照：协议底座、故障检测与规模上限](assets/15-gossip-membership/fig-06.svg)
+![五大工业成员管理实现源码级对照：协议基础设施、故障检测与规模上限](assets/15-gossip-membership/fig-06.svg)
 
 ### 实现 1：HashiCorp Memberlist / Serf / Consul——教科书级的双层解耦标杆
 
@@ -269,7 +269,7 @@ Scuttlebutt 配上前面讲过的指数分布 Phi Accrual，让 Cassandra 在几
 
 ### 实现 3：Redis Cluster——藏在 16,384 个槽位位图里的千节点天花板
 
-如果说 Consul 和 Cassandra 是把 Gossip 当成独立控制平面来精雕细琢，那 Redis Cluster 的作者 Salvatore Sanfilippo（antirez）则选择把极简主义贯彻到底：不依赖 ZooKeeper，不依赖 etcd，每个 Redis 节点开启一个集群总线端口（数据端口 `+10000`），用纯 C 语言手写了一套内嵌在 `cluster.c` 里的 Gossip 协议，同时包办节点发现、槽位映射扩散和主观/客观下线判定 [[13]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)。
+如果说 Consul 和 Cassandra 是把 Gossip 当成独立控制平面来精雕细琢，那 Redis Cluster 的作者 Salvatore Sanfilippo（antirez）则选择把极简主义贯彻到底：不依赖 ZooKeeper，不依赖 etcd，每个 Redis 节点开启一个集群总线端口（数据端口 +10000），用纯 C 语言手写了一套内嵌在 `cluster.c` 里的 Gossip 协议，同时包办节点发现、槽位映射扩散和主观/客观下线判定 [[13]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)。
 
 Redis Cluster 的心跳机制很有意思：每个节点每秒随机挑几个节点检查，选出最久没联系的那个发一条 `PING`（若某节点超过 `cluster-node-timeout / 2` 还没收到过 `PONG`，也会主动给它补发 `PING`），对方回 `PONG`。一旦某个节点超过 `cluster-node-timeout` 没回音，发起方就给它打上 `PFAIL`（主观下线）标记，然后把这条标记塞进后续的 `PING/PONG` 八卦里传给全网；当超过半数主节点都通过 Gossip 报告该节点处于 `PFAIL` 时，才将其升格为 `FAIL`（客观下线）并触发从节点故障转移选举。
 
@@ -311,7 +311,7 @@ Redis Cluster 的心跳机制很有意思：每个节点每秒随机挑几个节
 |---|---|---|---|---|---|
 | **HashiCorp Consul / Serf** (`memberlist`) [[6]](https://github.com/hashicorp/memberlist) [[8]](https://developer.hashicorp.com/consul/docs/architecture) | 双层：万级节点走 SWIM Gossip，3–5 台 Server 走 Raft | $`O(1)`$ 随机直探 + $`k=3`$ 间接 `ping-req` + Lifeguard LHA 与 Buddy System | UDP 包压在 ~1,400 B MTU 内捎带增量事件，辅以定时 TCP Push-Pull | Gossip 仅管发现与探活；KV / 锁 / 选主全部交 3–5 台 Raft 强一致平面 | 单数据中心实测可撑上万节点；瓶颈在跨平面一致性边界管理 |
 | **Apache Cassandra** (`Gossiper` + CEP-21) [[10]](https://dl.acm.org/doi/10.1145/1529974.1529983) [[12]](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-21%3A+Transactional+Cluster+Metadata) | 无主对等环 + Scuttlebutt 三步握手（5.x 起元数据迁出至 CMS 共识） | 指数分布近似 Phi Accrual（默认 `phi = 8`，云上常调至 10–12） | 每秒同步全网摘要 `(IP, gen, ver)` 与增量 `ApplicationState` | Gossip 无法防并发 Schema/环分裂，CEP-21 改用 Paxos/共识线性提交元数据 | 经典 Gossip 单线程在千节点以上收敛变慢、误判增多 |
-| **Redis Cluster** (`cluster.c`) [[13]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/) [[14]](https://github.com/redis/redis/issues/2576) | 无中心全节点 Gossip 总线（`+10000` 端口）+ 主节点多数投票故障转移 | 固定 `cluster-node-timeout` 判 PFAIL，多数 Master 共识升格 FAIL | 每包必带 2,048 B（16,384 槽）位图 + 约 $`N/10`$ 节点摘要，随 $`N`$ 膨胀 | 依赖半数以上 Master 投票选新主，但异步复制仍存在分区旧主丢写窗口 | 官方明确建议上限约 **1,000 节点**；超出后 Gossip 带宽与单线程 CPU 失控 |
+| **Redis Cluster** (`cluster.c`) [[13]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/) [[14]](https://github.com/redis/redis/issues/2576) | 无中心全节点 Gossip 总线（+10000 端口）+ 主节点多数投票故障转移 | 固定 `cluster-node-timeout` 判 PFAIL，多数 Master 共识升格 FAIL | 每包必带 2,048 B（16,384 槽）位图 + 约 $`N/10`$ 节点摘要，随 $`N`$ 膨胀 | 依赖半数以上 Master 投票选新主，但异步复制仍存在分区旧主丢写窗口 | 官方明确建议上限约 **1,000 节点**；超出后 Gossip 带宽与单线程 CPU 失控 |
 | **Akka / Pekko Cluster** (`ClusterCoreDaemon`) [[15]](https://doc.akka.io/docs/akka/current/typed/cluster-concepts.html) | 去中心化 Gossip 环 + 向量时钟（Vector Clock）判定视图收敛 | 正态分布 Phi Accrual（默认阈值 8）+ 仅标 `Unreachable` 不自动踢出 | 轻量成员状态、角色标签与向量时钟，单包体积小 | 必须配置 Split Brain Resolver（SBR）主动杀死少数派防双活脑裂 | 典型生产规模数百至两千节点；分区期间未触发 SBR 时视图冻结 |
 | **Kubernetes + etcd** (`Node Lease`) [[16]](https://kubernetes.io/docs/setup/best-practices/cluster-large/) | 中心化强一致：3–5 台 etcd 跑 Raft，数千 `kubelet` 作为普通客户端续约 | 固定 Lease 续约（默认 10 s 续约 / 40 s 宽限），Node Controller 集中裁决 | 极简 `Lease` 对象仅数百字节（将数十 KB `NodeStatus` 降频至 5 分钟） | 全控制面天然强一致，但 etcd 多数派不可用时无法更新任何成员状态 | 官方验证单集群上限 **5,000 节点**；瓶颈在 APIServer Watch 扇出与 etcd 写盘 |
 
@@ -351,8 +351,8 @@ python3 tools/sim.py gossip
 
 把这组实测数字摊开细看，藏着两个极有启发性的工程真相：
 
-1. **规模膨胀 20 倍，收敛只多 3.16 轮**：集群从 $`N = 50`$ 扩大 4 倍到 $`N = 200`$，全网 100% 感染平均只从 `5.07` 轮涨到 `6.43` 轮（增幅仅 1.36 轮）；再扩大 5 倍到 $`N = 1{,}000`$，平均收敛轮数也不过 `8.23` 轮（增幅 1.80 轮）。换算成现实时间，如果每轮协议周期是 200 ms，一条成员上下线消息在千节点集群里扩散到最后一台机器，只需不到 1.7 秒，而每台机器每轮依然只发了 3 个小包。这就是对数复杂度赋予去中心化系统的底气。
-2. **为什么实测值始终比 `theory_log_n` 多出 2.2 到 3.3 轮**：脚本里的理论基准 `theory_log_n` 按理想无碰撞的 $`\log_{f+1} N = \log_4 N`$ 计算（即假设每轮每个已感染节点发出的 3 条消息全部精准命中 3 台不同的未感染节点，于是每轮感染总数严格乘以 4：$`\log_4 50 \approx 2.82`$、$`\log_4 200 \approx 3.82`$、$`\log_4 1000 \approx 4.98`$）。可真实随机 Gossip 里，每条消息的目标都是独立均匀抽样的，在传播后半段（当 90% 节点都已感染时），绝大多数 Push 消息都会白白撞在已经感染的熟人身上，剩下的那几台孤零零的未感染节点要经历经典的「赠券收集者（Coupon Collector）」长尾等待才能全部被点到名。在 $`N = 1{,}000`$ 时，这额外的 `3.25` 轮几乎全消耗在最后 5% 节点的扫尾上——也正好直观印证了 Demers 1987 年的经典结论：在纯 Push 上叠加 Pull（或定时 TCP Push-Pull），就能利用 $`p_{t+1} = p_t^2`$ 的双指数收敛把这多出来的尾巴砍掉一大半 [[1]](https://dl.acm.org/doi/10.1145/41840.41841)。
+1. **规模膨胀 20 倍，收敛只多 3.16 轮**：集群从 $`N = 50`$ 扩大 4 倍到 $`N = 200`$，全网 100% 感染平均只从 5.07 轮涨到 6.43 轮（增幅仅 1.36 轮）；再扩大 5 倍到 $`N = 1{,}000`$，平均收敛轮数也不过 8.23 轮（增幅 1.80 轮）。换算成现实时间，如果每轮协议周期是 200 ms，一条成员上下线消息在千节点集群里扩散到最后一台机器，只需不到 1.7 秒，而每台机器每轮依然只发了 3 个小包。这就是对数复杂度赋予去中心化系统的底气。
+2. **为什么实测值始终比 `theory_log_n` 多出 2.2 到 3.3 轮**：脚本里的理论基准 `theory_log_n` 按理想无碰撞的 $`\log_{f+1} N = \log_4 N`$ 计算（即假设每轮每个已感染节点发出的 3 条消息全部精准命中 3 台不同的未感染节点，于是每轮感染总数严格乘以 4：$`\log_4 50 \approx 2.82`$、$`\log_4 200 \approx 3.82`$、$`\log_4 1000 \approx 4.98`$）。可真实随机 Gossip 里，每条消息的目标都是独立均匀抽样的，在传播后半段（当 90% 节点都已感染时），绝大多数 Push 消息都会白白撞在已经感染的熟人身上，剩下的那几台孤零零的未感染节点要经历经典的「赠券收集者（Coupon Collector）」长尾等待才能全部被点到名。在 $`N = 1{,}000`$ 时，这额外的 3.25 轮几乎全消耗在最后 5% 节点的扫尾上——也正好直观印证了 Demers 1987 年的经典结论：在纯 Push 上叠加 Pull（或定时 TCP Push-Pull），就能利用 $`p_{t+1} = p_t^2`$ 的双指数收敛把这多出来的尾巴砍掉一大半 [[1]](https://dl.acm.org/doi/10.1145/41840.41841)。
 
 顺便一提，当集群规模继续膨胀到数万乃至十万节点（例如大规模 P2P 流媒体或全球边缘计算网络）时，连每个节点在本地内存里维护全量 $`N`$ 个成员的列表都会变得吃力（即便 SWIM 每轮只探 1 个，新节点加入或全量反熵时拷贝万级列表依然很重）。这时学术界与工业界还会往前再跨半步，采用局部视图（Partial View）协议，其中最著名的代表是 2007 年 João Leitão 等人提出的 HyParView [[18]](https://ieeexplore.ieee.org/document/4272973)：每个节点只维护一张极小的活跃视图（Active View，约 $`\log N + c`$ 个长连接邻居，用于高效转发）和一张稍大的被动视图（Passive View，约 $`k \log N`$ 个备胎地址，靠低频 Shuffle 随机换血，在活跃邻居崩溃时秒级补位）。这说明成员管理的演化从未止步——从 $`O(N^2)`$ 消息降到 $`O(1)`$ 消息后，下一步自然就是把单机内存里的花名册本身也从 $`O(N)`$ 压到 $`O(\log N)`$。
 

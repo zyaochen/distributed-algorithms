@@ -3,7 +3,7 @@
 - 在线阅读：<https://zyaochen.github.io/distributed-algorithms/>
 - 手绘风浏览器交互游乐场：<https://zyaochen.github.io/distributed-algorithms/playground/>
 
-一本按「旧方案撞墙 → 新算法破局 → 企业源码级魔改 → 场景选型与实战验证」因果主线组织的分布式算法中文书稿。全书共 **24 篇**（18 篇主干 + 5 篇前沿番外 + 1 篇全景选型速查，另加总览 `DIST-00`），配 **168 张**纯标准库生成的 Excalidraw 手绘风矢量图、**23 个**零依赖 Python 仿真实验、**2 套**可直接运行猎雷与形式化验证的工程实战（`labs/mini-dst/` + `labs/tla/`），以及 **8 大模块**零依赖浏览器交互游乐场（`playground/`）。
+一本按「旧方案撞墙 → 新算法破局 → 企业源码级魔改 → 场景选型与实战验证」因果主线组织的分布式算法中文书稿。全书共 **24 篇**（18 篇主干 + 5 篇前沿番外 + 1 篇全景选型速查，另加总览 `DIST-00`），配 **168 张**纯标准库生成的 Excalidraw 手绘风矢量图、**23 个**零依赖 Python 仿真实验、**2 套**可直接运行缺陷排查与形式化验证的工程实战（`labs/mini-dst/` + `labs/tla/`），以及 **8 大模块**零依赖浏览器交互游乐场（`playground/`）。
 
 ## 这本书写什么、不写什么
 
@@ -11,7 +11,7 @@
   - 1978–2026 年主流分布式算法的起源与代际演进：逻辑时钟、物理时钟与 HLC、FLP/CAP/PACELC、Paxos、VR/ZAB/EPaxos、Raft、Flexible Paxos 与存算分离日志、一致性哈希与 Range 分裂、Dynamo 无主复制、一致性模型与 CRDT、2PC/3PC、现代分布式事务、分布式锁与 Fencing Token、Gossip/SWIM、Chandy-Lamport 与流式快照、BFT（PBFT → HotStuff）、TLA+/DST/Jepsen。
   - 五篇前沿番外深水区：对象存储原生共识（Zero-Disk / S3 CAS）、RDMA/CXL 微秒级硬件共识、分布式调度与容灾放置（Borg/Omega/Sparrow/DRF/CRUSH）、亚稳态故障与背压控制（P2C/Shuffle Sharding/CoDel/Vegas），以及万卡 AI 集群分布式算法（AllReduce/DiLoCo/Prefix-Cache 路由）。
   - 同一算法在不同工业系统中的源码级分叉：例如专章拆解同一篇 2014 Raft 论文如何在 `etcd/raft`、`TiKV/raft-rs`、`CockroachDB`、`HashiCorp Raft`、`MongoDB PV1`、`Apache Kafka KRaft`、`SOFAJRaft/braft`、`ClickHouse Keeper/NuRaft` 中演化出八种截然不同的架构。
-  - 动手实践与交互体验：用纯 Python 确定性仿真器（`labs/mini-dst/`）自动猎杀 ClickHouse `#134150` 风格脑裂、用真实 TLA+/TLC（`labs/tla/`）检验 TiKV 休眠与 CockroachDB Parallel Commits 护栏，并在浏览器手绘游乐场里单步回放每条反例。
+  - 动手实践与交互体验：用纯 Python 确定性仿真器（`labs/mini-dst/`）自动猎杀 ClickHouse `#134150` 风格脑裂、用真实 TLA+/TLC（`labs/tla/`）检验 TiKV 休眠与 CockroachDB Parallel Commits 保护机制，并在浏览器手绘游乐场里单步回放每条反例。
 - **不写什么**：
   - 不收录值班排障 Runbook、Prometheus 告警规则或磁盘/JVM 参数调优；这类内容归在兄弟书 [SRE-Data](https://zyaochen.github.io/sre-data/)。
   - 只使用公开论文、开源仓库、官方架构文档与公开事故报告；教学算例统一标注 `【示意】`。
@@ -32,7 +32,7 @@ python3 labs/mini-dst/mini_dst.py hunt --bug stale-matched-idx --seeds 120
 python3 labs/tla/run_tlc.py --verify
 ```
 
-## 手绘风 SVG 引擎与本地质量门禁
+## 手绘风 SVG 引擎与本地质量校验
 
 本书全部配图由仓库内纯标准库脚本 `tools/sketch_svg.py` 根据 `figures/<chapter>/<NN>.json` 确定性生成（双笔触手绘线条、斜线排线填充、暖纸点阵底纹、对话气泡与便签批注，纯原生 SVG 无外部字体或 `<foreignObject>`，同时兼容 GitHub Markdown 与 MkDocs 浅/深色主题）。
 

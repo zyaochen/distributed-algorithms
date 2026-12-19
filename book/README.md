@@ -1,8 +1,8 @@
 # DIST-00｜索引｜分布式算法演进录：历史地图、企业分叉与阅读路径
 
-> 分布式算法的每一次换代，都不是数学家在黑板上凭空炫技，而是前一代协议在真实网络、时钟与业务约束下撞墙后被迫长出的解法。本书用 24 篇长文、168 张手绘风矢量图、23 个可运行 Python 仿真、2 套硬核工程验证实验（Mini-DST 确定性混沌猎雷 + 真实 TLA+/TLC 工业魔改规约）与 1 个零依赖手绘风浏览器交互游乐场，讲清 1978–2026 年主流分布式算法的起源、演进与企业源码级魔改差异。
+> 分布式算法的每一次换代，均源自前一代协议在真实网络、时钟与业务约束下触顶后的工程演进。本书用 24 篇长文、168 张手绘风矢量图、23 个可运行 Python 仿真、2 套硬核工程验证实验（Mini-DST 确定性混沌缺陷排查 + 真实 TLA+/TLC 工业魔改规约）与 1 个零依赖手绘风浏览器交互游乐场，讲清 1978–2026 年主流分布式算法的起源、演进与企业源码级魔改差异。
 
-> **在线交互游乐场**：[打开《分布式算法演进录》手绘交互游乐场（8 大可玩实验：含浏览器内 Mini-DST 猎雷台与真实 TLC 反例播放器）](https://zyaochen.github.io/distributed-algorithms/playground/)
+> **在线交互游乐场**：[打开《分布式算法演进录》手绘交互游乐场（8 大可玩实验：含浏览器内 Mini-DST 故障仿真台与真实 TLC 反例播放器）](https://zyaochen.github.io/distributed-algorithms/playground/)
 
 ## 本书试图回答的三个问题
 
@@ -71,7 +71,7 @@
 
 | 入口 | 内容与玩法 | 运行方式 |
 |---|---|---|
-| [浏览器交互游乐场（8 大模块）](https://zyaochen.github.io/distributed-algorithms/playground/) | Figure 8、Pre-Vote、Redlock+GC、2PC/3PC、一致性哈希、S3 无盘账本、浏览器 Mini-DST 猎雷台、TLA+ 真实 TLC 反例播放器 | 浏览器直开，零外部依赖 |
+| [浏览器交互游乐场（8 大模块）](https://zyaochen.github.io/distributed-algorithms/playground/) | Figure 8、Pre-Vote、Redlock+GC、2PC/3PC、一致性哈希、S3 无盘账本、浏览器 Mini-DST 故障仿真台、TLA+ 真实 TLC 反例播放器 | 浏览器直开，零外部依赖 |
 | [Mini-DST 确定性仿真器实战](../labs/mini-dst/README.md) | 纯标准库 5 节点 Raft 混沌仿真器，埋雷复现 Raft §5.4.2 与 ClickHouse `#134150` 风格脑裂 | `python3 labs/mini-dst/mini_dst.py hunt --bug stale-matched-idx` |
 | [TLA+ / TLC 工业魔改验证实战](../labs/tla/README.md) | 真实 OpenJDK + TLC 检验 TiKV `Hibernated Regions` 与 CockroachDB `Parallel Commits` | `python3 labs/tla/run_tlc.py --verify` |
 

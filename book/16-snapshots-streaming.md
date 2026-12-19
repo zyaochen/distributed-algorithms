@@ -6,9 +6,9 @@
 
 - **全局快照不追求「同一物理毫秒」，而追求「因果一致切面」**：Chandy 与 Lamport 在 1985 年证明，只要快照切面绝不包含「有果无因」的事件，并把跨越切面的在途通道消息一并录下，拼出的全局状态即便从未在某一物理时刻同时存在，依然等价于一个合法可达的中间状态，既可用于死锁等稳定性质检测，也可直接作为故障回滚锚点[[1]](https://doi.org/10.1145/214451.214456)。
 - **点对点 FIFO 是 Chandy-Lamport 的隐蔽命门，非对齐快照则是三十五年后的螺旋回归**：一旦通道乱序，标记帧超车就会把一致切面切碎，迫使学界发展出 Lai-Yang 着色与 Mattern 计数协议[[3]](https://doi.org/10.1016/0020-0190%2887%2990125-6)[[4]](https://doi.org/10.1006/jpdc.1993.1075)；三十年后 Apache Flink 用 DAG 屏障对齐（ABS）省掉了在途通道录制，却在重度反压下撞上对齐卡死的南墙，最终在 Flink 1.11 推出非对齐快照，把在途网络缓冲重新请回快照里，绕了一个大圈又回到了 1985 年原版算法[[6]](https://arxiv.org/abs/1506.08603)[[8]](https://flink.apache.org/2020/10/15/from-aligned-to-unaligned-checkpoints-part-1.html)。
-- **Watermark 并非绝对物理真相，而是正确性与延迟之间的显式定价契约**：Google MillWheel 与 Dataflow 模型将事件发生时间（Event Time）与引擎收到时间（Processing Time）彻底剥离，用单调低水位线声明「此前数据大概率已到齐」，再配以 Trigger、Allowed Lateness 与 Side Output 兜底乱序和迟到记录，终结了必须维护双套代码的 Lambda 架构[[11]](https://doi.org/10.14778/2536222.2536229)[[12]](https://doi.org/10.14778/2824032.2824076)。
-- **物理网络层不存在真正的 Exactly-Once 投递，工业界交付的是 Effectively-Once**：受异步网络丢包与确认二义性（两将军问题与 FLP 边界）制约，传输层只能做 At-Most-Once 或 At-Least-Once[[5]](https://doi.org/10.1145/3149.214121)；端到端精确一次必须同时锁死三重契约——可重放 Source、一致快照引擎、以及幂等或两阶段提交（2PC）Sink，且 2PC 必然附带至少一个快照周期的可见性延迟与事务超时运维风险[[10]](https://flink.apache.org/2018/02/28/an-overview-of-end-to-end-exactly-once-processing-in-apache-flink/)。
-- **没有放之四海而皆准的流式容错底座**：纯 Kafka 闭环微服务优选 Kafka Streams EOS 省去独立计算集群；秒级微批与湖仓一体优选 Spark Structured Streaming 确定性重算；超大状态亚秒复杂流选 Apache Flink 并善用 Buffer Debloating；实时 SQL 增量物化视图可考察存算分离、1 秒屏障直刷对象存储的 RisingWave；全托管免运维跨云流则看 Google Cloud Dataflow[[14]](https://doi.org/10.1145/3183713.3190664)[[16]](https://doi.org/10.1145/3448016.3457556)[[18]](https://docs.risingwave.com/reference/fault-tolerance)。
+- **Watermark 并非绝对物理真相，而是正确性与延迟之间的显式定价约定**：Google MillWheel 与 Dataflow 模型将事件发生时间（Event Time）与引擎收到时间（Processing Time）彻底剥离，用单调低水位线声明「此前数据大概率已到齐」，再配以 Trigger、Allowed Lateness 与 Side Output 备用保障乱序和迟到记录，终结了必须维护双套代码的 Lambda 架构[[11]](https://doi.org/10.14778/2536222.2536229)[[12]](https://doi.org/10.14778/2824032.2824076)。
+- **物理网络层不存在真正的 Exactly-Once 投递，工业界交付的是 Effectively-Once**：受异步网络丢包与确认二义性（两将军问题与 FLP 边界）制约，传输层只能做 At-Most-Once 或 At-Least-Once[[5]](https://doi.org/10.1145/3149.214121)；端到端精确一次必须同时锁死三重约定——可重放 Source、一致快照引擎、以及幂等或两阶段提交（2PC）Sink，且 2PC 必然附带至少一个快照周期的可见性延迟与事务超时运维风险[[10]](https://flink.apache.org/2018/02/28/an-overview-of-end-to-end-exactly-once-processing-in-apache-flink/)。
+- **没有放之四海而皆准的流式容错基础设施**：纯 Kafka 完整链路微服务优选 Kafka Streams EOS 省去独立计算集群；秒级微批与湖仓一体优选 Spark Structured Streaming 确定性重算；超大状态亚秒复杂流选 Apache Flink 并善用 Buffer Debloating；实时 SQL 增量物化视图可考察存算分离、1 秒屏障直刷对象存储的 RisingWave；全托管免运维跨云流则看 Google Cloud Dataflow[[14]](https://doi.org/10.1145/3183713.3190664)[[16]](https://doi.org/10.1145/3448016.3457556)[[18]](https://docs.risingwave.com/reference/fault-tolerance)。
 
 ---
 
@@ -131,15 +131,15 @@ ABS 对齐快照在通畅网络里快照体积极小、吞吐开销微乎其微�
 
 症结恰恰在于 Barrier 与普通数据同乘一列 FIFO 火车。一旦下游数据库抖动或某个热点 Key 发生数据倾斜，下游输入缓冲池迅速打满，信用流控（Credit-based Flow Control）逐级向上游传导反压，沿途网络队列全塞满待处理的在途数据。此时注入的 `Barrier #7` 绝不能插队，只能排在几百兆积压数据末尾龟速爬行；而通畅分支先到的屏障又触发对齐暂停消费，把局部反压放大成全图拥堵。监控指标上 Start Delay（屏障排队进算子耗时）和 Alignment Duration（等待屏障对齐耗时）从毫秒飙到十几分钟，直至超过 `checkpointTimeout` 连续失败。最惨的是，一旦在反压风暴里发生机器崩溃，作业只能回滚到几小时前的老快照重拉海量历史数据，把下游彻底压垮。
 
-### 3.3 Flink 1.11 非对齐快照与 Buffer Debloating：三十五年的螺旋闭环
+### 3.3 Flink 1.11 非对齐快照与 Buffer Debloating：三十五年的螺旋完整链路
 
 2020 年，Arvid Heise 与 Stephan Ewen 在 Flink 1.11（并在 1.12 完善）推出非对齐快照（Unaligned Checkpoints）[[8]](https://flink.apache.org/2020/10/15/from-aligned-to-unaligned-checkpoints-part-1.html)[[9]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)：既然死等对齐会把快照拖死，那就让屏障直接插队，把被越过的在途缓冲全部存进快照。
 
 流程分四步：第一，任一输入通道缓冲区出现 `Barrier #n` 时，它立刻跳跃越过当前输入与输出缓冲里积压的全部记录，第一时间塞到输出队列最前端发往下一跳；第二，算子瞬间把本地状态加上刚才被越过的输入/输出在途缓冲记录打包交给异步线程落盘；第三，算子完全不暂停消费，对尚未见到 `Barrier #n` 的慢通道，在慢屏障抵达前持续将后续流进的越界记录追加写进通道快照；第四，待全部慢通道的 `Barrier #n` 抵达后封存收官。
 
-对照第二节的三步法则，历史完成了一次令人拍案叫绝的螺旋闭环：2015 年 Flink ABS 为省通道存储发明了屏障对齐，2020 年为扛生产反压又亲手把在途通道缓冲请回快照里，绕了一圈整整三十五年，几乎原样回归了 1985 年完整的 Chandy-Lamport 算法。
+对照第二节的三步法则，历史完成了一次令人拍案叫绝的螺旋完整链路：2015 年 Flink ABS 为省通道存储发明了屏障对齐，2020 年为扛生产反压又亲手把在途通道缓冲请回快照里，绕了一圈整整三十五年，几乎原样回归了 1985 年完整的 Chandy-Lamport 算法。
 
-非对齐快照同样带着明码标价的代价[[9]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)：反压越重，在途缓冲越大，快照体积与远端存储写 I/O 成倍膨胀；它还要求 `EXACTLY_ONCE` 模式且并发快照上限为 `1`，也无法打断单条输入记录的内部执行（例如一条输入触发 `flatMap` 炸出海量输出时仍会阻塞等待缓冲）。因此 Flink 1.14 补上了两枚务实配套阀：
+非对齐快照同样带着明码标价的代价[[9]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)：反压越重，在途缓冲越大，快照体积与远端存储写 I/O 成倍膨胀；它还要求 `EXACTLY_ONCE` 模式且并发快照上限为 1，也无法打断单条输入记录的内部执行（例如一条输入触发 `flatMap` 炸出海量输出时仍会阻塞等待缓冲）。因此 Flink 1.14 补上了两枚务实配套阀：
 - **Buffer Debloating（缓冲去膨胀）**：开启 `taskmanager.network.memory.buffer-debloat.enabled: true` 后，运行时按吞吐动态收缩网络缓冲容量，把单通道在途数据压到几百毫秒消费量，既加速对齐屏障通行，也大幅瘦身非对齐快照体积。
 - **自适应超时降级（Aligned Checkpoint Timeout）**：每次快照默认以轻量的对齐模式启动，仅当 Start Delay 或对齐等待超过阈值时才在运行中自动切换成非对齐救急——平时享对齐之轻，反压时借非对齐之韧。
 
@@ -155,7 +155,7 @@ ABS 对齐快照在通畅网络里快照体积极小、吞吐开销微乎其微�
 
 2013 年之前，业界的妥协叫 Lambda 架构：流链路用处理时间算个近似值应付大盘，离线批处理每晚重扫全天日志覆盖修正。维护两套代码且口径天天打架，折磨了一代数据工程师。
 
-### 4.1 MillWheel 的低水位线公式与单调时间契约
+### 4.1 MillWheel 的低水位线公式与单调时间约定
 
 真正终结这场混乱的，是 Google 接连抛出的两篇奠基论文——MillWheel（PVLDB 2013）[[11]](https://doi.org/10.14778/2536222.2536229) 与 The Dataflow Model（PVLDB 2015）[[12]](https://doi.org/10.14778/2824032.2824076)。
 
@@ -178,7 +178,7 @@ MillWheel 同时划清了两种水位线的本质区别：
 3. **When（在处理时间何时输出）**：由 Watermark 与 Trigger（触发器）联手控制——水位线未到可先按处理时间吐出「早期推测值」让大盘跳动；水位线跨过窗口末端时吐出「准点基准值」；随后在 Allowed Lateness（允许迟到宽限期）内收到迟到事件，继续触发「迟到修正值」。
 4. **How（多次修正如何衔接）**：支持 Discarding（仅发增量）、Accumulating（发累计全值）与 Accumulating & Retracting（先发负向撤回冲销旧值再发新值，防止下游二级聚合重复累加）。
 
-而超过 `Watermark + Allowed Lateness` 的远古迟到记录，窗口状态已清理以防内存无限膨胀，引擎可将其路由进 Side Output（侧输出旁路）落冷盘留档，交给离线对账兜底。正确性、延迟与内存成本自此变成三个独立可调的工程旋钮。
+而超过 `Watermark + Allowed Lateness` 的远古迟到记录，窗口状态已清理以防内存无限膨胀，引擎可将其路由进 Side Output（侧输出旁路）落冷盘留档，交给离线对账备用保障。正确性、延迟与内存成本自此变成三个独立可调的工程旋钮。
 
 ![事件时间、处理时间与 Watermark：在乱序洪流里何时敲定窗口](assets/16-snapshots-streaming/fig-04.svg)
 
@@ -194,9 +194,9 @@ MillWheel 同时划清了两种水位线的本质区别：
 
 工业界真正交付的叫做 Effectively-Once（等效精确一次状态语义）：消息在网络上完全可以重发三次、故障恢复后也完全可以重算两遍，但系统凭借一致快照、去重或事务提交，确保其对内部状态与外部存储产生的可观测副作用与恰好处理一次完全等价。
 
-### 5.2 端到端精确一次的三重契约与 2PC Sink 状态机
+### 5.2 端到端精确一次的三重约定与 2PC Sink 状态机
 
-要做到端到端等效精确一次，单靠引擎内部拍快照远远不够，必须同时焊死三段契约[[10]](https://flink.apache.org/2018/02/28/an-overview-of-end-to-end-exactly-once-processing-in-apache-flink/)：
+要做到端到端等效精确一次，单靠引擎内部拍快照远远不够，必须同时焊死三段约定[[10]](https://flink.apache.org/2018/02/28/an-overview-of-end-to-end-exactly-once-processing-in-apache-flink/)：
 
 1. **可重放数据源（Replayable Source）**：支持按确定性位点回拨重读（如 Kafka Partition Offset、文件字节偏移）。裸 UDP 或不可重放的实时套接字绝无可能实现端到端精确一次。
 2. **一致快照计算引擎（Consistent Internal State）**：ABS 屏障或微批 WAL 将 Source 消费位点与算子聚合状态原子绑定在同一个一致切面上。
@@ -206,7 +206,7 @@ MillWheel 同时划清了两种水位线的本质区别：
      - 阶段 1（开启事务写入）：Epoch $`N`$ 开启外部事务 $`T_N`$，持续写入未决数据。
      - 阶段 2（Pre-Commit 预提交）：`Barrier #N` 抵达 Sink，立刻刷盘冻结 $`T_N`$，将事务句柄写进 Sink 快照状态，并顺手开启新事务 $`T_{N+1}`$ 承接后续流量。
      - 阶段 3（Notify & Commit 正式提交）：待 JobManager 收齐整张计算图全部并行子任务的快照成功回执，广播 `notifyCheckpointComplete(N)`，Sink 正式向外部系统发起 `commit(T_N)`，结果原子可见。
-     - 故障双线护栏：阶段 2 完成前任意算子崩溃，全局回滚快照 $`N-1`$ 并 Abort 未决事务 $`T_N`$；阶段 3 之后即便 Sink 在 Commit 途中崩溃，也绝不允许回滚已全局确认的快照 $`N`$，重启后必须从快照读回事务句柄执行幂等补交，直至外部确认。
+     - 故障双线保护机制：阶段 2 完成前任意算子崩溃，全局回滚快照 $`N-1`$ 并 Abort 未决事务 $`T_N`$；阶段 3 之后即便 Sink 在 Commit 途中崩溃，也绝不允许回滚已全局确认的快照 $`N`$，重启后必须从快照读回事务句柄执行幂等补交，直至外部确认。
 
 ![端到端精确一次的真实面目：Checkpoint 屏障驱动的 2PC Sink 状态机](assets/16-snapshots-streaming/fig-05.svg)
 
@@ -221,13 +221,13 @@ MillWheel 同时划清了两种水位线的本质区别：
 
 ## 六、工业实现差异：六大流处理引擎如何把快照与精确一次改出截然不同的路线
 
-面对同一道「一致快照 + 乱序时间 + 精确一次」命题，不同商业基因与基础设施底座催生出了六条截然不同的工业源码路线：
+面对同一道「一致快照 + 乱序时间 + 精确一次」命题，不同商业基因与基础设施核心催生出了六条截然不同的工业源码路线：
 
 | 工业系统 / 架构路线 | 容错与全局快照核心机制 | 时间与乱序模型 | 端到端精确一次实现路径 | 核心工程代价与失效边界 |
 |---|---|---|---|---|
 | **Apache Flink**（ABS 异步屏障）[[6]](https://arxiv.org/abs/1506.08603)[[7]](https://doi.org/10.14778/3137765.3137777)[[9]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/) | 源端周期注入 Barrier 沿 DAG 传播；对齐模式省通道状态、RocksDB 增量落盘；Flink 1.11 非对齐模式插队录在途缓冲，1.14 配 Buffer Debloating | 一等 Event Time + 启发式/自定义 Watermark + Allowed Lateness + Side Output | 可重放 Source + 一致快照 + 2PC Sink（`TwoPhaseCommitSinkFunction`）或幂等写入 | 对齐模式怕重度反压卡超时；非对齐模式怕远端存储写 I/O 打爆；2PC 下可见延迟不低于快照周期且怕外部事务超时 |
 | **Apache Spark Structured Streaming**（微批确定性重算）[[13]](https://doi.org/10.1145/2517349.2522737)[[14]](https://doi.org/10.1145/3183713.3190664)[[15]](https://spark.apache.org/docs/latest/structured-streaming-programming-guide.html) | 默认微批引擎将无界流切成小 Batch；Driver 先写 Offset WAL 锁死本批区间，状态存版本化 HDFS/S3 StateStore；Spark 4.1+ 增 Real-time Mode | 支持 Event Time 与单调 Watermark，按微批边界统一推进状态淘汰 | 批级确定性血缘重算 + 幂等事务 Sink（如 Delta Lake / Iceberg 按 `batchId` 原子去重） | 默认微批受调度开销制约，端到端延迟常在百毫秒至数秒级；不适合超细粒度逐事件毫秒级状态机 |
-| **Apache Kafka Streams EOS**（去中心化事务日志）[[16]](https://doi.org/10.1145/3448016.3457556) | **无全局协调快照**；每条 Task 本地 RocksDB 变更实时镜像到 Kafka 压缩 Changelog Topic，故障重放日志恢复状态 | 支持 Event Time / Processing Time + 窗口宽限期（Grace Period） | 单笔 Kafka 事务（`exactly_once_v2`）将消费位移 + 状态 Changelog + 输出消息原子提交，靠单调 Epoch 驱逐僵尸实例 | 极度轻量、零独立计算集群，但严格限定在 **Kafka-to-Kafka 闭环**；一旦直写外部关系库立刻丧失原子性 |
+| **Apache Kafka Streams EOS**（去中心化事务日志）[[16]](https://doi.org/10.1145/3448016.3457556) | **无全局协调快照**；每条 Task 本地 RocksDB 变更实时镜像到 Kafka 压缩 Changelog Topic，故障重放日志恢复状态 | 支持 Event Time / Processing Time + 窗口宽限期（Grace Period） | 单笔 Kafka 事务（`exactly_once_v2`）将消费位移 + 状态 Changelog + 输出消息原子提交，靠单调 Epoch 驱逐僵尸实例 | 极度轻量、零独立计算集群，但严格限定在 **Kafka-to-Kafka 完整链路**；一旦直写外部关系库立刻丧失原子性 |
 | **Google Cloud Dataflow / MillWheel**（逐键强一致持久化）[[11]](https://doi.org/10.14778/2536222.2536229)[[12]](https://doi.org/10.14778/2824032.2824076) | **无全局同步屏障**；按 Key 分片，每条记录更新状态、生产下游消息与唯一 ID 去重表，在单事务内原子持久化到强一致存储（Bigtable/Spanner） | 现代流式时间模型鼻祖：Dataflow 四维正交模型（What/Where/When/How）+ 分布式低水位线 | 逐条持久化 + Bloom 过滤加速的唯一记录 ID 幂等去重 + 单主租约令牌（Sequencer Token）防僵尸写 | 彻底免疫全局反压卡快照，扩缩容弹性极佳；但每条记录走强一致远端存储写盘，I/O 放大与单条成本高于纯内存屏障 |
 | **RisingWave**（云原生存算分离屏障库）[[18]](https://docs.risingwave.com/reference/fault-tolerance)[[19]](https://docs.risingwave.com/reference/data-persistence) | 直接采用 Chandy-Lamport 屏障快照（默认 `barrier_interval_ms=1000`、`checkpoint_frequency=1`），脏状态增量直刷对象存储 S3/GCS（Hummock） | 内置 SQL Watermark 与增量物化视图维护；所有读查询锚定最新已完成快照保证跨表一致性 | Epoch 级原子快照 + 下游 Sink Decoupling 批提交（默认每 10 个快照）；故障重启只需秒级挂接 S3 元数据 | 摆脱本地盘超大 RocksDB 重建噩梦、扩缩容快；但高吞吐持续写入强依赖对象存储远程压缩（Remote Compaction）带宽 |
 | **Apache Storm / Trident**（早期参照系）[[17]](https://doi.org/10.1145/2588555.2595641) | 原生 Storm 用 64 位 XOR 异或树（Acker）追踪元组血缘（仅 At-Least-Once）；Trident 退回微批，靠单调 TxID 强序提交 | 早期仅依赖处理时间，缺少原生一等 Watermark 与复杂乱序撤回能力 | Trident 要求所有状态更新按批号严格串行提交，借单调 TxID 拦截重放 | 历史先驱；原生无一致状态快照，Trident 强序提交锁死并行扩展性，新项目已普遍迁离 |
@@ -240,7 +240,7 @@ Spark 团队从 2013 年的 DStreams（SOSP 2013）[[13]](https://doi.org/10.114
 
 ### 6.2 Kafka Streams EOS：放弃中心协调，把状态与位移绑进同一笔 Broker 事务
 
-Guozhang Wang 等人在 ACM SIGMOD 2021 的论文[[16]](https://doi.org/10.1145/3448016.3457556) 中展示了另一条极其精巧的去中心化路线：Kafka Streams 作为轻量嵌入式库直接跑在业务微服务进程里，没有中心快照协调器。每个 Task 的本地 RocksDB 变更实时镜像到 Kafka 压缩 Changelog Topic，每隔约 100 毫秒直接用一笔 Kafka 原生事务（`exactly_once_v2`）将「输出主题消息 + 状态 Changelog 增量 + 上游消费位移」原子提交，并用单调递增的 Producer Epoch 令牌（与 [DIST-14](./14-locks-leases-fencing.md) 的 Fencing Token 同源）当场抛出 `ProducerFencedException` 处决网络分区产生的僵尸实例。它省掉了整套独立流计算集群，唯一边界是严格止步于 Kafka-to-Kafka 闭环——一旦中间直写外部数据库，事务原子性立刻失效。
+Guozhang Wang 等人在 ACM SIGMOD 2021 的论文[[16]](https://doi.org/10.1145/3448016.3457556) 中展示了另一条极其精巧的去中心化路线：Kafka Streams 作为轻量嵌入式库直接跑在业务微服务进程里，没有中心快照协调器。每个 Task 的本地 RocksDB 变更实时镜像到 Kafka 压缩 Changelog Topic，每隔约 100 毫秒直接用一笔 Kafka 原生事务（`exactly_once_v2`）将「输出主题消息 + 状态 Changelog 增量 + 上游消费位移」原子提交，并用单调递增的 Producer Epoch 令牌（与 [DIST-14](./14-locks-leases-fencing.md) 的 Fencing Token 同源）当场抛出 `ProducerFencedException` 处决网络分区产生的僵尸实例。它省掉了整套独立流计算集群，唯一边界是严格止步于 Kafka-to-Kafka 完整链路——一旦中间直写外部数据库，事务原子性立刻失效。
 
 ### 6.3 Google MillWheel 与 RisingWave：重存储无屏障 vs 云原生对象存储高频屏障
 
@@ -259,9 +259,9 @@ Guozhang Wang 等人在 ACM SIGMOD 2021 的论文[[16]](https://doi.org/10.1145/
 ### 7.1 四道落地决策闸门
 
 1. **第一闸（业务语义底线）**：广告近似去重、指标监控、日志入库，或下游支持确定性主键 UPSERT 的场景，果断选 At-Least-Once + 业务幂等写入，彻底避开 2PC 的可见性延迟与事务超时雷区；只有真实计费清结算或下游为纯追加且无去重能力的队列，才值得上端到端 2PC。
-2. **第二闸（生态是否闭环）**：纯粹的 Kafka 进、Kafka 出事件驱动微服务，优先 Kafka Streams EOS，省去一套独立集群；涉及多源 CDC、维表 Join、落湖仓或异构外部库，再引入专用流计算引擎。
+2. **第二闸（生态是否完整链路）**：纯粹的 Kafka 进、Kafka 出事件驱动微服务，优先 Kafka Streams EOS，省去一套独立集群；涉及多源 CDC、维表 Join、落湖仓或异构外部库，再引入专用流计算引擎。
 3. **第三闸（延迟预算）**：延迟容忍在 5 秒到分钟级的近实时数仓 ETL 与湖仓同步，优选 Spark Structured Streaming 享受极简微批反压与流批代码复用；要求亚秒至百毫秒响应的复杂自定义大状态流选 Apache Flink，面向云原生 SQL 增量物化视图选 RisingWave，追求全托管免运维选 Google Cloud Dataflow。
-4. **第四闸（反压与迟到护栏）**：Flink 作业上线即配 Buffer Debloating 与 Aligned Checkpoint Timeout，平时走轻量对齐、极端反压自动切非对齐，但需提前确认远端 DFS/S3 写带宽未饱和[[9]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)；所有 Event Time 窗口必须显式敲定乱序容忍度 $`\Delta_{\text{lag}}`$、空闲源检测超时与 Allowed Lateness 旁路去向。
+4. **第四闸（反压与迟到保护机制）**：Flink 作业上线即配 Buffer Debloating 与 Aligned Checkpoint Timeout，平时走轻量对齐、极端反压自动切非对齐，但需提前确认远端 DFS/S3 写带宽未饱和[[9]](https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpointing_under_backpressure/)；所有 Event Time 窗口必须显式敲定乱序容忍度 $`\Delta_{\text{lag}}`$、空闲源检测超时与 Allowed Lateness 旁路去向。
 
 ### 7.2 容错模式与代价速查表
 

@@ -51,13 +51,48 @@
     }
   ],
   "edges": [
-    {"from": "q1", "to": "q2", "label": "否（耦合够用）", "tone": "blue"},
-    {"from": "q1", "to": "q3", "label": "是（存算分离）", "tone": "green"},
-    {"from": "q2", "to": "c_raft", "label": "标准三/五节点", "tone": "blue"},
-    {"from": "q2", "to": "c_fpaxos", "label": "跨 AZ 写敏感", "tone": "amber"},
-    {"from": "q3", "to": "c_bk", "label": "消息流 / 平台底座", "tone": "teal"},
-    {"from": "q3", "to": "c_cloud_db", "label": "云原生数据库", "tone": "purple"},
-    {"from": "q2", "to": "a_bad", "label": "过度设计", "tone": "red"}
+    {
+      "from": "q1",
+      "to": "q2",
+      "label": "否（耦合够用）",
+      "tone": "blue"
+    },
+    {
+      "from": "q1",
+      "to": "q3",
+      "label": "是（存算分离）",
+      "tone": "green"
+    },
+    {
+      "from": "q2",
+      "to": "c_raft",
+      "label": "标准三/五节点",
+      "tone": "blue"
+    },
+    {
+      "from": "q2",
+      "to": "c_fpaxos",
+      "label": "跨 AZ 写敏感",
+      "tone": "amber"
+    },
+    {
+      "from": "q3",
+      "to": "c_bk",
+      "label": "消息流 / 平台基础设施",
+      "tone": "teal"
+    },
+    {
+      "from": "q3",
+      "to": "c_cloud_db",
+      "label": "云原生数据库",
+      "tone": "purple"
+    },
+    {
+      "from": "q2",
+      "to": "a_bad",
+      "label": "过度设计",
+      "tone": "red"
+    }
   ],
   "note": "只有在具备高速数据中心网络（如 25GbE+/RDMA）与独立存储池运维能力时，存算分离共享日志的弹性红利才会压过跨层延迟成本。"
 }

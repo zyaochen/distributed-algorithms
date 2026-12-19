@@ -145,5 +145,5 @@
       "tone": "purple"
     }
   ],
-  "note": "综合呈现 CORFU（NSDI 2012）定序与存储解耦思路及 Apache BookKeeper（Pulsar 底座）的 Ledger Fencing 防脑裂协议。"
+  "note": "综合呈现 CORFU（NSDI 2012）定序与存储解耦思路及 Apache BookKeeper（Pulsar 基础设施）的 Ledger Fencing 防脑裂协议。"
 }

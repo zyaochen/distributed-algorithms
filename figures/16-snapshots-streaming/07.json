@@ -20,7 +20,7 @@
     {
       "id": "Q2",
       "kind": "question",
-      "label": "输入与输出是否全在 Kafka 闭环内？",
+      "label": "输入与输出是否全在 Kafka 完整链路内？",
       "tone": "amber"
     },
     {
@@ -127,5 +127,5 @@
       "tone": "red"
     }
   ],
-  "note": "切记：在不可靠网络上不存在物理层 Exactly-Once 投递，任何精确一次落地都必须核验 Source 可重放、引擎快照一致、Sink 具备事务或幂等三重契约。"
+  "note": "切记：在不可靠网络上不存在物理层 Exactly-Once 投递，任何精确一次落地都必须核验 Source 可重放、引擎快照一致、Sink 具备事务或幂等三重约定。"
 }

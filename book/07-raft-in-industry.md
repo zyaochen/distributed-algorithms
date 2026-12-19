@@ -32,7 +32,7 @@
 3. **流向与背压留白（推流冲垮慢节点）**：论文默认 Leader 主动向 Follower 推送日志。在元数据体量小、节点对等的控制面里，Push 延迟最低；可如果底层原本就是 Kafka 那样靠 `sendfile` 零拷贝拉流的日志引擎，或者像 MongoDB 那样存在跨机房多级同步和慢速只读从节点，Leader 盲目 Push 不但要为每个 Follower 维护复杂的滑动流控窗口，还很容易把刚从 GC 里醒来的慢节点再次冲垮。
 4. **串行与读路径留白（延迟与成本账单）**：照搬论文最朴素的实现，写请求要串行经历「Leader 写盘 → 发网 → 等多数派写盘回包 → 本地 Apply」，读请求甚至要走一遍空日志共识来防脑裂。放进跨机房分布式数据库里，一次普通查询多吃一轮甚至两轮跨城 RTT，业务方马上就会掀桌子。
 
-下面我们沿着这四条演化岔路，逐一剖开八种工业 Raft 的源码级骨架，看看每一支团队是如何针对自己的核心矛盾动刀的。
+以下沿着这四条演化岔路，逐一剖开八种工业 Raft 的源码级骨架，看看每一支团队是如何针对自己的核心矛盾动刀的。
 
 ---
 
@@ -44,7 +44,7 @@
 
 如果你第一次打开 `github.com/etcd-io/raft` 的源码，很可能会怀疑自己少下了一个包：里面没有 TCP 服务器，没有 WAL 文件读写，没有 `time.Ticker`，甚至没有启动后台 goroutine 的强迫行为 [[2]](https://github.com/etcd-io/raft)。整个共识引擎被压缩成了一个近乎纯函数的有限状态机。
 
-它的驱动契约浓缩在 `Node` / `RawNode` 与 `Ready` 结构体之间。外层宿主（例如 `etcdserver`）通过一个经典的主循环驱动它 [[3]](https://github.com/etcd-io/etcd)：
+它的驱动约定浓缩在 `Node` / `RawNode` 与 `Ready` 结构体之间。外层宿主（例如 `etcdserver`）通过一个经典的主循环驱动它 [[3]](https://github.com/etcd-io/etcd)：
 
 ```go
 // etcd/raft 核心驱动循环（示意，对应 etcd-io/raft 的 Node/Ready 契约）
@@ -68,7 +68,7 @@ for {
 
 这个「把所有脏活累活甩给调用方」的极简设计，带来了三个改变行业的工程红利：
 
-1. **并行刷盘与发包成为可能**：在 `etcd/raft` 的契约里，Leader 收到 `Ready` 后不必傻等本地 WAL `fsync` 完才发 `AppendEntries`，可以把发送网络包与写本地 WAL 并行执行（对应 Raft 论文 §10.2.1 的并行写盘优化），只要在 `n.Advance()` 前完成本地持久化即可；但必须严守边界——**只有 Leader 能并行发包，Follower 必须先把 `HardState` 和日志安全 `fsync` 落盘后才能发送回包**，否则一旦 Follower 提前回 `AppendEntriesResponse` 后掉电丢盘，就可能打破已提交日志的持久性不变量。这一不对称顺序直接把 Leader 的「本地刷盘耗时」和「网络 RTT」重叠起来，砍掉一截写尾延迟。
+1. **并行刷盘与发包成为可能**：在 `etcd/raft` 的约定里，Leader 收到 `Ready` 后不必傻等本地 WAL `fsync` 完才发 `AppendEntries`，可以把发送网络包与写本地 WAL 并行执行（对应 Raft 论文 §10.2.1 的并行写盘优化），只要在 `n.Advance()` 前完成本地持久化即可；但必须严守边界——**只有 Leader 能并行发包，Follower 必须先把 `HardState` 和日志安全 `fsync` 落盘后才能发送回包**，否则一旦 Follower 提前回 `AppendEntriesResponse` 后掉电丢盘，就可能打破已提交日志的持久性不变量。这一不对称顺序直接把 Leader 的「本地刷盘耗时」和「网络 RTT」重叠起来，砍掉一截写尾延迟。
 2. **极致的确定性测试能力**：因为核心不碰系统时钟也不碰真实 Socket，测试框架可以用一个内存数组充当网络队列，手工控制每一次 `Tick()` 的先后顺序、随意丢包、乱序、分区甚至模拟节点重启，在几秒钟内跑完上万种极端故障交错场景。我们在 [DIST-18](./18-verification-testing.md) 会专门拆解这种确定性仿真的威力。
 3. **跨系统的基因复用**：因为不绑定任何存储引擎（不管是 bbolt、RocksDB 还是 Pebble）或 RPC 框架（HTTP、gRPC 还是自研协议），CockroachDB 直接引入了 `etcd/raft`，而 PingCAP 则照着它的接口哲学用 Rust 完整移植出了 `tikv/raft-rs` [[4]](https://github.com/tikv/raft-rs)。可以说，今天分布式数据库半壁江山的共识代码里都流着 `Ready/Advance` 的血。
 
@@ -113,7 +113,7 @@ for {
 2. **大快照灾难**：单组里塞进 1 TB 数据，哪怕某个 Follower 断网半小时触发 `InstallSnapshot`，传完快照不仅把机架局域网打满，恢复期间的磁盘抖动还会连累在线业务；
 3. **跨地域局部性丧失**：全球部署的集群里，亚洲用户的数据和欧洲用户的数据如果挤在同一个 Raft 组里，总有一半用户每次写入都要跨洋跑 150 ms。
 
-解法听起来非常直觉：Multi-Raft——把整个键空间按连续范围切成成千上万个小分片（TiKV 叫 Region，其 `region-split-size` 在 v8.4.0 之前默认 96 MiB，自 v8.4.0 起默认上调至 256 MiB [[7]](https://docs.pingcap.com/tidb/stable/tikv-configuration-file)；CockroachDB 叫 Range，默认上限 `512 MiB`），每个分片各自运行一个独立的三副本或五副本 Raft 共识组，然后把这些分片像拼图一样均匀散落在几十到几百台物理机（Store/Node）上 [[6]](https://tikv.org/deep-dive/scalability/multi-raft/) [[8]](https://www.cockroachlabs.com/blog/scaling-raft/)。
+解法听起来非常直觉：Multi-Raft——把整个键空间按连续范围切成成千上万个小分片（TiKV 叫 Region，其 `region-split-size` 在 v8.4.0 之前默认 96 MiB，自 v8.4.0 起默认上调至 256 MiB [[7]](https://docs.pingcap.com/tidb/stable/tikv-configuration-file)；CockroachDB 叫 Range，默认上限 512 MiB），每个分片各自运行一个独立的三副本或五副本 Raft 共识组，然后把这些分片像拼图一样均匀散落在几十到几百台物理机（Store/Node）上 [[6]](https://tikv.org/deep-dive/scalability/multi-raft/) [[8]](https://www.cockroachlabs.com/blog/scaling-raft/)。
 
 ![Multi-Raft 拓扑精髓：多组混部、租约解耦与节点级合并心跳](assets/07-raft-in-industry/fig-06.svg)
 
@@ -130,7 +130,7 @@ TiKV 底层使用纯 Rust 实现的 `tikv/raft-rs` [[4]](https://github.com/tikv
 第二刀是把写盘和 Apply 从主循环里彻底剥离：
 
 - **Async Apply（异步应用）**：Raftstore 线程拿到已提交日志（`CommittedEntries`）后，不亲自解析写入 KV 存储引擎，而是直接丢进独立的 `ApplyFsm` 线程池异步落盘。Raftstore 线程立刻转身去处理下一批共识消息，避免大事务的 KV 写入阻塞同线程上其他上百个 Region 的心跳与选举；
-- **Async Write（异步落盘，`StoreWriter`）**：在早期架构里，Raftstore 线程仍要同步等待 Raft 日志的本地 `fsync`，这让共识主循环卡在磁盘 I/O 上。TiKV 引入独立的 `StoreWriter` 线程池（由 `raftstore.store-io-pool-size` 控制，在 v8.0.0 起默认由 `0` 改为 `1`）[[7]](https://docs.pingcap.com/tidb/stable/tikv-configuration-file)，把 Raft 日志持久化异步卸载出去，甚至允许 Leader 在收到多数派回复前并行推进多批日志。TiKV 还提供由 `max_apply_unpersisted_log_limit` 控制的「未持久化日志提前 Apply」优化，允许多数派已确认的条目不必苦等本机 WAL 落盘完毕即可先进入 Apply 队列，进一步削平本地 SSD 长尾抖动带来的 P99 毛刺；不过这一优化的代价也很明确——节点必须严守持久化边界，在真正落盘前不得将结果暴露为外部已持久化状态，且崩溃重启后必须按已落盘的 Raft 日志精确重放对齐，否则会埋下状态机与日志脱节的隐患。
+- **Async Write（异步落盘，`StoreWriter`）**：在早期架构里，Raftstore 线程仍要同步等待 Raft 日志的本地 `fsync`，这让共识主循环卡在磁盘 I/O 上。TiKV 引入独立的 `StoreWriter` 线程池（由 `raftstore.store-io-pool-size` 控制，在 v8.0.0 起默认由 0 改为 1）[[7]](https://docs.pingcap.com/tidb/stable/tikv-configuration-file)，把 Raft 日志持久化异步卸载出去，甚至允许 Leader 在收到多数派回复前并行推进多批日志。TiKV 还提供由 `max_apply_unpersisted_log_limit` 控制的「未持久化日志提前 Apply」优化，允许多数派已确认的条目不必苦等本机 WAL 落盘完毕即可先进入 Apply 队列，进一步削平本地 SSD 长尾抖动带来的 P99 毛刺；不过这一优化的代价也很明确——节点必须严守持久化边界，在真正落盘前不得将结果暴露为外部已持久化状态，且崩溃重启后必须按已落盘的 Raft 日志精确重放对齐，否则会埋下状态机与日志脱节的隐患。
 
 第三刀专治十万分片的心跳风暴——Hibernated Regions（休眠分片）[[7]](https://docs.pingcap.com/tidb/stable/tikv-configuration-file)。真实业务的数据访问天然遵循二八甚至一九定律：集群里十万个 Region，可能只有 5% 是正在承受读写的冷热焦点，其余 95% 都是几个月没人碰的历史订单或归档分区。TiKV 在 v5.0.2 起默认开启 `raftstore.hibernate-regions = true`：当一个 Region 的所有副本日志完全追平，且连续多个选举周期（由 `raft-election-timeout-ticks` 决定）没有任何读写或成员变更消息时，Leader 通知所有 Follower 一起进入休眠态——Raftstore 直接把该 Region 从周期性 `Tick` 列表里摘除，心跳彻底归零。
 
@@ -204,7 +204,7 @@ KRaft 的设计美感在于它几乎把「物尽其用」四个字刻进了骨�
 - **元数据的本质就是一条单分区 Topic**：所有集群元数据变更（建 Topic、切分区 Leader、Broker 上下线）全部以事件记录的形式追加写入内部单分区主题 `__cluster_metadata` 中。几台专职 Controller 节点组成投票法定人数（Voter Quorum，典型 3 或 5 节点），而集群里成百上千台普通数据 Broker 则作为非投票观察者（Observer）订阅这条元数据流，在本地实时回放成内存元数据缓存。哪怕有 1,000 台 Broker 同时在线，投票 Quorum 依然只有 3 或 5 台，完全不拖慢提交速度 [[17]](https://cwiki.apache.org/confluence/display/KAFKA/KIP-500%3A+Replace+ZooKeeper+with+a+Self-Managed+Metadata+Quorum)。
 - **`Fetch` 一箭三雕：拉数据 + 报进度 + 当心跳**：在 KIP-595 的 `KafkaRaftClient` 里，既没有 `AppendEntries`，也没有单独的稳态 `Heartbeat` RPC [[18]](https://cwiki.apache.org/confluence/display/KAFKA/KIP-595%3A+A+Raft+Protocol+for+the+Metadata+Quorum)。无论 Voter 还是 Observer，统统通过复用 Kafka 原生协议的 `Fetch` 请求去向当前 Leader 拉取日志段：
   - Follower 在 `Fetch(fetchOffset, lastFetchedEpoch)` 里报出自己要拉的偏移量，Leader 一看偏移量就知道它上一批已经安全落盘，顺手就能更新该 Follower 的复制进度并推进全局 High Watermark（HW，对应 Raft 的 `commitIndex`）；
-  - 当没有新元数据写入时，`Fetch` 会利用 Kafka 经典的长轮询机制挂起等待直到超时或有新数据，这一来一回本身就完成了双向存活探测——Follower 只要在 `controller.quorum.fetch.timeout.ms`（默认 `2000` ms）内能持续拿到 Leader 的 `FetchResponse`，就不会触发选举超时；反之，Leader 只要在周期内持续收到多数派 Voter 发来的 `Fetch`，就知道自己仍握有合法多数派（天然自带 `CheckQuorum` 效果）；
+  - 当没有新元数据写入时，`Fetch` 会利用 Kafka 经典的长轮询机制挂起等待直到超时或有新数据，这一来一回本身就完成了双向存活探测——Follower 只要在 `controller.quorum.fetch.timeout.ms`（默认 2000 ms）内能持续拿到 Leader 的 `FetchResponse`，就不会触发选举超时；反之，Leader 只要在周期内持续收到多数派 Voter 发来的 `Fetch`，就知道自己仍握有合法多数派（天然自带 `CheckQuorum` 效果）；
   - 只有在新主刚当选或主动卸任的瞬间，Leader 才会主动推一次控制包：`BeginQuorumEpoch`（通知大家新纪元开始了，快朝我发 `Fetch`）和 `EndQuorumEpoch`（我要体面退位了，接班人请立刻上位），并写入一条 `LeaderChangeMessage` 日志记录。
 - **Leader Epoch 截断替代逐条回溯**：标准 Raft 发生日志冲突时，Leader 需要不断往回试探 `nextIndex`。KRaft 直接沿用了 Kafka 成熟的 Leader Epoch 机制：Follower 发起 `Fetch` 时携带 `(fetchOffset, lastFetchedEpoch)`，如果 Leader 发现这个偏移和纪元与本地日志分叉，会在响应里直接返回 `DivergingEpoch(epoch, endOffset)`，告诉 Follower「你在那个纪元最多只能留到 `endOffset`，后面全砍掉」，一个 RTT 就能精确截断全部冲突日志，不需要像早期教科书 Raft 那样一步步往回挪。
 - **从静态 Quorum 到 KIP-853 动态成员变更的补课**：早期按 KIP-595 落地的 KRaft 曾背负一笔沉重的运维欠债——Controller 投票列表（`controller.quorum.voters`）被写死在静态配置文件里，哪怕只是替换一台损坏的控制器机器，都必须滚动修改全集群配置并重启节点。为了补齐这道缺口，Kafka 社区专门设计了 KIP-853 [[26]](https://cwiki.apache.org/confluence/display/KAFKA/KIP-853%3A+KRaft+Controller+Membership+Changes)，在元数据日志里引入独立的 `VotersRecord` 与单节点步进变更（AddVoter / RemoveVoter），让控制器 Quorum 终于能在不中断集群服务的前提下在线扩缩容与换机，彻底走完去 ZooKeeper 的最后一公里。
@@ -226,7 +226,7 @@ KRaft 的设计美感在于它几乎把「物尽其用」四个字刻进了骨�
 拆开 `SOFAJRaft` 的 `NodeImpl`（以及 `braft` 的对应组件），你能看到一条堪比现代汽车总装厂的四级流水线 [[19]](https://github.com/sofastack/sofa-jraft)：
 
 1. **全链路 MPSC 无锁环形队列批处理**：传统多线程实现往往在锁竞争和逐条刷盘上白白浪费 70% 的 CPU。`SOFAJRaft` 在核心路径的四个关卡——客户端任务提交（`apply(task)`）、日志写入 `LogManager`、已提交日志派发给业务状态机（`FSMCaller`）、以及读请求聚合（`ReadOnlyService`）——全部部署了 LMAX Disruptor 多生产者单消费者（MPSC）环形缓冲区（默认容量 `disruptorBufferSize = 16384`），而 `braft` 则用 `bthread` 的无锁 `ExecutionQueue` 实现同等效果。当高并发写请求涌入时，消费者线程每次唤醒都会把环形队列里攒下的一整批事件一次性收割，打包成单次网络发送、单次合并 `fsync` 落盘，最后通过 `Iterator` 批量喂给用户状态机，既没有给单请求强加人为延迟，又在高负载下自动放大批量收益。
-2. **`Replicator` / `ReplicatorGroup` 与 Replication Pipeline**：Leader 写本地日志与向 Follower 发网络包完全并发进行。在稳态复制阶段，每个 Follower 对应一个 `Replicator`，支持 Replication Pipeline 允许多个 `AppendEntries` 批次同时在途，而不必傻等上一批 RPC 返回再发下一批——在 `SOFAJRaft` 里这一选项（`replicatorPipeline`）默认开启，在途上限由 `maxReplicatorInflightMsgs`（默认 `256`）控制；在 `baidu/braft` 中则由标志位 `raft_max_parallel_append_entries_rpc_num`（默认 `1`，高吞吐场景需显式调大）控制并发度 [[20]](https://github.com/baidu/braft)。根据开源基准记录，仅开启流水线复制一项就能让吞吐提升约 30% [[19]](https://github.com/sofastack/sofa-jraft)。
+2. **`Replicator` / `ReplicatorGroup` 与 Replication Pipeline**：Leader 写本地日志与向 Follower 发网络包完全并发进行。在稳态复制阶段，每个 Follower 对应一个 `Replicator`，支持 Replication Pipeline 允许多个 `AppendEntries` 批次同时在途，而不必傻等上一批 RPC 返回再发下一批——在 `SOFAJRaft` 里这一选项（`replicatorPipeline`）默认开启，在途上限由 `maxReplicatorInflightMsgs`（默认 256）控制；在 `baidu/braft` 中则由标志位 `raft_max_parallel_append_entries_rpc_num`（默认 1，高吞吐场景需显式调大）控制并发度 [[20]](https://github.com/baidu/braft)。根据开源基准记录，仅开启流水线复制一项就能让吞吐提升约 30% [[19]](https://github.com/sofastack/sofa-jraft)。
 3. **快照限流（`SnapshotThrottle`）与抗不对称分区**：工业界最惨痛的故障之一，是某台新扩容 Follower 一上线就拉取全量快照，直接把 Leader 的磁盘读带宽和万兆网卡打满，导致在线业务 P99 延迟雪崩。`braft` 与 `SOFAJRaft` 原生提供 `ThroughputSnapshotThrottle`，对快照生成和网络传输精确限速；同时完整补齐了 PreVote 与领导者租约校验，防止出现「节点 A 能发包给 B、B 收不到 C」这类不对称网络分区引发的反复无效选举。
 4. **半确定性优先级选主与 `RheaKV`**：和 MongoDB 类似，它们也支持给节点配置选举优先级，通过动态衰减优先级门槛避免高优节点永远宕机导致选不出主的活锁问题；同时内置了 `ReadIndex` 与 Follower Read，并在 `SOFAJRaft` 上层直接打包了基于 Multi-Raft-Group 的嵌入式分布式 KV 组件 `RheaKV`，让 Java 业务团队不必自己从零拼装分片路由。
 
@@ -281,7 +281,7 @@ ClickHouse 团队没有去重写一整套 ZAB 协议，而是挑选了 eBay 开�
 1. **边界轴（Pure Kernel vs Batteries-Included）**：要不要把网络、磁盘和线程调度放进共识库？越底层的分布式数据库越偏向 `etcd/raft` 和 `raft-rs` 这种零 I/O 微内核；越上层的控制面应用越喜欢 `HashiCorp Raft` 和 `SOFAJRaft` 这种全套工具箱。
 2. **流向轴（Push vs Pull）**：谁握着流量控制的水龙头？追求最低单次写入延迟且节点对等的选 Push；已有零拷贝日志拉流引擎、存在海量非投票观察者或需要链式跨机房同步的选 Pull。
 3. **规模轴（Single-Group vs Multi-Raft）**：数据量超过单机几十 GB 就必须走 Multi-Raft，而一旦踏进 Multi-Raft，休眠（Hibernate/Quiesce）、节点级合并心跳（Coalesced Heartbeats）与异步落盘/Apply 就是强制绑定的生存三件套，缺一不可。
-4. **语义轴（Strict Linearizable vs Tunable / ZooKeeper-Compat）**：强一致读要不要每次走共识？能接受时钟边界就用 `LeaseRead` 或 `Leader Leases`；不想赌物理时钟就用批量 `ReadIndex`；愿意用几秒陈旧度换本地零跨洋读，就用 `Closed Timestamps`；想用推测执行换文档写吞吐，就必须准备好 `Rollback-to-Common-Point` 的兜底逻辑。
+4. **语义轴（Strict Linearizable vs Tunable / ZooKeeper-Compat）**：强一致读要不要每次走共识？能接受时钟边界就用 `LeaseRead` 或 `Leader Leases`；不想赌物理时钟就用批量 `ReadIndex`；愿意用几秒陈旧度换本地零跨洋读，就用 `Closed Timestamps`；想用推测执行换文档写吞吐，就必须准备好 `Rollback-to-Common-Point` 的备用保障逻辑。
 
 ---
 
@@ -322,7 +322,7 @@ $$M_{\text{naive}} = R \times (k - 1) \times f = 100{,}000 \times (3 - 1) \times
 
 $$BW_{\text{naive}} = M_{\text{naive}} \times B = 2{,}000{,}000 \times 128\text{ B} = 256.0\text{ MB/s}$$
 
-注意，这 `256.0 MB/s` 还是按最乐观的 128 字节裸载荷算的——还没算上 TCP/IP 协议栈包头、TLS 加密开销、每秒 200 万次 `epoll` 系统调用、以及对应 200 万条 `HeartbeatResponse` 回包。集群里一笔业务读写还没进来，光是一百台机器互相拍肩膀问「你睡了吗」，就已经吃掉了相当可观的 CPU 核数与网卡 PPS 预算。
+注意，这 256.0 MB/s 还是按最乐观的 128 字节裸载荷算的——还没算上 TCP/IP 协议栈包头、TLS 加密开销、每秒 200 万次 `epoll` 系统调用、以及对应 200 万条 `HeartbeatResponse` 回包。集群里一笔业务读写还没进来，光是一百台机器互相拍肩膀问「你睡了吗」，就已经吃掉了相当可观的 CPU 核数与网卡 PPS 预算。
 
 ### 2. TiKV 路线：冷分片休眠（Hibernated Regions）
 
@@ -330,7 +330,7 @@ $$BW_{\text{naive}} = M_{\text{naive}} \times B = 2{,}000{,}000 \times 128\text{
 
 $$M_{\text{hibernate}} = \alpha \cdot M_{\text{naive}} = 0.05 \times 2{,}000{,}000 = 100{,}000\text{ msg/s}$$
 
-消息量直接砍掉 95.0%，更关键的是，它把网络与 CPU 开销从「与总存储容量 $`R`$ 成正比」彻底改写成了「与实时活跃流量成正比」。但注意它的软肋：如果业务突然发起一次全表大扫描（比如凌晨批量离线导出扫过全部十万个 Region），所有休眠分片会在几秒钟内集体惊醒，心跳曲线会瞬间弹回 `2,000,000 msg/s` 的高位。
+消息量直接砍掉 95.0%，更关键的是，它把网络与 CPU 开销从「与总存储容量 $`R`$ 成正比」彻底改写成了「与实时活跃流量成正比」。但注意它的软肋：如果业务突然发起一次全表大扫描（比如凌晨批量离线导出扫过全部十万个 Region），所有休眠分片会在几秒钟内集体惊醒，心跳曲线会瞬间弹回 2,000,000 msg/s 的高位。
 
 ### 3. CockroachDB 路线与双开组合拳：节点级合并心跳（Coalesced Heartbeats）
 
@@ -338,7 +338,7 @@ $$M_{\text{hibernate}} = \alpha \cdot M_{\text{naive}} = 0.05 \times 2{,}000{,}0
 
 $$M_{\text{coalesced}}(N) = N \times (N - 1) \times f$$
 
-当 $`N = 100`$ 时，$`M_{\text{coalesced}}(100) = 99{,}000\text{ msg/s}`$，哪怕十万分片被全表扫描同时惊醒，网络包数依然死锁在十万以内；可一旦集群扩大到 $`N = 1{,}000`$ 台物理机，$`O(N^2)`$ 反噬立刻显现，全节点合并心跳会暴涨到 `9,990,000 msg/s`，反而比裸跑标准 Multi-Raft 还高出近 5 倍。
+当 $`N = 100`$ 时，$`M_{\text{coalesced}}(100) = 99{,}000\text{ msg/s}`$，哪怕十万分片被全表扫描同时惊醒，网络包数依然死锁在十万以内；可一旦集群扩大到 $`N = 1{,}000`$ 台物理机，$`O(N^2)`$ 反噬立刻显现，全节点合并心跳会暴涨到 9,990,000 msg/s，反而比裸跑标准 Multi-Raft 还高出近 5 倍。
 
 而当「冷分片休眠（5% 活跃）」与「节点级合并心跳」双管齐下时，每个活跃分片均匀命中任意有向节点对的概率为 $`p = \frac{k - 1}{N(N - 1)}`$，因此每秒非空心跳包的精确期望为：
 
@@ -348,12 +348,12 @@ $$M_{\text{combined}}(N) = N(N - 1)\left[1 - \left(1 - \frac{k - 1}{N(N - 1)}\ri
 
 | 心跳治理策略（$`R = 100{,}000, k = 3, f = 10\text{ Hz}`$） | $`N = 100`$ 节点（msg/s） | $`N = 1{,}000`$ 节点（msg/s） | 扩展瓶颈与失效场景 |
 |---|---|---|---|
-| 裸跑标准 Multi-Raft | `2,000,000` | `2,000,000` | 与总分片数 $`R`$ 线性增长，空集群即打满 PPS |
-| 仅冷分片休眠（5% 活跃） | `100,000` | `100,000` | 怕全表扫描一次性惊醒全部冷分片 |
-| 仅节点级合并心跳 | `99,000` | `9,990,000` | 受 $`O(N^2)`$ 支配，千节点集群直接爆炸 |
-| **休眠（5% 活跃）+ 节点级合并双开** | **`62,950`** | **`99,501`** | 兼顾日常最低开销与局部热点合并，仅在「千节点 + 全量扫描」极端态退化 |
+| 裸跑标准 Multi-Raft | 2,000,000 | 2,000,000 | 与总分片数 $`R`$ 线性增长，空集群即打满 PPS |
+| 仅冷分片休眠（5% 活跃） | 100,000 | 100,000 | 怕全表扫描一次性惊醒全部冷分片 |
+| 仅节点级合并心跳 | 99,000 | 9,990,000 | 受 $`O(N^2)`$ 支配，千节点集群直接爆炸 |
+| **休眠（5% 活跃）+ 节点级合并双开** | **62,950** | **99,501** | 兼顾日常最低开销与局部热点合并，仅在「千节点 + 全量扫描」极端态退化 |
 
-这也完美解释了为什么现代工业 Multi-Raft 最终走向了殊途同归：CockroachDB 在合并心跳之外叠加了 `Quiescence` 静默和去中心化 Liveness Fabric，TiKV 在休眠分片之外也用连接复用批发送和分片大小调优（如自 v8.4.0 起将单 Region 默认容量从 `96 MiB` 上调至 `256 MiB` 以减少总 Region 数 $`R`$）双管齐下。两条曲线交汇的地方，才是十万分片集群既抗全表扫描又省日常 CPU 的甜点区。
+这也完美解释了为什么现代工业 Multi-Raft 最终走向了殊途同归：CockroachDB 在合并心跳之外叠加了 `Quiescence` 静默和去中心化 Liveness Fabric，TiKV 在休眠分片之外也用连接复用批发送和分片大小调优（如自 v8.4.0 起将单 Region 默认容量从 96 MiB 上调至 256 MiB 以减少总 Region 数 $`R`$）双管齐下。两条曲线交汇的地方，才是十万分片集群既抗全表扫描又省日常 CPU 的甜点区。
 
 ---
 
@@ -370,7 +370,7 @@ $$M_{\text{combined}}(N) = N(N - 1)\left[1 - \left(1 - \frac{k - 1}{N(N - 1)}\ri
 2. **第二问：单组场景里，你是在写控制面框架，还是替换 ZooKeeper？**
    - Go 生态自建高可用控制面：想要完全掌控存储引擎与确定性测试，或者后续有演化为 Multi-Raft 的可能，选 `etcd/raft` [[2]](https://github.com/etcd-io/raft)；想两周内上线且顺手拿走健康巡检、Non-Voter 预热和冗余区自动运维，选 `HashiCorp Raft` + `Autopilot` [[12]](https://github.com/hashicorp/raft) [[13]](https://github.com/hashicorp/raft-autopilot)。
    - C++ / Java 高吞吐 RPC 服务：Java 团队首选 `SOFAJRaft` [[19]](https://github.com/sofastack/sofa-jraft)，C++ 团队若已在用 `brpc` 首选 `baidu/braft` [[20]](https://github.com/baidu/braft)，想要极小依赖的嵌入式 C++ 共识库选 `eBay/NuRaft` [[21]](https://github.com/eBay/NuRaft)。
-   - 现有架构苦 ZooKeeper 的 JVM GC 和内存占用久矣：直接考察 `ClickHouse Keeper` 这类 C++ 协议兼容替身 [[22]](https://clickhouse.com/docs/guides/oss/deployment-and-scaling/keeper)，不必为了换底座去重写全套业务客户端。
+   - 现有架构苦 ZooKeeper 的 JVM GC 和内存占用久矣：直接考察 `ClickHouse Keeper` 这类 C++ 协议兼容替身 [[22]](https://clickhouse.com/docs/guides/oss/deployment-and-scaling/keeper)，不必为了换基础设施去重写全套业务客户端。
 3. **第三问：超大规模场景里，你的数据是随机点查/事务，还是顺序事件流/文档副本？**
    - 强一致分布式 KV 与分布式 SQL：直接复用成熟成品（TiKV / CockroachDB），或在其开源架构范式上组装 Multi-Raft，务必把「异步落盘 + 异步 Apply + 休眠/合并心跳 + 分片 Epoch」作为第一版就落地的刚需，不要幻想先上线裸版以后再优化。
    - 高吞吐流式日志、海量只读 Observer 订阅或需要跨机房多跳链式复制：认真评估反向 Pull Raft（参考 Kafka KRaft 与 MongoDB PV1）。把背压还给下游、让 `Fetch` 兼任心跳，往往比在 Push 框架上打十层流控补丁干净得多。
@@ -380,7 +380,7 @@ $$M_{\text{combined}}(N) = N(N - 1)\left[1 - \left(1 - \frac{k - 1}{N(N - 1)}\ri
 最后留三条用无数线上事故换来的选型红线（Anti-Patterns）：
 
 - **反模式一：把几百 GB 业务热表硬塞进 etcd 或单个 Raft 组**。etcd 官方长期建议默认存储配额控制在几 GB 级别（最大通常不超过 8 GB）；塞成巨无霸单组后，一次压缩（Compaction）或快照传输就能把集群拖入不可用。
-- **反模式二：照着教科书抄完单组 Raft，套个 `for` 循环跑一万个分片就敢上线**。没有批处理 `WriteBatch`、没有休眠和合并心跳，磁盘 `fsync` 队列和空心跳包会在第一周就把机器打穿。
+- **反模式二：照着教科书抄完单组 Raft，套个 `for` 循环跑一万个分片就敢上线**。没有批处理 `WriteBatch`、没有休眠和合并心跳，磁盘 `fsync` 队列和空心跳包会在第一周就把机器压垮。
 - **反模式三：团队不到五个人却决定「为了彻底掌握核心技术，从零手写一个全新 Raft」**。哪怕是打磨多年的开源 C++ 明星库也会冒出类似 `matched_idx_` 未重置的 Figure 8 幽灵缺陷 [[23]](https://github.com/ClickHouse/ClickHouse/issues/134150)。如果你没有配套投入 TLA+ 规约检查、确定性仿真器与 Jepsen 故障注入（见 [DIST-18](./18-verification-testing.md)），直接站在 `etcd/raft`、`raft-rs`、`braft`/`SOFAJRaft` 或成品数据库的肩膀上，永远是最划算的工程决策。
 
 读完本章的八种魔改，你再回头翻 [DIST-06](./06-raft-design.md) 里的 Raft 教科书图解，就会有一种豁然开朗的通透感：论文给出的是不可逾越的安全红线（Safety），而工业界全部的创造力，都是在严守这条红线的前提下，拼尽全力把 I/O、时钟、租约（见 [DIST-14](./14-locks-leases-fencing.md)）和网络拓扑的每一分性能压榨干净。下一章 [DIST-08](./08-flexible-quorum-shared-log.md)，我们将进一步松开「读写都必须过半数」这根紧箍咒，看看 Flexible Quorum 与存算分离的云原生共享日志如何重新定义共识边界。

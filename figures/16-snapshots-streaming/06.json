@@ -4,7 +4,12 @@
   "subtitle": "同样打出 Exactly-Once 招牌，不同架构在快照切面、时间推进、反压韧性与外部事务边界上的取舍截然不同",
   "width": 1160,
   "name_col_width": 180,
-  "col_weights": [1.15, 0.95, 1.15, 1.05],
+  "col_weights": [
+    1.15,
+    0.95,
+    1.15,
+    1.05
+  ],
   "columns": [
     "容错与全局快照机制",
     "时间与乱序模型",
@@ -39,13 +44,13 @@
     {
       "name": "Apache Kafka Streams",
       "subtitle": "轻量库 + 事务日志",
-      "badge": "EOS 闭环",
+      "badge": "EOS 事务保证",
       "tone": "green",
       "cells": [
         "无全局协调快照，每个 Task 本地 RocksDB 变更异步镜像到 Kafka Changelog Topic",
         "Event Time / Processing Time + 宽限期（Grace Period）处理迟到",
         "靠 Kafka 事务将「消费位移 + 本地状态 Changelog + 输出消息」原子绑定在同一笔事务",
-        "仅限 Kafka-to-Kafka 闭环；出站写外部数据库立即丧失事务原子性，需另配幂等"
+        "仅限 Kafka 内部读写；出站写外部数据库即失事务原子性，需另配幂等"
       ]
     },
     {

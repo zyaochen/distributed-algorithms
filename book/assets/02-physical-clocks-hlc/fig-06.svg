@@ -156,7 +156,7 @@
 <path d="M 779.2 631.3 C 778.8 659.0, 778.8 688.0, 779.2 716.0" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="789.6" y="646.0" font-size="12.2" fill="#2B2D42">单台 ptp4u 支撑百万级单播</text>
 <text x="789.6" y="664.0" font-size="12.2" fill="#2B2D42">客户端；面向应用的通用时间</text>
-<text x="789.6" y="682.0" font-size="12.2" fill="#2B2D42">底座</text>
+<text x="789.6" y="682.0" font-size="12.2" fill="#2B2D42">基础设施</text>
 <path d="M 986.0 631.0 C 987.0 659.0, 985.3 688.0, 986.3 715.6" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="996.0" y="646.0" font-size="12.2" fill="#2B2D42">把 Spanner 级时钟基础设施开源平</text>
 <text x="996.0" y="664.0" font-size="12.2" fill="#2B2D42">民化，同时服务数据库、AI 与观测</text>

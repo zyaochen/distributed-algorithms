@@ -5,7 +5,12 @@
   "width": 1160,
   "name_col_width": 196,
   "name_col_title": "系统 / 协议实现",
-  "col_weights": [1.0, 1.0, 1.0, 1.05],
+  "col_weights": [
+    1.0,
+    1.0,
+    1.0,
+    1.05
+  ],
   "columns": [
     "协调者高可用机制",
     "提交延迟与 WAL 开销",
@@ -40,7 +45,7 @@
     {
       "name": "Oracle / 传统 XA TM",
       "subtitle": "Tuxedo / Narayana / Seata",
-      "badge": "启发式兜底",
+      "badge": "启发式备用保障",
       "tone": "amber",
       "cells": [
         "依赖共享存储持久化 TM 日志或主备切换恢复协调者状态",

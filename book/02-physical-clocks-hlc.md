@@ -12,7 +12,7 @@
 
 ---
 
-## 一、逻辑时钟的盲区：为什么一通电话就能打穿纯因果排序
+## 一、逻辑时钟的盲区：为什么一通电话就能压垮纯因果排序
 
 在 [DIST-01](./01-time-and-order.md) 里，Leslie Lamport 1978 年的经典论文教会了分布式工程师一套优雅的思维体操：既然不同机器上的挂钟总有快慢，那就干脆放弃全局物理时间，只靠消息传递构造先行发生关系（Happens-Before, $`e \to f`$），再用单调递增的整数或向量把因果顺序钉死 [[1]](https://lamport.azurewebsites.net/pubs/time-clocks.pdf)。
 
@@ -75,7 +75,7 @@ $$\theta_{\text{est}} - \theta_{\text{true}} = \frac{d_{\text{fwd}} - d_{\text{r
 
 ![NTP 不对称路由与闰秒回拨：一块表如何在一毫秒内击穿线上服务](assets/02-physical-clocks-hlc/fig-02.svg)
 
-被闰秒折腾怕了的云厂商干脆发明了「闰秒涂抹（Leap Smear）」。Google 从 2008 年起就在全网推行涂抹方案，如今 Google Public NTP 与 AWS 共同采纳的业界标准是「24 小时正午到正午线性涂抹」[[5]](https://developers.google.com/time/smear)：从闰秒当日 `12:00:00 UTC` 到次日 `12:00:00 UTC` 的 86,401 个 SI 秒里，服务器故意把时钟调慢约 $`11.6\text{ ppm}`$（每秒悄悄拉长约 $`11.6\text{ }\mu\text{s}`$），同时把 NTP 报文里的 `LI` 标志置为 `0`。这样一来，午夜前后时钟丝滑连续、绝不倒拨，代价是午夜瞬间与标准 UTC 存在最大约 0.5 秒的平滑偏差。Google 文档里特意标红了一条血泪警告：绝对不要在同一台机器上混配「涂抹 NTP 源」与「标准 UTC NTP 源」，否则到了闰秒当日中午，客户端会在两套相差几百毫秒的时间源之间反复横跳，后果比不涂抹更灾难 [[5]](https://developers.google.com/time/smear)。
+被闰秒折腾怕了的云厂商干脆发明了「闰秒涂抹（Leap Smear）」。Google 从 2008 年起就在全网推行涂抹方案，如今 Google Public NTP 与 AWS 共同采纳的业界标准是「24 小时正午到正午线性涂抹」[[5]](https://developers.google.com/time/smear)：从闰秒当日 `12:00:00 UTC` 到次日 `12:00:00 UTC` 的 86,401 个 SI 秒里，服务器故意把时钟调慢约 $`11.6\text{ ppm}`$（每秒悄悄拉长约 $`11.6\text{ }\mu\text{s}`$），同时把 NTP 报文里的 `LI` 标志置为 0。这样一来，午夜前后时钟丝滑连续、绝不倒拨，代价是午夜瞬间与标准 UTC 存在最大约 0.5 秒的平滑偏差。Google 文档里特意标红了一条血泪警告：绝对不要在同一台机器上混配「涂抹 NTP 源」与「标准 UTC NTP 源」，否则到了闰秒当日中午，客户端会在两套相差几百毫秒的时间源之间反复横跳，后果比不涂抹更灾难 [[5]](https://developers.google.com/time/smear)。
 
 好消息是，人类终于决定亲手终结这场半个世纪的闹剧。2022 年 11 月，第 27 届国际计量大会（CGPM）高票通过第 4 号决议，决定最迟于 2035 年起放宽 UTC 与天文时间 UT1 的最大允许偏差，实质上暂停引入新闰秒至少一个世纪 [[6]](https://www.bipm.org/en/cgpm-2022/resolution-4)。不过，即便闰秒退出历史舞台，晶振漂移与网络不对称延迟这两座大山依然纹丝不动——单靠尽力而为的软件 NTP，分布式数据库依然不敢把事务一致性押在墙钟上。
 
@@ -89,7 +89,7 @@ $$\theta_{\text{est}} - \theta_{\text{true}} = \frac{d_{\text{fwd}} - d_{\text{r
 
 既然抖动来自操作系统和交换机队列，硬件派给出的解法简单粗暴却直中要害：把打时间戳的动作下沉到硅片里。
 
-### IEEE 1588 PTP 与 Meta 的开源纳秒级底座
+### IEEE 1588 PTP 与 Meta 的开源纳秒级基础设施
 
 精确时间协议（PTP, IEEE Std 1588）最早为工业自动化和电信基站设计，在 2019 年修订版（IEEE 1588-2019）中进一步强化了大规模数据中心可用性 [[7]](https://standards.ieee.org/ieee/1588/6825/)。它用两项硬件机制把同步精度从 NTP 的毫秒级一路干到了微秒乃至亚微秒级：
 
@@ -108,7 +108,7 @@ $$\theta_{\text{est}} - \theta_{\text{true}} = \frac{d_{\text{fwd}} - d_{\text{r
 
 在 Spanner 之前，所有系统都在问一个错误的问题：「怎样才能让全球所有服务器的时钟完全一致？」答案是不可能——相对论、光纤时延和晶振物理规律决定了任意两台机器的时钟永远存在偏差。Spanner 团队反其道而行之，换了一个天才般的提问：「既然我永远不知道此刻的绝对真值 $`t_{\text{abs}}`$，那我能不能造一套时钟服务，只承诺给出一个绝不撒谎的闭区间 $`[\text{earliest}, \text{latest}]`$，保证绝对真值 $`t_{\text{abs}}`$ 100% 落在这个区间里？」
 
-这就是 TrueTime 极其克制的三接口契约 [[11]](https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf) [[12]](https://cloud.google.com/spanner/docs/true-time-external-consistency)：
+这就是 TrueTime 极其克制的三接口约定 [[11]](https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf) [[12]](https://cloud.google.com/spanner/docs/true-time-external-consistency)：
 
 - `TT.now()`：返回区间 $`[\text{earliest}, \text{latest}]`$，其中区间半宽记作误差上界 $`\varepsilon = (\text{latest} - \text{earliest}) / 2`$；
 - `TT.after(t)`：当且仅当 $`t`$ 确定已处于过去（即当前 `TT.now().earliest > t`）时返回 `true`；
@@ -190,7 +190,7 @@ def on_receive_message(
 
 ![混合逻辑时钟（HLC）双元组 (l, c) 的三类事件更新状态机](assets/02-physical-clocks-hlc/fig-04.svg)
 
-不过，生产环境永远比定理证明更险恶。HLC 有一处如果不加护栏就会全军覆没的脆弱点：毒丸时钟传染（Clock Poisoning）。想象一下，机房里某台故障节点的 BIOS 电池没电或者运维手滑输错 `date` 命令，把本地墙钟调到了 2099 年。这台节点只要向邻居发一条普通 RPC，带着 $`l_m = 2099`$ 的 HLC 时间戳就会经由 `max(l, l_m, pt)` 像病毒一样在几百毫秒内把全集群所有健康节点的 HLC 高位全部拖进 2099 年，导致逻辑位永远无法随物理时间归零，历史版本回收和租约计算全部瘫痪。
+不过，生产环境永远比定理证明更险恶。HLC 有一处如果不加保护机制就会全军覆没的脆弱点：异常载荷时钟传染（Clock Poisoning）。想象一下，机房里某台故障节点的 BIOS 电池没电或者运维手滑输错 `date` 命令，把本地墙钟调到了 2099 年。这台节点只要向邻居发一条普通 RPC，带着 $`l_m = 2099`$ 的 HLC 时间戳就会经由 `max(l, l_m, pt)` 像病毒一样在几百毫秒内把全集群所有健康节点的 HLC 高位全部拖进 2099 年，导致逻辑位永远无法随物理时间归零，历史版本回收和租约计算全部瘫痪。
 
 因此，工业界落地 HLC 时一律会在 `on_receive_message` 入口焊死一道「超界熔断闸门」：若发现远端消息里的 $`l_m - pt_j > \text{MaxOffset}`$，立刻拒收该消息；若通过集群心跳发现是自己本地墙钟偏离多数派超过了阈值，该节点必须主动自杀退出集群，宁可牺牲单机可用性，也绝不污染全网时间戳空间 [[15]](https://www.cockroachlabs.com/blog/living-without-atomic-clocks/) [[16]](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer)。
 
@@ -271,13 +271,13 @@ python3 tools/sim.py hlc
 $$pt_B < l_A \le pt_B + \text{MaxOffset}$$
 
 - 当 `skew = 10 ms` 时，由于 $`pt_A`$ 相对上一个 $`l_A`$ 额外前进了 $`1\text{–}5\text{ ms}`$，节点 B 落到 $`l_A`$ 之前的概率已经达到约三分之一（32.8%）。这说明哪怕机房内 NTP 同步良好，只要业务存在毫秒级紧挨着写入的超级热点行，跨节点读重启依然不容忽视——这也是为什么 CockroachDB 与 YugabyteDB 都在强调数据局部性（Leaseholder / Tablet Leader 亲和路由）。
-- 当 `skew` 放大到 `50 ms` 和 `150 ms` 时，节点 A 的 $`1\text{–}5\text{ ms}`$ 推进几乎可以忽略，节点 B 落后于 $`l_A`$ 的概率迅速趋近 50%，因此重启率在 `46.0%` 与 `47.0%` 附近高位徘徊。
+- 当 `skew` 放大到 50 ms 和 150 ms 时，节点 A 的 $`1\text{–}5\text{ ms}`$ 推进几乎可以忽略，节点 B 落后于 $`l_A`$ 的概率迅速趋近 50%，因此重启率在 46.0% 与 47.0% 附近高位徘徊。
 
-最精彩的转折出现在第四组 `skew_350ms`：为什么时钟偏差恶化到了 $`\pm 350\text{ ms}`$，读重启率反而从 `47.0%` 骤降到了 `36.3%`？
+最精彩的转折出现在第四组 `skew_350ms`：为什么时钟偏差恶化到了 $`\pm 350\text{ ms}`$，读重启率反而从 47.0% 骤降到了 36.3%？
 
 难道时钟越乱，数据库反而跑得越顺畅了吗？恰恰相反。这是分布式系统里最危险的假阳性错觉——「越界失明」。当真实物理偏差达到 $`350\text{ ms}`$、超过了系统自以为安全的 `MaxOffset = 250 ms` 时，只要节点 B 落后节点 A 介于 $`251\text{ ms}`$ 到 $`350\text{ ms}`$ 之间，条件 $`l_A \le pt_B + 250`$ 就会变成 `False`。节点 B 误以为这笔时间戳远超自己上限的写入一定是「遥远未来才发生的并发写」，于是高高兴兴地跳过了读重启，直接把过期旧数据端给了用户。
 
-把这组仿真结果翻译成运维铁律，就是一句话：如果某天你发现把 `MaxOffset` 从 `500 ms` 强行调小到 `50 ms` 以后，监控面板上的 Read Restart 曲线奇迹般地掉了一半，千万别急着开香槟——你大概率只是蒙住了数据库的眼睛，把原本可见的读重试，悄悄换成了不可见的脏读与因果违背。这也正是 CockroachDB 宁愿让时钟超界的节点直接 `Fatal` 退出、也不允许它带着错误 `MaxOffset` 继续服务的核心原因 [[16]](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer)。
+把这组仿真结果翻译成运维铁律，就是一句话：如果某天你发现把 `MaxOffset` 从 500 ms 强行调小到 50 ms 以后，监控面板上的 Read Restart 曲线奇迹般地掉了一半，千万别急着开香槟——你大概率只是蒙住了数据库的眼睛，把原本可见的读重试，悄悄换成了不可见的脏读与因果违背。这也正是 CockroachDB 宁愿让时钟超界的节点直接 `Fatal` 退出、也不允许它带着错误 `MaxOffset` 继续服务的核心原因 [[16]](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer)。
 
 ---
 
@@ -292,9 +292,9 @@ $$pt_B < l_A \le pt_B + \text{MaxOffset}$$
 | 系统 / 方案 | 底层时钟源与同步协议 | 典型误差上界 | 时间戳数据结构 | 误差消化路径 | 一致性承诺与关键取舍 |
 |---|---|---|---|---|---|
 | Google Spanner (TrueTime) [[11]](https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf) [[12]](https://cloud.google.com/spanner/docs/true-time-external-consistency) | 每机房 GPS + 铷原子钟 + Marzullo 区间交集 | $`1\text{–}7\text{ ms}`$（锯齿） | 闭区间 `[earliest, latest]`（64-bit ns） | 写路径 Commit Wait（$`\approx 2\varepsilon`$，与 Paxos 重叠） | 全局外部一致性；免重启无锁快照读；私有硬件壁垒极高 |
-| CockroachDB (HLC) [[15]](https://www.cockroachlabs.com/blog/living-without-atomic-clocks/) [[16]](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer) | 通用服务器 NTP / Chrony | 默认 `500 ms`（云上常设 `250 ms`） | 96-bit HLC（64-bit 物理 ns + 32-bit 逻辑位） | 写零等待；读命中未决区间触发 Read Restart | 可串行化隔离；允许不相关键窗内因果反转；超界节点自杀 |
+| CockroachDB (HLC) [[15]](https://www.cockroachlabs.com/blog/living-without-atomic-clocks/) [[16]](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer) | 通用服务器 NTP / Chrony | 默认 500 ms（云上常设 250 ms） | 96-bit HLC（64-bit 物理 ns + 32-bit 逻辑位） | 写零等待；读命中未决区间触发 Read Restart | 可串行化隔离；允许不相关键窗内因果反转；超界节点自杀 |
 | AWS Time Sync + Aurora DSQL [[17]](https://aws.amazon.com/blogs/compute/its-about-time-microsecond-accurate-clocks-on-amazon-ec2-instances/) [[19]](https://aws.amazon.com/blogs/database/everything-you-dont-need-to-know-about-amazon-aurora-dsql-part-5-how-the-service-uses-clocks/) | 区域 GPS/原子钟 + AWS Nitro PHC + ClockBound | PHC $`< 40\text{ }\mu\text{s}`$；NTP $`< 100\text{ }\mu\text{s}`$ | ClockBound 误差区间 + DSQL HLC 双组件 | 读取未来界 $`\tau_{\text{start}}`$，提交等 $`\tau_{\text{commit}}`$ 落入过去 | 微秒级 Commit Wait 支撑多 Region 主动-主动线性一致 |
-| YugabyteDB (HybridTime) [[20]](https://docs.yugabyte.com/preview/architecture/transactions/transactions-overview/) | 默认 Linux `CLOCK_REALTIME` + NTP；可选 ClockBound | 默认 `500 ms`；切 ClockBound 降至微秒级 | 64-bit（高 52-bit $`\mu\text{s}`$ + 低 12-bit 逻辑位） | 读遇不确定区间重启；Raft 切主同步推进新主 HLC | 云中立基座 + 遇硬件钟自动提速；支持 HybridTime CDC 位点 |
+| YugabyteDB (HybridTime) [[20]](https://docs.yugabyte.com/preview/architecture/transactions/transactions-overview/) | 默认 Linux `CLOCK_REALTIME` + NTP；可选 ClockBound | 默认 500 ms；切 ClockBound 降至微秒级 | 64-bit（高 52-bit $`\mu\text{s}`$ + 低 12-bit 逻辑位） | 读遇不确定区间重启；Raft 切主同步推进新主 HLC | 云中立基座 + 遇硬件钟自动提速；支持 HybridTime CDC 位点 |
 | MongoDB (ClusterTime) [[21]](https://www.mongodb.com/docs/manual/core/causal-consistency-read-write-concerns/) [[22]](https://www.vldb.org/pvldb/vol12/p2071-schultz.pdf) | 普通 OS 墙钟 + 节点间 gossip 广播 | 不依赖紧物理误差界 | 64-bit BSON Timestamp（32-bit 秒 + 32-bit 序号） | 客户端捎带 `afterClusterTime`，服务端等 Oplog 追平 | 会话级因果一致与多数派快照读；放弃跨片无协调外部一致 |
 | Meta PTP / OCP-TAP [[8]](https://engineering.fb.com/2021/08/11/open-source/time-appliance/) [[9]](https://engineering.fb.com/2022/11/21/production-engineering/future-computing-ptp/) [[10]](https://github.com/facebook/time) | 开源 PCIe Time Card + 透明时钟交换机 + `ptp4u` | 机房内 $`< 100\text{ ns}\text{–}1\text{ }\mu\text{s}`$ | `fbclock` 返回 WOU `{earliest_ns, latest_ns}` | 通用时间基座，单台 `ptp4u` 扛百万单播客户端 | 把原子钟与 PTP 硬件门槛开源平民化，跨数据库/AI/观测复用 |
 
@@ -316,7 +316,7 @@ CockroachDB 的源码把「不假设任何专用硬件」贯彻到了骨子里 [
 - 读写事务启动时，查询处理器（QP）分配一个保证落在未来的起始时间戳 $`\tau_{\text{start}}`$ 发给存储节点读取一致的 MVCC 快照；
 - 提交阶段，裁决器（Adjudicator）分配提交时间戳 $`\tau_{\text{commit}}`$，QP 在向客户端确认前等待直到 $`\tau_{\text{start}}`$ 与 $`\tau_{\text{commit}}`$ 的误差界确凿落入过去 [[19]](https://aws.amazon.com/blogs/database/everything-you-dont-need-to-know-about-amazon-aurora-dsql-part-5-how-the-service-uses-clocks/)。
 
-这相当于把 Spanner 的 Commit Wait 搬进了无中心授时器的多 Region 主动-主动 SQL 数据库，且由于底座误差只有几十微秒，原本数毫秒的等待被压进微秒级，几乎隐没在跨城网络 RTT 里。
+这相当于把 Spanner 的 Commit Wait 搬进了无中心授时器的多 Region 主动-主动 SQL 数据库，且由于基础设施误差只有几十微秒，原本数毫秒的等待被压进微秒级，几乎隐没在跨城网络 RTT 里。
 
 ### 4. YugabyteDB：紧密绑定 Raft 切主与双时钟源热切换
 
@@ -333,7 +333,7 @@ YugabyteDB 的 DocDB 存储层同样采用 HLC（HybridTime），并做了两处
 
 ### 6. Meta PTP / OCP-TAP：把时钟做成全基础设施的共享原语
 
-Meta 的视角跳出了单个数据库产品。正如他们在 2022 年博客中指出的，亚微秒级一致时间既能替分布式数据库省去昂贵的 Quorum 读，也在全链路追踪对齐、实时音视频同步与大规模 GPU/AI 集合通信诊断中发挥关键作用 [[9]](https://engineering.fb.com/2022/11/21/production-engineering/future-computing-ptp/)。随着开源 Time Card、Linux 5.15+ 内核驱动与 `facebook/time` 软件栈成熟，TrueTime 级时钟底座首次成为带有完整 BOM 清单与开源代码的行业标准件 [[8]](https://engineering.fb.com/2021/08/11/open-source/time-appliance/) [[10]](https://github.com/facebook/time)。
+Meta 的视角跳出了单个数据库产品。正如他们在 2022 年博客中指出的，亚微秒级一致时间既能替分布式数据库省去昂贵的 Quorum 读，也在全链路追踪对齐、实时音视频同步与大规模 GPU/AI 集合通信诊断中发挥关键作用 [[9]](https://engineering.fb.com/2022/11/21/production-engineering/future-computing-ptp/)。随着开源 Time Card、Linux 5.15+ 内核驱动与 `facebook/time` 软件栈成熟，TrueTime 级时钟基础设施首次成为带有完整 BOM 清单与开源代码的行业标准件 [[8]](https://engineering.fb.com/2021/08/11/open-source/time-appliance/) [[10]](https://github.com/facebook/time)。
 
 ---
 
@@ -347,7 +347,7 @@ Meta 的视角跳出了单个数据库产品。正如他们在 2022 年博客中
    把「Alice 打电话给 Bob」放到业务里诚实评估：跨国清算、多区域金融账本或强监管审计要求任意两笔无键值交集的交易也严格服从物理先后，走第二问；如果核心诉求是读写同一账户/订单的可串行化，或同一会话内读到自己刚写的内容，直接跳到第三问，能省下大笔写延迟与硬件预算。
 2. **第二问：需要全局外部一致性时，集群是同城单 Region，还是跨洲多活写？**
    - **同城 / 单 Region 部署**：优先选中心化单调授时器（TSO，如 TiDB PD 或 OceanBase GTS）。单区域内向 Raft 主节点批量取号耗时不到 1 ms，彻底免去原子钟硬件与 Commit Wait。我们在 [DIST-13](./13-distributed-transactions.md) 会把 TSO（Percolator 路线）与 TrueTime（Spanner 路线）放在分布式事务里做完整对决。
-   - **跨洲多 Region 主动-主动写**：每次提交都跨太平洋找中心 TSO 取号会被 150 ms 跨洋 RTT 拖垮，此时才轮到硬件误差界 + Commit Wait 登场：公有云优先复用 AWS Nitro PHC + ClockBound / Aurora DSQL 或 Google Cloud Spanner；超大规模自建机房再评估基于 OCP-TAP Time Card 与透明时钟交换机搭建私有 PTP 底座。
+   - **跨洲多 Region 主动-主动写**：每次提交都跨太平洋找中心 TSO 取号会被 150 ms 跨洋 RTT 拖垮，此时才轮到硬件误差界 + Commit Wait 登场：公有云优先复用 AWS Nitro PHC + ClockBound / Aurora DSQL 或 Google Cloud Spanner；超大规模自建机房再评估基于 OCP-TAP Time Card 与透明时钟交换机搭建私有 PTP 基础设施。
 3. **第三问：不强求跨键外部一致时，你需要分布式 ACID 快照，还是会话级因果一致？**
    - 需要跨分片 ACID 事务、按物理时间点回溯一致快照（`AS OF SYSTEM TIME`）且跑在商用服务器或跨云环境：选 HLC + 不确定区间读重启（CockroachDB / YugabyteDB 路线），并抽象时钟源接口——今天跑 NTP，明天迁到支持 ClockBound 或 PTP 的环境时一键收窄读重启窗口。
    - 只需副本集读扩展、会话内单调读与写后读，且拒绝为物理偏斜承担节点自杀风险：用 MongoDB ClusterTime 风格的轻量 HLC / 逻辑因果戳，客户端会话捎带因果水位线即可，结构最简洁。

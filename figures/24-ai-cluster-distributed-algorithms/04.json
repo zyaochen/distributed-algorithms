@@ -61,18 +61,59 @@
     }
   ],
   "transitions": [
-    {"from": "rdzv", "to": "init", "label": "凑齐 min_nodes 成员", "tone": "blue", "curve": -16},
-    {"from": "init", "to": "train", "label": "AllReduce 自检通过", "tone": "green", "curve": -16},
-    {"from": "train", "to": "train", "label": "Step++ / 异步提交快照", "tone": "green"},
-    {"from": "train", "to": "isolate", "label": "ECC/XID/NCCL 超时", "tone": "red", "curve": 22},
-    {"from": "isolate", "to": "heal", "label": "剔除坏机并调度热备", "tone": "amber", "curve": 18},
-    {"from": "heal", "to": "fence", "label": "控制面推进 Epoch", "tone": "purple", "curve": 18},
-    {"from": "fence", "to": "rdzv", "label": "触发新一轮弹性重聚", "tone": "blue", "curve": 22}
+    {
+      "from": "rdzv",
+      "to": "init",
+      "label": "凑齐 min_nodes 成员",
+      "tone": "blue",
+      "curve": -16
+    },
+    {
+      "from": "init",
+      "to": "train",
+      "label": "AllReduce 自检通过",
+      "tone": "green",
+      "curve": -16
+    },
+    {
+      "from": "train",
+      "to": "train",
+      "label": "Step++ / 异步提交快照",
+      "tone": "green"
+    },
+    {
+      "from": "train",
+      "to": "isolate",
+      "label": "ECC/XID/NCCL 超时",
+      "tone": "red",
+      "curve": 22
+    },
+    {
+      "from": "isolate",
+      "to": "heal",
+      "label": "剔除坏机并调度热备",
+      "tone": "amber",
+      "curve": 18
+    },
+    {
+      "from": "heal",
+      "to": "fence",
+      "label": "控制面推进 Epoch",
+      "tone": "purple",
+      "curve": 18
+    },
+    {
+      "from": "fence",
+      "to": "rdzv",
+      "label": "触发新一轮弹性重聚",
+      "tone": "blue",
+      "curve": 22
+    }
   ],
   "guards": [
     "控制面与数据面严格分层：etcd/Raft 只管理 Epoch、Rank 成员表与 Checkpoint 原子提交指针，绝不插手微秒级梯度传输。",
     "Fencing 纪元单调递增：任何旧 Epoch 进程尚未刷完的异步快照，在提交元数据时都会因 Epoch 过期被存储控制面拒收。",
     "状态可重分片（Reshardable DCP）：重启时若集群规模因缩容变化，分布式 Checkpoint 按逻辑张量名动态重映射分片边界。"
   ],
-  "note": "示意图，抽象自 PyTorch TorchElastic / C10d Rendezvous、Meta Llama 3 自动故障自愈与 MegaScale 诊断闭环。"
+  "note": "示意图，抽象自 PyTorch TorchElastic / C10d Rendezvous、Meta Llama 3 自动故障自愈与 MegaScale 诊断完整链路。"
 }

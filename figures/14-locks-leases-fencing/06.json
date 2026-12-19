@@ -68,7 +68,7 @@
       "cells": [
         "事务/会话级 Advisory Lock、SELECT FOR UPDATE 或唯一约束",
         "连接断开即释会话锁；配合 lock_timeout 与内核死锁检测器",
-        "事务隔离与乐观锁 version = version + 1 原生闭环，无需外部令牌",
+        "事务隔离与乐观锁 version = version + 1 原生完整链路，无需外部令牌",
         "锁与数据同库最强；但跨库需另配机制，长持锁易拖垮连接池与 MVCC"
       ]
     }

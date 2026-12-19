@@ -45,7 +45,7 @@
   "branches": [
     {
       "title": "守住强 ACID 阵营",
-      "detail": "Percolator/TiDB、Spanner/CRDB、FDB 用共识层兜底 2PC 或解耦裁决，换来通用 SQL 事务语义",
+      "detail": "Percolator/TiDB、Spanner/CRDB、FDB 用共识层备用保障 2PC 或解耦裁决，换来通用 SQL 事务语义",
       "tone": "blue"
     },
     {

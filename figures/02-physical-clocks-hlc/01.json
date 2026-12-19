@@ -27,7 +27,7 @@
       "era": "2014",
       "title": "混合逻辑时钟（HLC）",
       "problem": "通用商用服务器买不起原子钟，又想要贴近物理时间的快照点查",
-      "breakthrough": "高位 l 贴合 NTP，低位 c 兜底因果偏序，固定长度永不膨胀",
+      "breakthrough": "高位 l 贴合 NTP，低位 c 备用保障因果偏序，固定长度永不膨胀",
       "new_pain": "无法彻底消除物理误差，读路径遇未决区间须触发读重启",
       "paper": "Kulkarni et al., OPODIS 2014 / CRDB",
       "tone": "amber"
@@ -37,14 +37,14 @@
       "title": "PTP 硬件时钟平民化（Meta / AWS）",
       "problem": "TrueTime 封闭在单一云厂，跨云与自建集群仍困在百毫秒误差里",
       "breakthrough": "开源 Time Card + 网卡 PHC + Nitro 硬件钟把 ε 压进微秒与纳秒级",
-      "new_pain": "需交换机透明时钟或云底座支持，软件层仍须面向区间编程",
+      "new_pain": "需交换机透明时钟或云基础设施支持，软件层仍须面向区间编程",
       "paper": "OCP-TAP 2021 / AWS ClockBound & DSQL",
       "tone": "purple"
     }
   ],
   "sticky_notes": [
     {
-      "title": "电话线打穿逻辑时钟",
+      "title": "电话线压垮逻辑时钟",
       "text": "Alice 转账成功后打电话通知 Bob 查询，这通电话不走数据库网络，纯 Lamport 时钟与向量时钟对它完全失明。",
       "tone": "amber"
     },

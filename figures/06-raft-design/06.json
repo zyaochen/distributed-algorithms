@@ -1,7 +1,7 @@
 {
   "type": "matrix_diff",
   "title": "教科书 Raft 的四个暗礁 vs 四大工业开源实现的工程修补",
-  "subtitle": "同一篇 ATC 2014 论文落进生产代码库，各家针对不同负载与可用性边界焊上了不同护栏",
+  "subtitle": "同一篇 ATC 2014 论文落进生产代码库，各家针对不同负载与可用性边界焊上了不同保护机制",
   "width": 1140,
   "name_col_width": 184,
   "name_col_title": "实现 / 演进基线",

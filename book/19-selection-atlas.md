@@ -1,10 +1,10 @@
 # DIST-19｜索引｜分布式算法全景速查：演进谱系、企业魔改总表与选型决策树
 
-> 面对真实架构评审与系统选型，最难的从来在于把业务约束精准映射到正确的算法家族、避开前人撞烂的理论反例，并看清每个开源底座到底改了教科书的哪一行。本篇是全书的总索引与实战速查图谱，集中收纳 1978–2026 编年谱系、八大工程场景选型决策树、二十二套工业系统的算法基因总表、十二个高发面试与评审反例，以及全部十八个可运行 Python 仿真清单。
+> 面对真实架构评审与系统选型，最难的从来在于把业务约束精准映射到正确的算法家族、避开前人撞烂的理论反例，并看清每个开源基础设施到底改了教科书的哪一行。本篇是全书的总索引与实战速查图谱，集中收纳 1978–2026 编年谱系、八大工程场景选型决策树、二十二套工业系统的算法基因总表、十二个高发面试与评审反例，以及全部十八个可运行 Python 仿真清单。
 
 ## 核心结论
 
-- **分布式算法的演进是一条严格的因果链**：从 1978 年逻辑时钟告别全局墙钟，到 1985 年 FLP 划定异步禁区，再到 Paxos/Raft 用多数派夺回强一致、Dynamo/CRDT 用弱语义换取永远可写、TrueTime/HLC 让物理时钟重返数据库核心、HotStuff 与确定性仿真重塑零信任与验证闭环，每一代协议都只是上一代在真实网络、硬件与规模约束下撞墙后的工程解法。
+- **分布式算法的演进是一条严格的因果链**：从 1978 年逻辑时钟告别全局墙钟，到 1985 年 FLP 划定异步禁区，再到 Paxos/Raft 用多数派夺回强一致、Dynamo/CRDT 用弱语义换取永远可写、TrueTime/HLC 让物理时钟重返数据库核心、HotStuff 与确定性仿真重塑零信任与验证流程，每一代协议都只是上一代在真实网络、硬件与规模约束下撞墙后的工程解法。
 - **选型的第一刀切在「信任边界 × 一致性级别 × 规模形态」**：MB–GB 控制面优先单组 Raft/ZAB，TB–PB 强一致业务转进 Multi-Raft 与跨片事务，无状态缓存路由用一致性哈希或 Jump Hash，离线协同用 CRDT，万级节点探测用 SWIM/Phi Accrual，跨组织对抗记账才动用 $`3f+1`$ 拜占庭共识。
 - **同一篇论文落进不同源码库必然长出不同物种**：etcd、TiKV、CockroachDB、MongoDB 与 Kafka KRaft 共享 Raft 血缘，却因为单组与十万组、推模型与拉模型、租约解耦与硬件时钟，分叉成截然不同的状态机；选型只看论文名不看魔改点，上线必踩坑。
 - **理论边界决定不可逾越的物理标价**：崩溃容错守 $`N \ge 2f+1`$ 且 $`Q_1 + Q_2 > N`$，拜占庭容错守 $`N \ge 3f+1`$ 且法定人数 $`2f+1`$，外部一致在时钟误差 $`\varepsilon`$ 下逃不开 $`2\varepsilon`$ 等待或读不确定重启；宣称「跨洲强一致零延迟且分区不停写」的方案，都只是把风险藏进了尚未触发的故障路径。
@@ -23,7 +23,7 @@
 1. **物理时钟的螺旋回归**：1978 年 Lamport 指出物理墙钟漂移不可靠，改用纯逻辑计数器建立 Happens-Before 偏序 [[1]](https://lamport.azurewebsites.net/pubs/time-clocks.pdf)；三十四年后，Spanner 搬出 GPS 与原子钟把误差锁进区间 TrueTime [[20]](https://static.googleusercontent.com/media/research.google.com/en//archive/spanner-osdi2012.pdf)，2014 年 HLC 又用软件把逻辑位焊回 NTP 墙钟 [[21]](https://cse.buffalo.edu/tech-reports/2014-04.pdf)，物理时钟最终重返分布式数据库核心原语。
 2. **从纸上安全到工业大分化**：Paxos 奠定了交集多数派的安全基石 [[7]](https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)，但工程留白逼出了 VR [[8]](https://doi.org/10.1145/62546.62549)、ZAB [[9]](https://doi.org/10.1109/DSN.2011.5958223) 与 Raft [[11]](https://raft.github.io/raft.pdf)。Raft 进厂后，单组吞吐封顶又立刻催生出 Multi-Raft、反向拉取（MongoDB / KRaft）[[12]](https://www.usenix.org/conference/nsdi21/presentation/zhou) 与存算分离共享日志（Flexible Paxos / Aurora）[[13]](https://doi.org/10.4230/LIPIcs.OPODIS.2016.25) [[14]](https://doi.org/10.1145/3035918.3056101)。
 3. **共识与无共识的长期拔河**：强一致阵营持续压缩跨洲 RTT（EPaxos、Parallel Commits）[[10]](https://doi.org/10.1145/2517349.2517350)，弱一致阵营持续把冲突合并推进到半格自动收敛（Dynamo → CRDT）[[16]](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf) [[18]](https://inria.hal.science/inria-00609399/document)，两派沿 CAP 与 PACELC 分水岭各守半壁江山 [[5]](https://doi.org/10.1145/564585.564601) [[6]](https://doi.org/10.1109/MC.2012.33)。
-4. **验证从人肉审查进化为机械验钞**：异步网络的万亿级交错让直觉彻底失灵，TLA+ 模型检验、FoundationDB 确定性仿真 [[25]](https://dl.acm.org/doi/10.1145/3448016.3457559) 与 Jepsen 黑盒混沌 [[26]](https://jepsen.io/) 构成了分布式协议上线前的刚性底座。
+4. **验证从人肉审查进化为机械验钞**：异步网络的万亿级交错让直觉彻底失灵，TLA+ 模型检验、FoundationDB 确定性仿真 [[25]](https://dl.acm.org/doi/10.1145/3448016.3457559) 与 Jepsen 黑盒混沌 [[26]](https://jepsen.io/) 构成了分布式协议上线前的刚性基础设施。
 
 下表将全书十八篇正文的编年坐标、奠基文献与因果跳变浓缩为一页速查表。
 
@@ -188,7 +188,7 @@
 ### 6. 无 Pre-Vote 引发 Term 风暴
 
 - **误区与反例**：以为 5 节点里断开 1 个 Follower 不影响健康主。反例：孤岛节点收不到心跳，每次超时自增 Term（30 轮飙至 31）；网络恢复后高 Term 传回集群，迫使健康 Leader 退位重选，引发全集群写毛刺 [[11]](https://raft.github.io/raft.pdf)。
-- **修补铁律**：生产 Raft 必须开启 Pre-Vote 与 CheckQuorum 双护栏。见 [DIST-06](./06-raft-design.md)（`sim.py raft`）。
+- **修补铁律**：生产 Raft 必须开启 Pre-Vote 与 CheckQuorum 双保护机制。见 [DIST-06](./06-raft-design.md)（`sim.py raft`）。
 
 ### 7. Sloppy Quorum 破交集
 
@@ -224,7 +224,7 @@
 
 ## 五、`tools/sim.py` 全书 23 个可运行仿真速查、工程实战套件与验证路线
 
-仓库自带零外部依赖的 Python 仿真套件 `tools/sim.py`，将 `DIST-01` 至 `DIST-18` 与前沿番外 `DIST-20` 至 `DIST-24` 的核心机制与反例全部做成了可确定性复跑的命令行实验。执行 `--list` 可查看全部二十三个子命令，任意子命令均支持 `--seed <int>`（默认 `42`）逐字节复现；仓库还附带了可直接动手猎雷与跑 TLC 模型检测的实战套件（[`labs/mini-dst/`](../labs/mini-dst/README.md) 与 [`labs/tla/`](../labs/tla/README.md)）以及零依赖手绘风交互游乐场（[在线打开 Playground](https://zyaochen.github.io/distributed-algorithms/playground/)）：
+仓库自带零外部依赖的 Python 仿真套件 `tools/sim.py`，将 `DIST-01` 至 `DIST-18` 与前沿番外 `DIST-20` 至 `DIST-24` 的核心机制与反例全部做成了可确定性复跑的命令行实验。执行 `--list` 可查看全部二十三个子命令，任意子命令均支持 `--seed <int>`（默认 42）逐字节复现；仓库还附带了可直接动手缺陷排查与跑 TLC 模型检测的实战套件（[`labs/mini-dst/`](../labs/mini-dst/README.md) 与 [`labs/tla/`](../labs/tla/README.md)）以及零依赖手绘风交互游乐场（[在线打开 Playground](https://zyaochen.github.io/distributed-algorithms/playground/)）：
 
 ```bash
 python3 tools/sim.py --list
@@ -239,34 +239,34 @@ python3 labs/tla/run_tlc.py --verify
 | 子命令 | 章节 | 演示机制 / 反例 | 默认 `seed=42` 真实运行输出 | 核心工程启示 |
 |---|---|---|---|---|
 | `python3 tools/sim.py lamport` | [DIST-01](./01-time-and-order.md) | Lamport 假先后 vs 向量时钟 | `lamport_misleading=true`，`vc_causal_A_to_B=true`，`vc_concurrent_A_and_C2=true` | 标量钟只定偏序延伸全序，判并发必用向量时钟 |
-| `python3 tools/sim.py hlc` | [DIST-02](./02-physical-clocks-hlc.md) | 物理漂移下 HLC 读重启率 | `max_offset=250ms`，偏移 `10/50/150/350ms` 重启率 `32.8%/46.0%/47.0%/36.3%` | 越界 `350ms` 时重启率反降，因为已漏出保护窗 |
-| `python3 tools/sim.py flp` | [DIST-03](./03-flp-cap-pacelc.md) | FLP 停滞 vs 随机抛硬币 | 确定性对抗停滞 `20` 轮零产出；200 次随机平均 `4.13` 轮（最慢 `22` 轮） | 破 FLP 必靠部分同步超时或随机化 |
-| `python3 tools/sim.py paxos` | [DIST-04](./04-paxos-origins.md) | Basic Paxos 活锁 vs 退避 | 双提案互掐 `20` 轮写入 `0` 次；200 次退避平均 `1.51` 轮（P95 `3` 轮） | Basic Paxos 不保活性，落地必配稳定主或退避 |
-| `python3 tools/sim.py quorum` | [DIST-05](./05-vr-zab-epaxos.md) | Multi-Paxos vs EPaxos 冲突 | `wan_rtt=80ms` 下 Multi-Paxos 恒 `160.0ms`；EPaxos `0/5/20/50%` 冲突为 `80.0/83.5/96.3/119.1ms` | 低冲突跨洲写是无主快路径主场，高冲突红利收窄 |
-| `python3 tools/sim.py raft` | [DIST-06](./06-raft-design.md) | Figure 8、Pre-Vote 与选举 | 无规则 S5 拿 4 票覆写，加规则仅 2 票；隔离 30 tick 任期 `31` vs `1`；首轮胜率 `71.4%` | 生产 Raft 必补本任期提交、Pre-Vote 与随机超时 |
-| `python3 tools/sim.py multi_raft` | [DIST-07](./07-raft-in-industry.md) | 十万组 Multi-Raft 心跳降噪 | 10 万组朴素 `2,000,000 msg/s`（`256.0 MB/s`）；5% 休眠降噪 `95.0%`；合并降至 `99,000 msg/s` | 十万分片不做休眠或合并心跳，空转信令打满网卡 |
-| `python3 tools/sim.py flex_quorum` | [DIST-08](./08-flexible-quorum-shared-log.md) | Flexible Paxos 不对称容错 | `N=6` 时 `(Q2=2,Q1=5)` 写容 `4` 选主容 `1`；`(Q2=3,Q1=4)` 写容 `3` 选主容 `2` | 写入不必执着过半，按写/切主频次调优收益极大 |
-| `python3 tools/sim.py hash_ring` | [DIST-09](./09-consistent-hashing-sharding.md) | 取模、虚拟节点与 Jump Hash | 5 万键 `10->11`：取模迁移 `90.91%`；Jump `8.98%`（标准差 `1.34%`）；1/10/150 虚点最大/均值 `3.13/1.53/1.15x` | 哈希环必配百级虚点，均匀编号桶直接选 Jump Hash |
-| `python3 tools/sim.py merkle` | [DIST-10](./10-dynamo-quorum-anti-entropy.md) | Merkle 反熵差异定位 | `1024` 桶藏 `3` 处差异（`51,228,563`），精准命中仅比对 `53` 次，省带宽 `94.82%` | 对数剪枝让海量副本增量对账从扫盘变毫秒定位 |
-| `python3 tools/sim.py crdt` | [DIST-11](./11-consistency-models-crdt.md) | OR-Set 乱序重放收敛 | `50` 次乱序重放最终状态种类恒为 `1`（`["bread","eggs","milk"]`），Add-Wins 保留 `milk` | 满足交换、结合与幂等即可无锁强最终一致 |
+| `python3 tools/sim.py hlc` | [DIST-02](./02-physical-clocks-hlc.md) | 物理漂移下 HLC 读重启率 | `max_offset=250ms`，偏移 `10/50/150/350ms` 重启率 `32.8%/46.0%/47.0%/36.3%` | 越界 350ms 时重启率反降，因为已漏出保护窗 |
+| `python3 tools/sim.py flp` | [DIST-03](./03-flp-cap-pacelc.md) | FLP 停滞 vs 随机抛硬币 | 确定性对抗停滞 20 轮零产出；200 次随机平均 4.13 轮（最慢 22 轮） | 破 FLP 必靠部分同步超时或随机化 |
+| `python3 tools/sim.py paxos` | [DIST-04](./04-paxos-origins.md) | Basic Paxos 活锁 vs 退避 | 双提案互掐 20 轮写入 0 次；200 次退避平均 1.51 轮（P95 3 轮） | Basic Paxos 不保活性，落地必配稳定主或退避 |
+| `python3 tools/sim.py quorum` | [DIST-05](./05-vr-zab-epaxos.md) | Multi-Paxos vs EPaxos 冲突 | `wan_rtt=80ms` 下 Multi-Paxos 恒 160.0ms；EPaxos `0/5/20/50%` 冲突为 `80.0/83.5/96.3/119.1ms` | 低冲突跨洲写是无主快路径主场，高冲突红利收窄 |
+| `python3 tools/sim.py raft` | [DIST-06](./06-raft-design.md) | Figure 8、Pre-Vote 与选举 | 无规则 S5 拿 4 票覆写，加规则仅 2 票；隔离 30 tick 任期 31 vs 1；首轮胜率 71.4% | 生产 Raft 必补本任期提交、Pre-Vote 与随机超时 |
+| `python3 tools/sim.py multi_raft` | [DIST-07](./07-raft-in-industry.md) | 十万组 Multi-Raft 心跳降噪 | 10 万组朴素 2,000,000 msg/s（256.0 MB/s）；5% 休眠降噪 95.0%；合并降至 99,000 msg/s | 十万分片不做休眠或合并心跳，空转信令打满网卡 |
+| `python3 tools/sim.py flex_quorum` | [DIST-08](./08-flexible-quorum-shared-log.md) | Flexible Paxos 不对称容错 | `N=6` 时 `(Q2=2,Q1=5)` 写容 4 选主容 1；`(Q2=3,Q1=4)` 写容 3 选主容 2 | 写入不必执着过半，按写/切主频次调优收益极大 |
+| `python3 tools/sim.py hash_ring` | [DIST-09](./09-consistent-hashing-sharding.md) | 取模、虚拟节点与 Jump Hash | 5 万键 `10->11`：取模迁移 90.91%；Jump 8.98%（标准差 1.34%）；1/10/150 虚点最大/均值 `3.13/1.53/1.15x` | 哈希环必配百级虚点，均匀编号桶直接选 Jump Hash |
+| `python3 tools/sim.py merkle` | [DIST-10](./10-dynamo-quorum-anti-entropy.md) | Merkle 反熵差异定位 | 1024 桶藏 3 处差异（51,228,563），精准命中仅比对 53 次，省带宽 94.82% | 对数剪枝让海量副本增量对账从扫盘变毫秒定位 |
+| `python3 tools/sim.py crdt` | [DIST-11](./11-consistency-models-crdt.md) | OR-Set 乱序重放收敛 | 50 次乱序重放最终状态种类恒为 1（`["bread","eggs","milk"]`），Add-Wins 保留 `milk` | 满足交换、结合与幂等即可无锁强最终一致 |
 | `python3 tools/sim.py tpc` | [DIST-12](./12-2pc-3pc-xa.md) | 2PC 阻塞 vs 3PC 分区脑裂 | 2PC 持锁阻塞（`safety_preserved=true`）；3PC 分区半提交半中止（`atomicity_violated=true`） | 2PC 牺牲活性保安全，3PC 换非阻塞却丢了安全 |
-| `python3 tools/sim.py txn` | [DIST-13](./13-distributed-transactions.md) | 四种分布式事务跨区时延 | `wan=60ms, local=1ms`：Percolator `121.0`、Spanner `127.0`、Parallel Commits `61.0`、Calvin `65.0ms` | Parallel Commits 与定序把跨洲提交压进 1 RTT |
+| `python3 tools/sim.py txn` | [DIST-13](./13-distributed-transactions.md) | 四种分布式事务跨区时延 | `wan=60ms, local=1ms`：Percolator 121.0、Spanner 127.0、Parallel Commits 61.0、Calvin 65.0ms | Parallel Commits 与定序把跨洲提交压进 1 RTT |
 | `python3 tools/sim.py lease` | [DIST-14](./14-locks-leases-fencing.md) | GC 停顿越界与 Fencing 拦截 | `TTL=10s, GC=15s`：无 Fencing 旧主覆盖（`true`）；加 Fencing 存储拒绝（`true`） | 安全锁最后一道防线永远在存储侧验票 |
 | `python3 tools/sim.py gossip` | [DIST-15](./15-gossip-membership.md) | Gossip 不同规模收敛轮数 | `fanout=3` 时 `N=50/200/1000` 平均收敛 `5.07 / 6.43 / 8.23` 轮（贴合 $`O(\log N)`$） | 规模涨 20 倍仅增 3 轮，撑起万级去中心化发现 |
-| `python3 tools/sim.py snapshot` | [DIST-16](./16-snapshots-streaming.md) | Chandy-Lamport 在途守恒 | 初始 `1000`，忽略通道仅 `900`；Chandy-Lamport 录得 `A=400, B=550, in_flight=50` 守恒 `1000` | 一致割集必把跨割集在途消息纳入全局账本 |
-| `python3 tools/sim.py bft` | [DIST-17](./17-bft-evolution.md) | $`3f+1`$ 证人与切主复杂度 | `f=1/2/3` 对应 `N=4/7/10` 恒保 `1` 诚实证人；切主阶数 PBFT `64/343/1000` vs HotStuff `4/7/10` | 视图切换从立方压到线性，百节点 BFT 才可落地 |
-| `python3 tools/sim.py dst` | [DIST-18](./18-verification-testing.md) | 确定性仿真同种子 100% 复现 | `seed=42` 录制 `13` 条乱序丢包事件，二次重放 `deterministic_replay_identical=true` | 把偶发海森堡 Bug 变成固定种子，排障效率跃迁 |
-| `python3 tools/sim.py zero_disk` | [DIST-20](./20-zero-disk-object-store-consensus.md) | 无盘 S3 CAS 跨 AZ 账单与 412 冲突 | 100 MB/s 月总计：3-AZ 经典 `$31,050` vs S3 250ms 攒包 `$1,410.28`（22×）；8 写者 412 率 `85.4%` | 跨 AZ 流量是云上隐形大头，CAS 只适合单写者 Fencing |
-| `python3 tools/sim.py rdma_consensus` | [DIST-21](./21-rdma-cxl-microsecond-consensus.md) | TCP / 双边 RDMA / Mu 单边延迟 | 提交 P99：`2156.54 / 96.89 / 5.14 µs`；权限吊销切主 `950 µs`（快 `157.9×`）；CXL 单池爆炸半径 `100%` | 绕过对端 CPU 必配网卡权限隔离，CXL 池不等于多机架容灾 |
-| `python3 tools/sim.py scheduling` | [DIST-22](./22-distributed-scheduling-placement.md) | Sparrow 二选一、DRF 与跨 AZ 放置 | 最大队列 `d=1/2/4/Oracle`：`17/12/11/10`；DRF `30:20` 主导份额 `0.667`；3 AZ 随机碰撞 `71.4%` vs `0.0%` | 二选一以极低开销逼近全局最优，三副本放置必须显式约束 AZ |
-| `python3 tools/sim.py metastable` | [DIST-23](./23-metastable-overload-control.md) | 亚稳态重试风暴与 Shuffle Sharding | 无保护尖峰后永久困死（队列 `11987.8`）；限流+10% 重试预算第 `35` tick 归零；Shuffle 零重叠 `59.0%` | 重试放大器会把短尖峰锁成永久雪崩，需自适应并发限流掐断 |
-| `python3 tools/sim.py ai_cluster` | [DIST-24](./24-ai-cluster-distributed-algorithms.md) | Ring/Tree、慢卡、DiLoCo 与 Prefix | 4096 卡 16MB：Ring `123.49ms` vs Tree `1.10ms`；慢卡拖慢 `44.8%`；DiLoCo 压 `500×`；Prefix 命中 `44.1%→95.2%` | 万卡同步被延迟项与极值慢卡夹击，推理需亲和路由配合背压 |
+| `python3 tools/sim.py snapshot` | [DIST-16](./16-snapshots-streaming.md) | Chandy-Lamport 在途守恒 | 初始 1000，忽略通道仅 900；Chandy-Lamport 录得 `A=400, B=550, in_flight=50` 守恒 1000 | 一致割集必把跨割集在途消息纳入全局账本 |
+| `python3 tools/sim.py bft` | [DIST-17](./17-bft-evolution.md) | $`3f+1`$ 证人与切主复杂度 | `f=1/2/3` 对应 `N=4/7/10` 恒保 1 诚实证人；切主阶数 PBFT `64/343/1000` vs HotStuff `4/7/10` | 视图切换从立方压到线性，百节点 BFT 才可落地 |
+| `python3 tools/sim.py dst` | [DIST-18](./18-verification-testing.md) | 确定性仿真同种子 100% 复现 | `seed=42` 录制 13 条乱序丢包事件，二次重放 `deterministic_replay_identical=true` | 把偶发海森堡 Bug 变成固定种子，排障效率跃迁 |
+| `python3 tools/sim.py zero_disk` | [DIST-20](./20-zero-disk-object-store-consensus.md) | 无盘 S3 CAS 跨 AZ 账单与 412 冲突 | 100 MB/s 月总计：3-AZ 经典 `$31,050` vs S3 250ms 攒包 `$1,410.28`（22×）；8 写者 412 率 85.4% | 跨 AZ 流量是云上隐形大头，CAS 只适合单写者 Fencing |
+| `python3 tools/sim.py rdma_consensus` | [DIST-21](./21-rdma-cxl-microsecond-consensus.md) | TCP / 双边 RDMA / Mu 单边延迟 | 提交 P99：`2156.54 / 96.89 / 5.14 µs`；权限吊销切主 `950 µs`（快 157.9×）；CXL 单池爆炸半径 100% | 绕过对端 CPU 必配网卡权限隔离，CXL 池不等于多机架容灾 |
+| `python3 tools/sim.py scheduling` | [DIST-22](./22-distributed-scheduling-placement.md) | Sparrow 二选一、DRF 与跨 AZ 放置 | 最大队列 `d=1/2/4/Oracle`：`17/12/11/10`；DRF `30:20` 主导份额 0.667；3 AZ 随机碰撞 71.4% vs 0.0% | 二选一以极低开销逼近全局最优，三副本放置必须显式约束 AZ |
+| `python3 tools/sim.py metastable` | [DIST-23](./23-metastable-overload-control.md) | 亚稳态重试风暴与 Shuffle Sharding | 无保护尖峰后永久困死（队列 11987.8）；限流+10% 重试预算第 35 tick 归零；Shuffle 零重叠 59.0% | 重试放大器会把短尖峰锁成永久雪崩，需自适应并发限流掐断 |
+| `python3 tools/sim.py ai_cluster` | [DIST-24](./24-ai-cluster-distributed-algorithms.md) | Ring/Tree、慢卡、DiLoCo 与 Prefix | 4096 卡 16MB：Ring 123.49ms vs Tree 1.10ms；慢卡拖慢 44.8%；DiLoCo 压 500×；Prefix 命中 `44.1%→95.2%` | 万卡同步被延迟项与极值慢卡夹击，推理需亲和路由配合背压 |
 
 若团队需要真正修改或自研生产级协议，验证必须从单机玩具仿真升级为工业级「验钞三步曲」流水线。
 
 ![分布式系统上线前的「验钞三步曲」：TLA+ 查协议 → DST 查代码 → Jepsen 查部署](assets/19-selection-atlas/fig-06.svg)
 
-三道门禁分别守住三层互不重叠的故障域：第一步用 TLA+ / PlusCal 穷举协议状态空间，在写生产代码前消灭需要十几步罕见交错才会触发的脑裂设计；第二步用确定性仿真测试（DST）接管随机源、虚拟时钟与网络磁盘 I/O，在单线程 CI 里一晚上跑完十年高密度故障并保证按种子 100% 复现 [[25]](https://dl.acm.org/doi/10.1145/3448016.3457559)；第三步用 Jepsen / Maelstrom 在真实 Linux 内核、文件系统与 NTP 环境里注入非对称分区、`kill -9` 与时钟回拨，并用 Knossos / Porcupine 检验黑盒观测历史 [[26]](https://jepsen.io/)。只有协议模型、确定性代码与真实环境三张验钞单全部过关，分布式系统才真正配得上接管核心生产流量。
+三道校验机制分别守住三层互不重叠的故障域：第一步用 TLA+ / PlusCal 穷举协议状态空间，在写生产代码前消灭需要十几步罕见交错才会触发的脑裂设计；第二步用确定性仿真测试（DST）接管随机源、虚拟时钟与网络磁盘 I/O，在单线程 CI 里一晚上跑完十年高密度故障并保证按种子 100% 复现 [[25]](https://dl.acm.org/doi/10.1145/3448016.3457559)；第三步用 Jepsen / Maelstrom 在真实 Linux 内核、文件系统与 NTP 环境里注入非对称分区、`kill -9` 与时钟回拨，并用 Knossos / Porcupine 检验黑盒观测历史 [[26]](https://jepsen.io/)。只有协议模型、确定性代码与真实环境三张验钞单全部过关，分布式系统才真正配得上接管核心生产流量。
 
 ---
 

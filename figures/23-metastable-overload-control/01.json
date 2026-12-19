@@ -1,7 +1,7 @@
 {
   "type": "evolution_chain",
-  "title": "过载与背压控制四代演进：从盲目重试到自适应闭环",
-  "subtitle": "协议层证明了 Safety 却挡不住排队雪崩，工程界用二十年才把静态阈值进化成控制论闭环",
+  "title": "过载与背压控制四代演进：从盲目重试到自适应完整链路",
+  "subtitle": "协议层证明了 Safety 却挡不住排队雪崩，工程界用二十年才把静态阈值进化成控制论完整链路",
   "width": 1120,
   "cols": 2,
   "steps": [
@@ -19,7 +19,7 @@
       "title": "P2C Peak EWMA 与 CoDel / LIFO 队列",
       "problem": "随机轮询把流量持续灌给亚健康慢节点，FIFO 长队列把全员拖到超时后做无用功",
       "breakthrough": "二选一 + 延迟指数加权微秒绕开慢机；CoDel 盯驻留时间 + LIFO 保活最新请求",
-      "new_pain": "单点路由与队列治理无法阻止整个租户池被单颗有毒请求同时打穿",
+      "new_pain": "单点路由与队列治理无法阻止整个租户池被单颗有毒请求同时压垮",
       "paper": "Mitzenmacher 2001 · CoDel ACM Queue 2012",
       "tone": "amber"
     },
@@ -54,7 +54,7 @@
       "tone": "green"
     },
     {
-      "title": "闭环背压与熔断防线",
+      "title": "完整链路背压与熔断防线",
       "detail": "Vegas / Gradient2 自适应并发限制 + 10% Retry Budget + Full Jitter 彻底断环",
       "tone": "purple"
     }
@@ -71,5 +71,5 @@
       "tone": "teal"
     }
   ],
-  "note": "示意图，梳理从静态限流到亚稳态建模、Shuffle Sharding、CoDel/LIFO 与自适应并发闭环的四代工程演进。"
+  "note": "示意图，梳理从静态限流到亚稳态建模、Shuffle Sharding、CoDel/LIFO 与自适应并发完整链路的四代工程演进。"
 }

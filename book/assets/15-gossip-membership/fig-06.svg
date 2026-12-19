@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="728" viewBox="0 0 1180 728" role="img" aria-label="五大工业成员管理实现源码级对照：协议底座、故障检测与规模上限" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, BlinkMacSystemFont, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="728" viewBox="0 0 1180 728" role="img" aria-label="五大工业成员管理实现源码级对照：协议基础设施、故障检测与规模上限" font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, BlinkMacSystemFont, sans-serif">
 <defs>
 <pattern id="dotgrid" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="11" cy="11" r="1.0" fill="#E7E1D3"/></pattern>
 <clipPath id="hc1"><rect x="30.0" y="100.0" width="1120.0" height="36.0" rx="8.0"/></clipPath>
 </defs>
 <rect x="0" y="0" width="1180" height="728" rx="12" fill="#FCFBF7" stroke="#DFD8C8" stroke-width="1.5"/>
 <rect x="10" y="10" width="1160" height="708" rx="8" fill="url(#dotgrid)" opacity="0.7"/>
-<path d="M 31.0 34.4 Q 408.9 31.4, 786.8 33.8" fill="none" stroke="#FFE66D" stroke-width="13.7" stroke-linecap="round" opacity="0.52"/>
-<text x="34.0" y="38.0" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="700" fill="#2B2D42">五大工业成员管理实现源码级对照：协议底座、故障检测与规模上限</text>
+<path d="M 31.0 34.4 Q 433.8 31.4, 836.7 33.8" fill="none" stroke="#FFE66D" stroke-width="13.7" stroke-linecap="round" opacity="0.52"/>
+<text x="34.0" y="38.0" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="20" font-weight="700" fill="#2B2D42">五大工业成员管理实现源码级对照：协议基础设施、故障检测与规模上限</text>
 <rect x="1034.3" y="18.0" width="111.7" height="26.0" rx="13.0" fill="#EDE9FE" fill-opacity="0.9"/><path d="M 1040.5 17.5 Q 1090.6 19.0, 1139.4 18.2 Q 1146.0 18.1, 1146.0 24.4 Q 1146.6 30.5, 1146.6 37.2 Q 1145.4 43.5, 1139.8 43.7 Q 1090.4 42.8, 1041.3 43.9 Q 1033.8 44.7, 1035.0 36.9 Q 1034.4 31.2, 1033.8 23.9 Q 1034.3 17.6, 1040.1 18.6" fill="none" stroke="#6D28D9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/><path d="M 1039.9 18.7 Q 1091.2 16.5, 1139.4 18.8 Q 1145.1 17.6, 1145.6 25.1 Q 1145.6 30.8, 1145.4 38.2 Q 1145.2 44.2, 1138.6 44.3 Q 1089.8 42.5, 1041.3 43.8 Q 1035.2 44.2, 1033.4 38.4 Q 1035.5 31.7, 1034.4 24.6 Q 1034.0 17.4, 1040.2 17.4" fill="none" stroke="#6D28D9" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
 <text x="1090.1" y="35.5" text-anchor="middle" font-family="'HanziPen SC', 'Kaiti SC', 'STKaiti', 'LXGW WenKai', 'Comic Sans MS', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-size="12" font-weight="700" fill="#4C1D95">企业魔改对照</text>
 <text x="34.0" y="62.0" font-size="13.5" fill="#5C6378">同样是维护集群花名册，协议载荷大小、探活机制与一致性目标直接决定了系统的真实规模天花板</text>
@@ -38,8 +38,8 @@
 <text x="440.6" y="201.0" font-size="12.2" fill="#2B2D42">数 + Buddy System 极速反驳</text>
 <path d="M 667.4 149.8 C 666.9 178.1, 666.9 206.9, 667.2 234.5" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="676.9" y="165.0" font-size="12.2" fill="#2B2D42">UDP 包压在 1400 B 内捎带增量事</text>
-<text x="676.9" y="183.0" font-size="12.2" fill="#2B2D42">件；辅以定时 TCP Push-Pull 兜</text>
-<text x="676.9" y="201.0" font-size="12.2" fill="#2B2D42">底防漂移</text>
+<text x="676.9" y="183.0" font-size="12.2" fill="#2B2D42">件；辅以定时 TCP Push-Pull 备</text>
+<text x="676.9" y="201.0" font-size="12.2" fill="#2B2D42">用保障防漂移</text>
 <path d="M 903.6 149.7 C 904.4 178.1, 903.3 206.9, 903.4 234.6" fill="none" stroke="#E5DFD3" stroke-width="1.0" stroke-linecap="round" stroke-linejoin="round" opacity="1.0"/>
 <text x="913.3" y="165.0" font-size="12.2" fill="#2B2D42">单数据中心实测可撑上万节点；但</text>
 <text x="913.3" y="183.0" font-size="12.2" fill="#2B2D42">Gossip 平面弱一致，选主与 KV 强</text>
