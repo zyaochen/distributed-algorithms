@@ -57,7 +57,7 @@ $$\text{Spec} \triangleq \text{Init} \land \Box[\text{Next}]_{\text{vars}} \land
 - **`Next`（状态转移关系）**：在任意时刻，系统允许发生哪些原子动作（比如某节点发消息、收消息、本地超时、崩溃重启、网络丢弃或乱序一条在途消息），变量在下一拍变成什么样（用带撇号的 `var'` 表示下一状态）；
 - **`Fairness`（公平性假设）**：用来支撑活性（Liveness）检验，声明「只要某个动作持续可执行，它终究会被调度执行一次」，防止模型检查器靠「让所有节点永远罢工」这种赖皮路径来宣告系统无法收敛。
 
-因为不少习惯写命令式代码的工程师刚看到纯数学风格的 TLA+ 会犯怵，Lamport 后来又设计了 PlusCal [[3]](https://lamport.azurewebsites.net/tla/pluscal.html)——它长得很像伪代码（有 `process`、`while`、`if/else`、`await` 和显式的原子标签），写完后由工具一键翻译成标准 TLA+ 规约，再喂给显式状态模型检查器 TLC 去跑穷举。
+因为不少习惯写命令式代码的工程师刚看到纯数学风格的 TLA+ 会犯怵，Lamport 后来又设计了 PlusCal [[2]](https://lamport.azurewebsites.net/tla/pluscal.html)——它长得很像伪代码（有 `process`、`while`、`if/else`、`await` 和显式的原子标签），写完后由工具一键翻译成标准 TLA+ 规约，再喂给显式状态模型检查器 TLC 去跑穷举。
 
 ### 2. TLC 怎么抓虫：穷举状态图与最短反例轨迹
 
@@ -100,13 +100,13 @@ ElectionSafety ==
 
 ### 3. AWS 2015 里程碑：一条 35 步的反例轨迹改变全行业风向
 
-在 2014 年之前，软件工程界对形式化方法有一个根深蒂固的偏见：「那是航天飞机和核电站才用得起的高贵玩具，互联网业务节奏太快，写 TLA+ 纯属耽误上线。」彻底击碎这个偏见的，是 Chris Newcombe、Tim Rath、Marc Brooker 等 AWS 工程师在 2015 年 4 月《Communications of the ACM》发表的标志性论文《How Amazon Web Services Uses Formal Methods》 [[2]](https://doi.org/10.1145/2699417)。
+在 2014 年之前，软件工程界对形式化方法有一个根深蒂固的偏见：「那是航天飞机和核电站才用得起的高贵玩具，互联网业务节奏太快，写 TLA+ 纯属耽误上线。」彻底击碎这个偏见的，是 Chris Newcombe、Tim Rath、Marc Brooker 等 AWS 工程师在 2015 年 4 月《Communications of the ACM》发表的标志性论文《How Amazon Web Services Uses Formal Methods》 [[3]](https://doi.org/10.1145/2699417)。
 
-论文坦诚披露了 AWS 自 2011 年起在 S3、DynamoDB、EBS 以及内部分布式锁管理器等 10 个核心大型系统（论文正式付印时已扩展到 14 个）上引入 TLA+ 的真实战绩 [[2]](https://doi.org/10.1145/2699417)：
+论文坦诚披露了 AWS 自 2011 年起在 S3、DynamoDB、EBS 以及内部分布式锁管理器等 10 个核心大型系统（论文正式付印时已扩展到 14 个）上引入 TLA+ 的真实战绩 [[3]](https://doi.org/10.1145/2699417)：
 
-- **DynamoDB 复制与成员变更的 35 步幽灵漏洞**：在一次看似稳妥的复制协议设计里，几轮严密的人工设计评审全部亮了绿灯。工程师抱着试一试的心态把它写成 TLA+ 规约扔进 TLC，结果 TLC 在几分钟内就吐出一条长达 35 步的状态转移反例——只有在特定顺序的多次故障、主备切换与元数据更新交织后，集群才会丢失已确认数据。没有任何工程师能在会议室白板上靠心算推演 35 步异步交错，而这条漏洞在写下第一行生产代码之前就被连根拔起 [[2]](https://doi.org/10.1145/2699417)。
-- **S3 与 EBS 的隐蔽边界与大胆优化**：在 S3 和 EBS 卷管理器的多个复杂并发模块里，TLA+ 同样挖出了测试从未触及的深层设计缺陷。更有意思的是论文提到的「反向收益」——工程师们因为手里握着 TLA+ 规约，敢于对性能热点实施极其激进的异步并发优化（比如放宽某些锁或合并消息轮次）：以前不敢改是因为怕改出隐蔽脑裂，现在只要改完规约跑一遍 TLC 确认所有不变量纹丝不动，就能胸有成竹地把优化推向生产 [[2]](https://doi.org/10.1145/2699417)。
-- **学习曲线远没有传说中吓人**：AWS 团队并没有雇佣一群形式化验证博士，而是普通一线后端工程师花大约两到三周边学边写，就产出了高价值规约。论文里有一句被反复引用的大实话：传统测试只能检查你「想得到的」故障场景，而 TLA+ 专门检查你「根本没想到过」的故障场景 [[2]](https://doi.org/10.1145/2699417)。
+- **DynamoDB 复制与成员变更的 35 步幽灵漏洞**：在一次看似稳妥的复制协议设计里，几轮严密的人工设计评审全部亮了绿灯。工程师抱着试一试的心态把它写成 TLA+ 规约扔进 TLC，结果 TLC 在几分钟内就吐出一条长达 35 步的状态转移反例——只有在特定顺序的多次故障、主备切换与元数据更新交织后，集群才会丢失已确认数据。没有任何工程师能在会议室白板上靠心算推演 35 步异步交错，而这条漏洞在写下第一行生产代码之前就被连根拔起 [[3]](https://doi.org/10.1145/2699417)。
+- **S3 与 EBS 的隐蔽边界与大胆优化**：在 S3 和 EBS 卷管理器的多个复杂并发模块里，TLA+ 同样挖出了测试从未触及的深层设计缺陷。更有意思的是论文提到的「反向收益」——工程师们因为手里握着 TLA+ 规约，敢于对性能热点实施极其激进的异步并发优化（比如放宽某些锁或合并消息轮次）：以前不敢改是因为怕改出隐蔽脑裂，现在只要改完规约跑一遍 TLC 确认所有不变量纹丝不动，就能胸有成竹地把优化推向生产 [[3]](https://doi.org/10.1145/2699417)。
+- **学习曲线远没有传说中吓人**：AWS 团队并没有雇佣一群形式化验证博士，而是普通一线后端工程师花大约两到三周边学边写，就产出了高价值规约。论文里有一句被反复引用的大实话：传统测试只能检查你「想得到的」故障场景，而 TLA+ 专门检查你「根本没想到过」的故障场景 [[3]](https://doi.org/10.1145/2699417)。
 
 ### 4. TLA+ 的两堵诚实高墙，以及弥合鸿沟的新尝试
 
@@ -213,10 +213,10 @@ Antithesis 的核心引擎代号「The Determinator」：它用一套定制的�
 过去十余年，几乎所有耳熟能详的分布式数据库、消息队列与协调服务都上过 Jepsen 的手术台，其中不少报告直接改写了这些项目的架构演进路线：
 
 - **【开源缺陷】RabbitMQ（2014）** [[15]](https://aphyr.com/posts/315-jepsen-rabbitmq)：Jepsen 在网络分区与分区愈合场景下实测发现，RabbitMQ 集群在默认策略下会静默丢弃其中一侧已被生产者确认的大量消息；这份报告迫使社区正面审视 `pause_minority` 等分区处理模式在可用性与数据安全之间的真实代价。
-- **【开源缺陷】CockroachDB `beta-20160829`（2017）** [[18]](https://jepsen.io/analyses/cockroachdb-beta-20160829)：Jepsen 抓出了早期 Beta 版中数个违背可串行化（Serializability）的缺陷，包括时间戳碰撞下的冲突检测边界漏洞以及底层 RPC 重试导致同一事务被应用两次的问题。开发团队在几周内迅速修复了全部漏洞，后续版本在崩溃、暂停、网络分区及高达 250 ms 时钟偏移下顺利通过可串行化检验（同时报告也诚实标注 CockroachDB 提供的是可串行化而非严格可串行化，呼应了我们在 [DIST-02](./02-physical-clocks-hlc.md) 中对 HLC 物理时钟边界的分析）。
-- **【开源缺陷】TiDB 2.1.7（2019）** [[19]](https://jepsen.io/analyses/tidb-2.1.7)：尽管宣称提供快照隔离，TiDB 2.1.7 至早期 3.0 测试版在默认配置下出现了读偏斜（Read Skew）与更新丢失（Lost Update）。根因底层 TiKV Raft 本身并无问题，故障出在 SQL 层内置的两套事务自动重试机制在遇到写冲突时盲目重新应用了旧事务的写集。关闭自动重试（并在 `3.0.0-rc.2` 改为默认关闭）后，TiDB 顺利通过快照隔离与单键线性一致检验。
-- **【开源缺陷】etcd 3.4.3（2020）** [[17]](https://jepsen.io/analyses/etcd-3.4.3)：相比 2014 年早期版本 0.4.1 默认允许陈旧读，CNCF 资助的 3.4.3 复测验证了 etcd 的核心 KV 读写与多键事务在分区、进程暂停、崩溃与时钟偏移下均守住了严格可串行化，Watch 也能按序投递更新；但报告犀利指出 etcd 的分布式锁原语在异步网络下本质无法保证互斥，且叠加了一个「等待拿锁结束后未重新校验租约是否仍有效」的实现缺陷（这正是我们在 [DIST-14](./14-locks-leases-fencing.md) 中反复强调必须配合 Fencing Token 的铁证）。
-- **【开源缺陷】MongoDB 4.2.6（2020）** [[16]](https://jepsen.io/analyses/mongodb-4.2.6)：这是数据库界震动极大的一份报告。Jepsen 发现即便客户端显式拉满最高级别的 `snapshot` 读关注与 `majority` 写关注，MongoDB 4.2.6 的多文档事务依然违背快照隔离，暴露出读偏斜、循环信息流（`G1c`）、重复写入与内部一致性违背（后定位为事务重试机制缺陷）；同时，数据库/集合级别配置的读写关注并不会自动继承进事务上下文，若未在单次事务上重复显式声明就会静默降级。
+- **【开源缺陷】CockroachDB `beta-20160829`（2017）** [[16]](https://jepsen.io/analyses/cockroachdb-beta-20160829)：Jepsen 抓出了早期 Beta 版中数个违背可串行化（Serializability）的缺陷，包括时间戳碰撞下的冲突检测边界漏洞以及底层 RPC 重试导致同一事务被应用两次的问题。开发团队在几周内迅速修复了全部漏洞，后续版本在崩溃、暂停、网络分区及高达 250 ms 时钟偏移下顺利通过可串行化检验（同时报告也诚实标注 CockroachDB 提供的是可串行化而非严格可串行化，呼应了我们在 [DIST-02](./02-physical-clocks-hlc.md) 中对 HLC 物理时钟边界的分析）。
+- **【开源缺陷】TiDB 2.1.7（2019）** [[17]](https://jepsen.io/analyses/tidb-2.1.7)：尽管宣称提供快照隔离，TiDB 2.1.7 至早期 3.0 测试版在默认配置下出现了读偏斜（Read Skew）与更新丢失（Lost Update）。根因底层 TiKV Raft 本身并无问题，故障出在 SQL 层内置的两套事务自动重试机制在遇到写冲突时盲目重新应用了旧事务的写集。关闭自动重试（并在 `3.0.0-rc.2` 改为默认关闭）后，TiDB 顺利通过快照隔离与单键线性一致检验。
+- **【开源缺陷】etcd 3.4.3（2020）** [[18]](https://jepsen.io/analyses/etcd-3.4.3)：相比 2014 年早期版本 0.4.1 默认允许陈旧读，CNCF 资助的 3.4.3 复测验证了 etcd 的核心 KV 读写与多键事务在分区、进程暂停、崩溃与时钟偏移下均守住了严格可串行化，Watch 也能按序投递更新；但报告犀利指出 etcd 的分布式锁原语在异步网络下本质无法保证互斥，且叠加了一个「等待拿锁结束后未重新校验租约是否仍有效」的实现缺陷（这正是我们在 [DIST-14](./14-locks-leases-fencing.md) 中反复强调必须配合 Fencing Token 的铁证）。
+- **【开源缺陷】MongoDB 4.2.6（2020）** [[19]](https://jepsen.io/analyses/mongodb-4.2.6)：这是数据库界震动极大的一份报告。Jepsen 发现即便客户端显式拉满最高级别的 `snapshot` 读关注与 `majority` 写关注，MongoDB 4.2.6 的多文档事务依然违背快照隔离，暴露出读偏斜、循环信息流（`G1c`）、重复写入与内部一致性违背（后定位为事务重试机制缺陷）；同时，数据库/集合级别配置的读写关注并不会自动继承进事务上下文，若未在单次事务上重复显式声明就会静默降级。
 - **【开源缺陷】Redis-Raft `1b3fbf6`（2020）** [[20]](https://jepsen.io/analyses/redis-raft-1b3fbf6)：在针对早期开发态 Redis-Raft 模块的测试中，Jepsen 一口气挖出 21 个问题，涵盖健康集群局部不可用、进程崩溃、死循环、陈旧读、中止读、脑裂导致的更新丢失以及主备切换时的全量数据丢失，帮助团队在推向生产前修复了其中 20 项。
 
 仔细品味这六份报告，你会发现一个极为深刻的共同规律：越是成熟的系统，死在「纯 Raft/Paxos 共识论文抄错」上的比例越低，死在「自动重试、租约边界、默认降级配置与跨层衔接」上的比例越高。而这些正是纯数学规约最容易忽略、却能被黑盒 Jepsen 一抓一个准的真实生产雷区。
@@ -277,7 +277,7 @@ Jepsen 早期内置的线性一致检查器 Knossos（Clojure 编写 [[21]](http
 
 | 体系 / 代表项目 | 所属阶段与抽象层级 | 核心机制与关键算法 | 复现确定性 | 最擅长捕获的缺陷类型 | 工程改造成本 | 核心盲区与局限 |
 |---|---|---|---|---|---|---|
-| **AWS TLA+ / TLC** [[1]](https://lamport.azurewebsites.net/tla/book.html) [[2]](https://doi.org/10.1145/2699417) | 设计态 · 数学规约层 | 集合论/时序逻辑规约 + BFS 显式状态穷举 + SCC 活性检查 | 100%（输出最短反例状态链） | 协议级脑裂、活锁、多步交错丢数（如 DynamoDB 35 步反例） | 低（不改业务代码，2–3 周上手） | 状态空间爆炸 $`O(b^d)`$；存在 Spec-to-Code Gap |
+| **AWS TLA+ / TLC** [[1]](https://lamport.azurewebsites.net/tla/book.html) [[3]](https://doi.org/10.1145/2699417) | 设计态 · 数学规约层 | 集合论/时序逻辑规约 + BFS 显式状态穷举 + SCC 活性检查 | 100%（输出最短反例状态链） | 协议级脑裂、活锁、多步交错丢数（如 DynamoDB 35 步反例） | 低（不改业务代码，2–3 周上手） | 状态空间爆炸 $`O(b^d)`$；存在 Spec-to-Code Gap |
 | **Verdi / P / FizzBee** [[5]](https://doi.org/10.1145/2737924.2737958) [[6]](https://p-org.github.io/P/) [[7]](https://fizzbee.io/) | 设计–实现桥接层 | Coq 证明提取（Verdi）、事件状态机测试（P）、Python 风格模型检查（FizzBee） | 100% | 弥合协议规约与实现状态机之间的逻辑漂移 | 中到极高（Verdi 证明成本极高，FizzBee 较低） | 提取代码难做极致底层优化，或仍需对接外部原生库 |
 | **FoundationDB Flow + Sim2** [[8]](https://doi.org/10.1145/3448016.3457559) [[10]](https://www.youtube.com/watch?v=4fFDFbi3toc) | 开发态 · 语言与进程内 I/O 层 | 定制 C++ Flow Actor 编译器 + 单线程虚拟时钟 + `BUGGIFY` | 100%（单 PRNG Seed 逐微秒重放） | 实现层竞态、配置变更叠分区、断电页撕裂 | 极高（立项第一天起强制隔离全部系统调用） | 仅能抓已建模的故障；老旧存量代码几乎无法移植 |
 | **TigerBeetle VOPR** [[11]](https://github.com/tigerbeetle/tigerbeetle) | 开发态 · 共识与存储一体化层 | Zig 零堆分配静态内存 + 确定性 VSR + 磁盘坏道/错写注入 + 参照模型 | 100%（单 Seed 秒级复现） | 存储介质灰色故障、日志修复边界、静默数据损坏 | 极高（零隐式线程、严格内存预算纪律） | 高度定制于专用金融存储引擎，通用业务难照搬 |
@@ -391,7 +391,7 @@ python3 tools/sim.py dst --seed 12
 按三个递进问题自检，就能排出性价比最高的验证组合：
 
 1. **第一问：你是在设计新协议 / 魔改共识与事务核心，还是已经在写生产代码？**
-   - 凡是涉及选主、租约续期、成员变更、跨分片原子提交、无主反熵等核心协议修改（回想 [DIST-06](./06-raft-design.md) 的 Figure 8、 [DIST-12](./12-2pc-3pc-xa.md) 的 2PC 阻塞与 [DIST-14](./14-locks-leases-fencing.md) 的租约越界），在敲下第一行生产代码之前，先花 3 到 10 天写一份 TLA+ / PlusCal 或 FizzBee 规约 [[1]](https://lamport.azurewebsites.net/tla/book.html) [[3]](https://lamport.azurewebsites.net/tla/pluscal.html) [[7]](https://fizzbee.io/)。不要被「形式化方法」四个字吓住：哪怕你只花两天写出 150 行精简状态机跑一遍 TLC，它在设计期替你省下来的返工与线上数据修复成本，往往是以人月甚至人年计算的。
+   - 凡是涉及选主、租约续期、成员变更、跨分片原子提交、无主反熵等核心协议修改（回想 [DIST-06](./06-raft-design.md) 的 Figure 8、 [DIST-12](./12-2pc-3pc-xa.md) 的 2PC 阻塞与 [DIST-14](./14-locks-leases-fencing.md) 的租约越界），在敲下第一行生产代码之前，先花 3 到 10 天写一份 TLA+ / PlusCal 或 FizzBee 规约 [[1]](https://lamport.azurewebsites.net/tla/book.html) [[2]](https://lamport.azurewebsites.net/tla/pluscal.html) [[7]](https://fizzbee.io/)。不要被「形式化方法」四个字吓住：哪怕你只花两天写出 150 行精简状态机跑一遍 TLC，它在设计期替你省下来的返工与线上数据修复成本，往往是以人月甚至人年计算的。
    - 如果你只是复用成熟的开源共识库（比如 `etcd/raft` 或 `tikv/raft-rs`）且不改协议内核，把 TLA+ 留给上层业务特有的分布式状态机（例如自定义分布式任务编排、订单状态流转与幂等补偿）即可，不必重新证明一遍 Raft。
 2. **第二问：如果你正在从零打造核心存储、消息或调度引擎，能不能在第一天就约束全部 I/O 与时钟？**
    - **能约束（绿地项目）**：果断采用应用层 DST。不需要重造 Flow 编译器，只需守住三条极简工程铁律——核心状态机与 I/O 彻底解耦（像 `etcd/raft` 的纯状态机模式）、禁止模块直接调用全局物理时钟与系统随机数（一律经接口注入）、把单线程事件队列仿真器接进每次 PR 的 CI（Rust 生态可直接评估 RisingWave 的 MadSim [[12]](https://github.com/madsim-rs/madsim)，Zig/C++/Go 团队可效仿 FoundationDB/TigerBeetle 抽象轻量 `Network` 与 `Storage` Trait [[8]](https://doi.org/10.1145/3448016.3457559) [[11]](https://github.com/tigerbeetle/tigerbeetle)）。第一周会觉得多写几层接口很啰嗦，半年后当你用一颗种子十分钟修掉一个三节点并发死锁时，你会感激当初的自己。
@@ -415,9 +415,9 @@ python3 tools/sim.py dst --seed 12
 
 [1] Leslie Lamport, Specifying Systems: The TLA+ Language and Tools for Hardware and Software Engineers (Addison-Wesley 2002) [https://lamport.azurewebsites.net/tla/book.html](https://lamport.azurewebsites.net/tla/book.html)
 
-[2] Chris Newcombe, Tim Rath, Fan Zhang, Bogdan Munteanu, Marc Brooker, Michael Deardeuff, How Amazon Web Services Uses Formal Methods (CACM 2015) [https://doi.org/10.1145/2699417](https://doi.org/10.1145/2699417)
+[2] Leslie Lamport, PlusCal Algorithm Language [https://lamport.azurewebsites.net/tla/pluscal.html](https://lamport.azurewebsites.net/tla/pluscal.html)
 
-[3] Leslie Lamport, PlusCal Algorithm Language [https://lamport.azurewebsites.net/tla/pluscal.html](https://lamport.azurewebsites.net/tla/pluscal.html)
+[3] Chris Newcombe, Tim Rath, Fan Zhang, Bogdan Munteanu, Marc Brooker, Michael Deardeuff, How Amazon Web Services Uses Formal Methods (CACM 2015) [https://doi.org/10.1145/2699417](https://doi.org/10.1145/2699417)
 
 [4] Daniel Jackson, Alloy: A Language and Tool for Relational Models [https://alloytools.org/](https://alloytools.org/)
 
@@ -443,13 +443,13 @@ python3 tools/sim.py dst --seed 12
 
 [15] Kyle Kingsbury, Jepsen: RabbitMQ (2014) [https://aphyr.com/posts/315-jepsen-rabbitmq](https://aphyr.com/posts/315-jepsen-rabbitmq)
 
-[16] Kyle Kingsbury, Jepsen: MongoDB 4.2.6 (2020) [https://jepsen.io/analyses/mongodb-4.2.6](https://jepsen.io/analyses/mongodb-4.2.6)
+[16] Kyle Kingsbury, Jepsen: CockroachDB beta-20160829 (2017) [https://jepsen.io/analyses/cockroachdb-beta-20160829](https://jepsen.io/analyses/cockroachdb-beta-20160829)
 
-[17] Kyle Kingsbury, Jepsen: etcd 3.4.3 (2020) [https://jepsen.io/analyses/etcd-3.4.3](https://jepsen.io/analyses/etcd-3.4.3)
+[17] Kyle Kingsbury, Jepsen: TiDB 2.1.7 (2019) [https://jepsen.io/analyses/tidb-2.1.7](https://jepsen.io/analyses/tidb-2.1.7)
 
-[18] Kyle Kingsbury, Jepsen: CockroachDB beta-20160829 (2017) [https://jepsen.io/analyses/cockroachdb-beta-20160829](https://jepsen.io/analyses/cockroachdb-beta-20160829)
+[18] Kyle Kingsbury, Jepsen: etcd 3.4.3 (2020) [https://jepsen.io/analyses/etcd-3.4.3](https://jepsen.io/analyses/etcd-3.4.3)
 
-[19] Kyle Kingsbury, Jepsen: TiDB 2.1.7 (2019) [https://jepsen.io/analyses/tidb-2.1.7](https://jepsen.io/analyses/tidb-2.1.7)
+[19] Kyle Kingsbury, Jepsen: MongoDB 4.2.6 (2020) [https://jepsen.io/analyses/mongodb-4.2.6](https://jepsen.io/analyses/mongodb-4.2.6)
 
 [20] Kyle Kingsbury, Jepsen: Redis-Raft 1b3fbf6 (2020) [https://jepsen.io/analyses/redis-raft-1b3fbf6](https://jepsen.io/analyses/redis-raft-1b3fbf6)
 

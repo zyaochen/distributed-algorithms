@@ -112,7 +112,7 @@ $$\text{CV}(V) \approx \frac{1}{\sqrt{V}}$$
 
 故事讲到这里，教科书通常会打完收工，留下一句「生产环境建议每节点配 100–256 个虚拟节点」。然而真实机房里的分布式数据库工程师们，在接下来十年里为这句建议交出了惨痛的学费。
 
-最早撞墙的是 Amazon Dynamo 团队自己 [[2]](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf) 和开源界的 Apache Cassandra 社区 [[10]](https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html)。Cassandra 在 1.2 版本引入 Vnodes 时，为了在 3–10 台机器的小集群里也能看起来足够均匀，拍脑袋把默认配置 `num_tokens` 设成了 256。结果当用户集群规模扩大到上百台物理机后，三个灾难接踵而至：
+最早撞墙的是 Amazon Dynamo 团队自己 [[2]](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf) 和开源界的 Apache Cassandra 社区 [[3]](https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html)。Cassandra 在 1.2 版本引入 Vnodes 时，为了在 3–10 台机器的小集群里也能看起来足够均匀，拍脑袋把默认配置 `num_tokens` 设成了 256。结果当用户集群规模扩大到上百台物理机后，三个灾难接踵而至：
 
 第一，元数据体积与路由表爆炸。一个 1,000 节点的集群如果每台挂 256 个 Vnodes，哈希环上就有整整 256,000 个条目。每次节点通过 Gossip 交换拓扑状态、每次客户端拉取全量路由表、每次在内存里二分查找，都会吃掉可观的带宽、内存与 CPU L1/L2 Cache 命中率。
 
@@ -123,7 +123,7 @@ $$\text{CV}(V) \approx \frac{1}{\sqrt{V}}$$
 - 如果每台物理机只有 1 个连续令牌段（无 Vnodes），100 台节点在环上总共只有 100 组不同的连续三元组副本集合（每组由相邻 3 台物理机构成）。任意抽掉 3 台物理机恰好命中同一组三副本集合的概率只有 $`\frac{100}{\binom{100}{3}} = \frac{100}{161{,}700} \approx 0.06\%`$。
 - 可一旦每台物理机被切成 256 个随机散落的 Vnodes，环上就凭空冒出了 $`100 \times 256 = 25{,}600`$ 段细碎的令牌区间，每一段都由 3 台几乎完全随机的物理机共同持有副本。此时全集群里任意 3 台物理机共同拥有至少一个令牌段全部 3 份副本的概率，会从 0.06% 飙升至超过 15%；而如果集群规模是 50 台物理机、每台 256 Vnodes（12,800 段区间），在总共只有 $`\binom{50}{3} = 19{,}600`$ 种三机组合的池子里随机抽 12,800 次，任意 3 台机器同时宕机几乎有近半数概率造成至少一段数据彻底失去全部 3 个副本。只要任意两台节点同时掉线，Quorum 读（$`R = 2`$）就会立刻对全集群相当一部分请求直接报错不可用。
 
-【开源缺陷与演进】正因如此，Cassandra 社区先是在 CASSANDRA-7032 中由 Branimir Lambov 引入了确定性的智能令牌分配算法（不再纯随机撒点，而是主动挑选能让最大弧长最小化的切分位置）[[11]](https://issues.apache.org/jira/browse/CASSANDRA-7032)，随后在 CASSANDRA-13701 中干脆将 Cassandra 4.0 起的默认 `num_tokens` 从 256 断崖式下调到了 16（甚至在智能分配器配合下低至 4–16 就能把偏斜压在 10% 以内）[[12]](https://issues.apache.org/jira/browse/CASSANDRA-13701)。
+【开源缺陷与演进】正因如此，Cassandra 社区先是在 CASSANDRA-7032 中由 Branimir Lambov 引入了确定性的智能令牌分配算法（不再纯随机撒点，而是主动挑选能让最大弧长最小化的切分位置）[[4]](https://issues.apache.org/jira/browse/CASSANDRA-7032)，随后在 CASSANDRA-13701 中干脆将 Cassandra 4.0 起的默认 `num_tokens` 从 256 断崖式下调到了 16（甚至在智能分配器配合下低至 4–16 就能把偏斜压在 10% 以内）[[5]](https://issues.apache.org/jira/browse/CASSANDRA-13701)。
 
 而 Amazon Dynamo 团队在 2007 年的 SOSP 论文 §6.2 里也诚实记录了同样的觉醒过程：他们最初用随机 Vnodes（Strategy 1），很快发现每次加减节点都要重新切分区间、重建所有 Merkle Tree，运维成本极高；最终转向了 Strategy 3——把整个哈希空间预先静态划分成固定数量 $`Q`$ 个等宽分区（$`Q \gg N`$，且与节点数彻底解耦），每台物理机领走 $`Q/N`$ 个完整分区，分区边界永远不变，迁移数据时直接把整个分区文件打包拷贝过去 [[2]](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)。你看，Dynamo 兜了一大圈，亲手推开了后来 Redis 固定 Hash Slots 的大门。
 
@@ -137,7 +137,7 @@ $$\text{CV}(V) \approx \frac{1}{\sqrt{V}}$$
 
 ### 奇路一：Rendezvous / HRW 最高随机权重哈希（1998）
 
-几乎与 Karger 的一致性哈希论文同期，密歇根大学的 David Thaler 与 Chinya Ravishankar 在 1996 年技术报告与 1998 年 IEEE/ACM Transactions on Networking 论文中独立提出了 Rendezvous Hashing，又名最高随机权重哈希（Highest Random Weight，HRW）[[3]](https://ieeexplore.ieee.org/document/663936)。
+几乎与 Karger 的一致性哈希论文同期，密歇根大学的 David Thaler 与 Chinya Ravishankar 在 1996 年技术报告与 1998 年 IEEE/ACM Transactions on Networking 论文中独立提出了 Rendezvous Hashing，又名最高随机权重哈希（Highest Random Weight，HRW）[[6]](https://ieeexplore.ieee.org/document/663936)。
 
 HRW 的思路彻底抛弃了圆环和排序表。给定一个键 $`k`$ 和当前所有存活节点集合 $`S = \{s_1, s_2, \dots, s_N\}`$，路由规则只需要把键和每个节点拼在一起算一次哈希权重，选出得分最高的那个节点：
 
@@ -153,7 +153,7 @@ $$\text{owner}(k) = \arg\max_{s_i \in S}\ \text{weight}(k, s_i)$$
 
 ### 奇路二：Jump Consistent Hash（Google 2014）—— 5 行 C 代码的数学魔术
 
-2014 年，Google 的 John Lamping 和 Eric Veach 在 arXiv 上放出一篇只有 6 页的短论文《A Fast, Minimal Memory, Consistent Hash Algorithm》[[4]](https://arxiv.org/abs/1406.2294)。论文里的核心算法叫 Jump Consistent Hash，完整源码短到可以印在文化衫上：
+2014 年，Google 的 John Lamping 和 Eric Veach 在 arXiv 上放出一篇只有 6 页的短论文《A Fast, Minimal Memory, Consistent Hash Algorithm》[[7]](https://arxiv.org/abs/1406.2294)。论文里的核心算法叫 Jump Consistent Hash，完整源码短到可以印在文化衫上：
 
 ```c
 // Lamping & Veach (Google, 2014) Jump Consistent Hash 完整实现
@@ -197,7 +197,7 @@ $$j = \left\lfloor \frac{b + 1}{r} \right\rfloor$$
 
 如果场景正好与 Jump Hash 相反——你正在写一台面向全网入口的四层（L4）软件负载均衡器，每秒要转发数百万个 TCP/UDP 数据包，后端 Web 服务器随时会发布重启或宕机，既要求任意中间节点上下线不打断存量 TCP 长连接，又要求单包查表必须在几纳秒内完成——该怎么办？
 
-2016 年，Google 在 USENIX NSDI 上公开了支撑其全球入口流量十年的软件四层负载均衡器 Maglev [[7]](https://www.usenix.org/conference/nsdi16/technical-sessions/presentation/eisenbud)。如果每来一个 IP 包都去跑一遍 $`O(N)`$ 的 HRW 或者在几十万项 Vnodes 环上做二分查找导致 L3 Cache Miss，千万级 PPS 的转发核瞬间就会被拖垮。Maglev 选择用极小的离线重算成本换取极致的在线 $`O(1)`$ 查表：
+2016 年，Google 在 USENIX NSDI 上公开了支撑其全球入口流量十年的软件四层负载均衡器 Maglev [[8]](https://www.usenix.org/conference/nsdi16/technical-sessions/presentation/eisenbud)。如果每来一个 IP 包都去跑一遍 $`O(N)`$ 的 HRW 或者在几十万项 Vnodes 环上做二分查找导致 L3 Cache Miss，千万级 PPS 的转发核瞬间就会被拖垮。Maglev 选择用极小的离线重算成本换取极致的在线 $`O(1)`$ 查表：
 
 1. 预先选定一个远大于后端数量 $`N`$ 的素数作为查找表长度 $`M`$（论文示例为 65537，约 256 KB，恰好能稳稳塞进现代 CPU 的 L2/L3 缓存里）。
 2. 为每台存活的后端服务器 $`b_i`$ 用两个独立哈希函数生成 `offset` 和 `skip`：
@@ -209,11 +209,11 @@ $$j = \left\lfloor \frac{b + 1}{r} \right\rfloor$$
 
 - **在线查表纯 $`O(1)`$**：数据包进来，对五元组（源/目的 IP、端口、协议）算一次哈希取模 `M`，直接读一次数组 `lookup[hash(5-tuple) % M]` 就拿到后端机器，连分支跳转都几乎没有。
 - **接近绝对均匀的负载**：因为每台后端严格轮流各占一格，最终各后端在表里占据的槽位数最多相差 1 个（在 `M = 65537`、1,000 台后端时偏斜不到 1.5%）。
-- **极低的后端变动扰动**：当 1 台后端掉线重新填表时，绝大多数槽位的原主人依然先手抢到自己的老位子，只有约 $`1\%\sim 2\%`$ 原本不该动的槽位会因抢座连锁反应顺延移位；再叠加每台 Maglev 本地的 5 元组连接跟踪表（Connection Tracking Table），即使发生微小的表项漂移，已建立的存量 TCP 长连接也不会闪断 [[7]](https://www.usenix.org/conference/nsdi16/technical-sessions/presentation/eisenbud)。
+- **极低的后端变动扰动**：当 1 台后端掉线重新填表时，绝大多数槽位的原主人依然先手抢到自己的老位子，只有约 $`1\%\sim 2\%`$ 原本不该动的槽位会因抢座连锁反应顺延移位；再叠加每台 Maglev 本地的 5 元组连接跟踪表（Connection Tracking Table），即使发生微小的表项漂移，已建立的存量 TCP 长连接也不会闪断 [[8]](https://www.usenix.org/conference/nsdi16/technical-sessions/presentation/eisenbud)。
 
 顺带一提，在 CDN 与大流量缓存领域，还有一块一致性哈希长期没啃下来的硬骨头：热点键（Hot Key）。无论 Vnodes 怎么均匀、Maglev 怎么精准，只要全网一千万观众同时点击同一条爆款短视频，这一个键永远只会命中同一台边缘缓存机，把它瞬间压垮。
 
-2016–2018 年，Google Research 的 Vahab Mirrokni、Mikkel Thorup 与 Morteza Zadimoghaddam 提出了有界负载一致性哈希（Consistent Hashing with Bounded Loads）[[5]](https://arxiv.org/abs/1608.01350)，Vimeo 工程团队率先将其投入全球视频 CDN 生产环境并公开了令人惊艳的效果 [[6]](https://medium.com/vimeo-engineering-blog/improving-load-balancing-with-a-new-consistent-hashing-algorithm-9f1bd75709ed)。它的规则极其直观：为每台服务器设定一个实时并发上限 $`C = \lceil (1 + \epsilon) \cdot \frac{\text{总在途请求数}}{N} \rceil`$（例如 $`\epsilon = 0.25`$ 即允许超出均值 25%）；当某个热点键顺时针命中的主节点已经触顶 $`C`$ 时，路由不再硬塞，而是沿着哈希环继续顺时针往下找，把溢出流量交给下一个未满负荷的节点。这样既在正常流量下保持高缓存局部性，又用严格的数学天花板彻底消灭了单机热点过载。
+2016–2018 年，Google Research 的 Vahab Mirrokni、Mikkel Thorup 与 Morteza Zadimoghaddam 提出了有界负载一致性哈希（Consistent Hashing with Bounded Loads）[[9]](https://arxiv.org/abs/1608.01350)，Vimeo 工程团队率先将其投入全球视频 CDN 生产环境并公开了令人惊艳的效果 [[10]](https://medium.com/vimeo-engineering-blog/improving-load-balancing-with-a-new-consistent-hashing-algorithm-9f1bd75709ed)。它的规则极其直观：为每台服务器设定一个实时并发上限 $`C = \lceil (1 + \epsilon) \cdot \frac{\text{总在途请求数}}{N} \rceil`$（例如 $`\epsilon = 0.25`$ 即允许超出均值 25%）；当某个热点键顺时针命中的主节点已经触顶 $`C`$ 时，路由不再硬塞，而是沿着哈希环继续顺时针往下找，把溢出流量交给下一个未满负荷的节点。这样既在正常流量下保持高缓存局部性，又用严格的数学天花板彻底消灭了单机热点过载。
 
 ---
 
@@ -231,11 +231,11 @@ WHERE user_id = 42 AND created_at BETWEEN '2026-12-01' AND '2026-12-07';
 
 面对区间查询、前缀扫描（`LIKE 'user_42%'`）、按时间倒序翻页或者二级索引范围遍历，纯哈希集群只剩下一个笨办法——Scatter-Gather（广播扇出聚合）：协调节点把同一条查询同时发给集群里的全部 $`N`$ 个分片，等最慢的那台分片扫完并返回，再在内存里做归并排序。集群越扩容、分片数 $`N`$ 越大，单次范围查询消耗的总 CPU 和受长尾延迟（P99）拖累的程度就越惨烈。
 
-这堵无法绕过的高墙，把整个分布式数据库世界永久劈成了两半：不需要全局有序扫描的缓存与 KV 系统留在了哈希阵营（演进出固定 Hash Slots 与混合键），而必须支持区间扫描、二级索引与分布式 SQL 的系统，则毅然转向了 Key-Range 动态分片——这条由 Google Bigtable（OSDI 2006）[[14]](https://research.google/pubs/bigtable-a-distributed-storage-system-for-structured-data/) 与 Spanner（OSDI 2012）[[15]](https://research.google/pubs/spanner-googles-globally-distributed-database/) 开创，如今由 TiKV [[16]](https://www.vldb.org/pvldb/vol13/p3072-huang.pdf) [[17]](https://tikv.org/deep-dive/key-value-engine/overview/) 与 CockroachDB [[18]](https://www.cockroachlabs.com/docs/stable/architecture/distribution-layer) 发扬光大的路线。
+这堵无法绕过的高墙，把整个分布式数据库世界永久劈成了两半：不需要全局有序扫描的缓存与 KV 系统留在了哈希阵营（演进出固定 Hash Slots 与混合键），而必须支持区间扫描、二级索引与分布式 SQL 的系统，则毅然转向了 Key-Range 动态分片——这条由 Google Bigtable（OSDI 2006）[[11]](https://research.google/pubs/bigtable-a-distributed-storage-system-for-structured-data/) 与 Spanner（OSDI 2012）[[12]](https://research.google/pubs/spanner-googles-globally-distributed-database/) 开创，如今由 TiKV [[13]](https://www.vldb.org/pvldb/vol13/p3072-huang.pdf) [[14]](https://tikv.org/deep-dive/key-value-engine/overview/) 与 CockroachDB [[15]](https://www.cockroachlabs.com/docs/stable/architecture/distribution-layer) 发扬光大的路线。
 
 ### Range 分片的运作方式：把全库切成连续的百科全书卷册
 
-Range 分片的思路就像图书馆整理一套 26 卷的百科全书：不再对词条做哈希，而是直接按原始键的字节序把整个键空间切成一段段左闭右开的连续区间，例如 `["" , "b")`, `["b", "f")`, `["f", "m")`, `["m", "")`。在 Bigtable 里一段区间叫 Tablet，在 TiKV 里叫 Region（默认约 96 MB），在 CockroachDB 里叫 Range（默认 512 MB）[[18]](https://www.cockroachlabs.com/docs/stable/architecture/distribution-layer)。
+Range 分片的思路就像图书馆整理一套 26 卷的百科全书：不再对词条做哈希，而是直接按原始键的字节序把整个键空间切成一段段左闭右开的连续区间，例如 `["" , "b")`, `["b", "f")`, `["f", "m")`, `["m", "")`。在 Bigtable 里一段区间叫 Tablet，在 TiKV 里叫 Region（默认约 96 MB），在 CockroachDB 里叫 Range（默认 512 MB）[[15]](https://www.cockroachlabs.com/docs/stable/architecture/distribution-layer)。
 
 每一段连续 Range 底层对应一个独立的共识复制组（我们在 [DIST-07](./07-raft-in-industry.md) 详拆过的 Multi-Raft 或 Multi-Paxos）。因为相邻的键物理上紧紧挨在同一个 LSM-Tree（如 RocksDB / Pebble）的有序 SSTable 文件里，范围查询只需定位到起始键所在的 Range，然后顺着磁盘顺序读一路扫下去即可，几乎零扇出放大。
 
@@ -243,7 +243,7 @@ Range 分片的思路就像图书馆整理一套 26 卷的百科全书：不再�
 
 ![在线 Range 分裂与 Epoch 路由屏障：如何防止旧缓存写入分裂前的分片](assets/09-consistent-hashing-sharding/fig-04.svg)
 
-以 TiKV 与 CockroachDB 的在线分裂为例，有三个核心设计决定了系统会不会在分裂瞬间写花数据 [[16]](https://www.vldb.org/pvldb/vol13/p3072-huang.pdf) [[17]](https://tikv.org/deep-dive/key-value-engine/overview/) [[18]](https://www.cockroachlabs.com/docs/stable/architecture/distribution-layer)：
+以 TiKV 与 CockroachDB 的在线分裂为例，有三个核心设计决定了系统会不会在分裂瞬间写花数据 [[13]](https://www.vldb.org/pvldb/vol13/p3072-huang.pdf) [[14]](https://tikv.org/deep-dive/key-value-engine/overview/) [[15]](https://www.cockroachlabs.com/docs/stable/architecture/distribution-layer)：
 
 1. **零物理搬运的「逻辑瞬间切分」**：很多人误以为把一个 96 MB 的 Region 拆成两个 48 MB 的 Region 需要立刻在磁盘上拷贝 48 MB 数据。实际恰恰相反——在单台 TiKV 节点的本地 RocksDB 里，所有 Region 的键值原本就共存于同一套有序 LSM-Tree 中。分裂操作只需往原 Region `R1` 的 Raft 日志里追加一条特殊的 `AdminSplit(split_key="m", new_region_id=R2)` 指令。当这条日志被多数派提交并 Apply 时，所有副本在完全相同的 Raft Log Index 上原子修改内存与元数据的边界描述：原 `R1` 缩成 `[a, m)`，新 `R2` 诞生为 `[m, z)`，且 `R2` 初始就地继承 `R1` 相同的物理节点集合。整个分裂耗时只有几毫秒，零物理数据拷贝。真正耗时的数据搬迁（把新生成的 `R2` 某几个副本挪去空闲物理机以均衡负载），全部交由后台调度器（如 PD）通过标准的 Raft `AddLearner -> Snapshot -> PromoteVoter -> RemovePeer` 流程异步慢速完成。
 2. **Epoch 路由屏障（Epoch Fencing）**：分裂完成后最大的危险来自客户端。客户端为了避免每次读写都去问元数据中心，本地一定会缓存一份路由表（记录着 `[a, z) -> R1`）。假如分裂发生在 $`t = 4.8`$，某个客户端在 $`t = 6.0`$ 仍然拿着过期的本地缓存，把 `Put(key="x")` 发给了已经缩成 `[a, m)` 的 `R1` Leader——如果不加阻拦，`"x"` 就会被写进已经不属于它的旧分片里，彻底破坏数据一致性。因此，每个 Range 的元数据都维护一个严格单调递增的 Epoch，通常包含两个版本号：`version`（每经历一次 Split 或 Merge 加 1）和 `conf_ver`（每经历一次副本成员变更 Add/Remove Peer 加 1）。客户端发出的每一笔 RPC 都必须夹带自己缓存里的 `region_epoch`；服务端在 Raft 提案与 Apply 前硬性校验 `req.epoch == local.epoch`。一旦对不上，立刻拒绝执行并返回 `EpochNotMatch`（甚至顺手把最新的两段分片元数据塞在错误响应里带回），逼迫客户端刷新缓存并重试到正确的 `R2`。整套机制不依赖任何全局时钟同步，纯靠单调版本号守住并发安全。
@@ -259,7 +259,7 @@ Range 分片的思路就像图书馆整理一套 26 卷的百科全书：不再�
 
 工业界为此沉淀了三套标准解法：
 
-- **前缀打散（Key Salting / Sharded Row ID）**：在单调键前拼上几位随机前缀或哈希高位（例如 TiDB 经典的 `SHARD_ROW_ID_BITS = 4` 或 `AUTO_RANDOM` 主键，把隐藏行号的高位填入随机比特，把顺序写入均匀拆成 16 路并发落入 16 个不同 Range [[16]](https://www.vldb.org/pvldb/vol13/p3072-huang.pdf)；CockroachDB 提供的 `Hash-Sharded Indexes` 在索引键前自动前置取模桶号 [[18]](https://www.cockroachlabs.com/docs/stable/architecture/distribution-layer)）。代偿成本是按时间范围查询时，需要并发扫描这 16 个已知前缀段再归并——以极小、可控的固定扇出（16 路而非全集群 1,000 路）换回线性扩展的写吞吐。
+- **前缀打散（Key Salting / Sharded Row ID）**：在单调键前拼上几位随机前缀或哈希高位（例如 TiDB 经典的 `SHARD_ROW_ID_BITS = 4` 或 `AUTO_RANDOM` 主键，把隐藏行号的高位填入随机比特，把顺序写入均匀拆成 16 路并发落入 16 个不同 Range [[13]](https://www.vldb.org/pvldb/vol13/p3072-huang.pdf)；CockroachDB 提供的 `Hash-Sharded Indexes` 在索引键前自动前置取模桶号 [[15]](https://www.cockroachlabs.com/docs/stable/architecture/distribution-layer)）。代偿成本是按时间范围查询时，需要并发扫描这 16 个已知前缀段再归并——以极小、可控的固定扇出（16 路而非全集群 1,000 路）换回线性扩展的写吞吐。
 - **反转位序或用 UUIDv4 替换自增 ID**：彻底放弃全局写入顺序，换来全集群均匀落盘（注意 UUIDv7 因为高位自带毫秒时间戳，在 Range 分片数据库里依然会制造尾部写热点，选型时切勿误用）。
 - **混合键（Hash Partition Key + Ordered Sort Key）**：这也是 Amazon DynamoDB 选择的中间道路——我们在下一节的工业实现对照里拆开来看。
 
@@ -273,12 +273,12 @@ Range 分片的思路就像图书馆整理一套 26 卷的百科全书：不再�
 
 | 系统 / 架构 | 分片算法与键映射 | 元数据与路由方式 | 扩容与热点应对 | 范围查询支持 | 典型代价与软肋 |
 |---|---|---|---|---|---|
-| **Redis Cluster** [[8]](https://github.com/redis/redis/issues/2576) [[9]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/) | 固定 16,384 个逻辑槽位：`CRC16(key) mod 16384`；支持 `{hash_tag}` 强制多键同槽 | 无中心；每个节点在 Gossip 心跳头携带 2 KB 槽位位图（16,384 bit）；客户端缓存映射，错发时收 `MOVED` / `ASK` | 靠运维工具触发按槽位在线迁移（`MIGRATING` / `IMPORTING`），逐 Key 执行 `MIGRATE` 搬运 | 不支持；跨槽多键命令直接报 `CROSSSLOT` | 迁移大 Key 时主线程卡顿；集群逼近千节点时 Gossip 槽位与节点心跳带宽消耗显著 |
-| **Apache Cassandra** [[10]](https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html) [[12]](https://issues.apache.org/jira/browse/CASSANDRA-13701) | Murmur3 64 位哈希环 + Vnodes（4.0 起默认 `num_tokens = 16`，淘汰旧默认 256） | 去中心化 Gossip 传播 Token Ring 与副本拓扑；智能驱动按 Token-Aware 直连目标副本 | 新节点按确定性分配器认领令牌段，从邻居并行流式拉取数据 | 仅支持同一 Partition Key 内部按 Clustering Key 范围查询；跨分区无序 | 高 Vnodes 放大修复扇出与多机并发故障丢数风险；变更副本拓扑后需持续做反熵修复 |
-| **Amazon DynamoDB** [[13]](https://www.usenix.org/conference/atc22/presentation/elhemali) | 混合键：Partition Key 哈希定位物理分区，分区内按 Sort Key 维护有序 B-Tree | 独立 Request Router 层缓存高命中率分区路由表，异步订阅内部元数据服务并按需拉取 | 全自动按 10 GB 容量或读写吞吐阈值触发 Split for Heat；自适应容量动态借用突发配额 | 原生高效支持单 Partition Key 内的 Sort Key 范围查询；跨分区需并行 Scan | 单个热 Partition Key 仍受底层单分区硬件上限（约 1,000 WCU / 3,000 RCU）约束 |
-| **Google Maglev** [[7]](https://www.usenix.org/conference/nsdi16/technical-sessions/presentation/eisenbud) | 双哈希生成偏好排列，轮询填满素数长度 $`M`$（如 65537）查找表 | 每台转发机独立在本地由存活后端列表构建表；转发纯 $`O(1)`$ 数组寻址，配连接跟踪表 | 后端上下线时本地快速重算查找表，仅极少存量映射漂移，尽量保住 TCP 长连接 | 不适用（面向 L4 五元组数据包转发，无存储键值语义） | 后端集合频繁抖动时需重复 $`O(M \log M)`$ 建表；不适合直接承接有状态持久化存储 |
-| **TiKV / TiDB** [[16]](https://www.vldb.org/pvldb/vol13/p3072-huang.pdf) [[17]](https://tikv.org/deep-dive/key-value-engine/overview/) | 纯有序 Key-Range 切片（默认 96 MB/Region），底层 Multi-Raft 复制 | 独立控制面 PD（基于 etcd）维护全量 Region B-Tree 路由；客户端懒加载缓存 + `EpochNotMatch` 刷新 | 按大小、键数与实时热点自动 Split/Merge；自增热点靠 `SHARD_ROW_ID_BITS` 或 `AUTO_RANDOM` 打散 | 原生高效支持任意跨行范围扫描、前缀查询与分布式 SQL 二级索引 | 顺序递增写入天然击中尾部分片；路由缓存穿透与 PD 心跳规模需精细调优 |
-| **CockroachDB / Spanner** [[15]](https://research.google/pubs/spanner-googles-globally-distributed-database/) [[18]](https://www.cockroachlabs.com/docs/stable/architecture/distribution-layer) | 全局有序 Key-Range（CockroachDB 默认 512 MB/Range），配 Leaseholder 读主 | 无独立元数据集群：路由表本身存储在两级系统 Range（`meta1`/`meta2`）里自举寻址 | 基于大小与 QPS 自动触发 Load-Based Splitting；支持按地理地域固定 Leaseholder 降跨洲延迟 | 原生支持全局有序扫描与跨 Range 强一致分布式事务 | 突发热点在自动分裂生效前的窗口期仍有延迟抖动；跨 Range 事务需走分布式提交协议 |
+| **Redis Cluster** [[16]](https://github.com/redis/redis/issues/2576) [[17]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/) | 固定 16,384 个逻辑槽位：`CRC16(key) mod 16384`；支持 `{hash_tag}` 强制多键同槽 | 无中心；每个节点在 Gossip 心跳头携带 2 KB 槽位位图（16,384 bit）；客户端缓存映射，错发时收 `MOVED` / `ASK` | 靠运维工具触发按槽位在线迁移（`MIGRATING` / `IMPORTING`），逐 Key 执行 `MIGRATE` 搬运 | 不支持；跨槽多键命令直接报 `CROSSSLOT` | 迁移大 Key 时主线程卡顿；集群逼近千节点时 Gossip 槽位与节点心跳带宽消耗显著 |
+| **Apache Cassandra** [[3]](https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html) [[5]](https://issues.apache.org/jira/browse/CASSANDRA-13701) | Murmur3 64 位哈希环 + Vnodes（4.0 起默认 `num_tokens = 16`，淘汰旧默认 256） | 去中心化 Gossip 传播 Token Ring 与副本拓扑；智能驱动按 Token-Aware 直连目标副本 | 新节点按确定性分配器认领令牌段，从邻居并行流式拉取数据 | 仅支持同一 Partition Key 内部按 Clustering Key 范围查询；跨分区无序 | 高 Vnodes 放大修复扇出与多机并发故障丢数风险；变更副本拓扑后需持续做反熵修复 |
+| **Amazon DynamoDB** [[18]](https://www.usenix.org/conference/atc22/presentation/elhemali) | 混合键：Partition Key 哈希定位物理分区，分区内按 Sort Key 维护有序 B-Tree | 独立 Request Router 层缓存高命中率分区路由表，异步订阅内部元数据服务并按需拉取 | 全自动按 10 GB 容量或读写吞吐阈值触发 Split for Heat；自适应容量动态借用突发配额 | 原生高效支持单 Partition Key 内的 Sort Key 范围查询；跨分区需并行 Scan | 单个热 Partition Key 仍受底层单分区硬件上限（约 1,000 WCU / 3,000 RCU）约束 |
+| **Google Maglev** [[8]](https://www.usenix.org/conference/nsdi16/technical-sessions/presentation/eisenbud) | 双哈希生成偏好排列，轮询填满素数长度 $`M`$（如 65537）查找表 | 每台转发机独立在本地由存活后端列表构建表；转发纯 $`O(1)`$ 数组寻址，配连接跟踪表 | 后端上下线时本地快速重算查找表，仅极少存量映射漂移，尽量保住 TCP 长连接 | 不适用（面向 L4 五元组数据包转发，无存储键值语义） | 后端集合频繁抖动时需重复 $`O(M \log M)`$ 建表；不适合直接承接有状态持久化存储 |
+| **TiKV / TiDB** [[13]](https://www.vldb.org/pvldb/vol13/p3072-huang.pdf) [[14]](https://tikv.org/deep-dive/key-value-engine/overview/) | 纯有序 Key-Range 切片（默认 96 MB/Region），底层 Multi-Raft 复制 | 独立控制面 PD（基于 etcd）维护全量 Region B-Tree 路由；客户端懒加载缓存 + `EpochNotMatch` 刷新 | 按大小、键数与实时热点自动 Split/Merge；自增热点靠 `SHARD_ROW_ID_BITS` 或 `AUTO_RANDOM` 打散 | 原生高效支持任意跨行范围扫描、前缀查询与分布式 SQL 二级索引 | 顺序递增写入天然击中尾部分片；路由缓存穿透与 PD 心跳规模需精细调优 |
+| **CockroachDB / Spanner** [[12]](https://research.google/pubs/spanner-googles-globally-distributed-database/) [[15]](https://www.cockroachlabs.com/docs/stable/architecture/distribution-layer) | 全局有序 Key-Range（CockroachDB 默认 512 MB/Range），配 Leaseholder 读主 | 无独立元数据集群：路由表本身存储在两级系统 Range（`meta1`/`meta2`）里自举寻址 | 基于大小与 QPS 自动触发 Load-Based Splitting；支持按地理地域固定 Leaseholder 降跨洲延迟 | 原生支持全局有序扫描与跨 Range 强一致分布式事务 | 突发热点在自动分裂生效前的窗口期仍有延迟抖动；跨 Range 事务需走分布式提交协议 |
 
 这张对照表背后藏着三个极有意思的源码级八卦，值得拆开细品：
 
@@ -286,26 +286,26 @@ Range 分片的思路就像图书馆整理一套 26 卷的百科全书：不再�
 
 这是面试与架构评审里最经典的灵魂发问。Redis Cluster 用 `CRC16(key)` 计算键的哈希值，而 `CRC16` 的输出明明是 16 位无符号整数（范围 0..65535），作者 Salvatore Sanfilippo（antirez）为什么非要多此一举再对 16384 取一次模？
 
-2015 年在 Redis 官方仓库 Issue #2576 里，antirez 亲自算了一笔极其硬核的网络协议账单 [[8]](https://github.com/redis/redis/issues/2576)：
+2015 年在 Redis 官方仓库 Issue #2576 里，antirez 亲自算了一笔极其硬核的网络协议账单 [[16]](https://github.com/redis/redis/issues/2576)：
 
 1. **心跳包体积硬约束**：Redis Cluster 没有独立元数据中心，节点之间靠 Gossip 协议每秒互发 `PING/PONG` 心跳（详见 [DIST-15](./15-gossip-membership.md)）。每个心跳包的消息头里必须塞进一个位图（Bitmap），用来宣告「这 16,384 个槽里哪些归我管」。如果用 65536 个槽，位图就要占 $`65536 / 8 = 8\text{ KB}`$；缩到 16384 个槽，位图直接砍成 2 KB。在每秒高频互发心跳的集群里，把基础协议头压在 2 KB 以内能省下极其可观的集群网络带宽。
-2. **集群规模上限与压缩收益**：受限于去中心化 Gossip 的收敛带宽，Redis Cluster 在设计目标上就不推荐单集群超过 1,000 个主节点 [[9]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)。对于 1,000 个以内的节点，16,384 个槽平均每节点也能分到十几到上百个槽，颗粒度已经足够做平滑均衡；而且当节点数较少时，槽位位图里大段连续为 0，在配置传播压缩时效率更高。
-3. **固定槽位带来的两层解耦**：用 `key -> 16384 fixed slots -> physical nodes` 两层映射代替动态哈希环，意味着无论未来怎么加减节点，一个键对应的槽号永远不变。运维迁移数据时只需把槽位 `S` 在源节点标为 `MIGRATING`、目标节点标为 `IMPORTING`；期间如果客户端打到老节点却发现键已搬走，老节点只回一次临时重定向 `ASK`（不改客户端持久缓存），等整槽搬完再切归属并回 `MOVED`（更新持久缓存）[[9]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)。
+2. **集群规模上限与压缩收益**：受限于去中心化 Gossip 的收敛带宽，Redis Cluster 在设计目标上就不推荐单集群超过 1,000 个主节点 [[17]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)。对于 1,000 个以内的节点，16,384 个槽平均每节点也能分到十几到上百个槽，颗粒度已经足够做平滑均衡；而且当节点数较少时，槽位位图里大段连续为 0，在配置传播压缩时效率更高。
+3. **固定槽位带来的两层解耦**：用 `key -> 16384 fixed slots -> physical nodes` 两层映射代替动态哈希环，意味着无论未来怎么加减节点，一个键对应的槽号永远不变。运维迁移数据时只需把槽位 `S` 在源节点标为 `MIGRATING`、目标节点标为 `IMPORTING`；期间如果客户端打到老节点却发现键已搬走，老节点只回一次临时重定向 `ASK`（不改客户端持久缓存），等整槽搬完再切归属并回 `MOVED`（更新持久缓存）[[17]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)。
 
 ### 细节二：Amazon DynamoDB 如何在十年演进里吃下「哈希与范围」两头红利？
 
-2022 年，AWS 团队在 USENIX ATC 发表了里程碑论文《Amazon DynamoDB: A Scalable, Predictably Performant, and Fully Managed NoSQL Database Service》[[13]](https://www.usenix.org/conference/atc22/presentation/elhemali)。与 2007 年那个无主最终一致的 Dynamo 相比，今天的云上 DynamoDB 早已脱胎换骨：底层用 Multi-Paxos 替代无主 Quorum，分片模型则巧妙站在了哈希与范围的黄金分割点上。
+2022 年，AWS 团队在 USENIX ATC 发表了里程碑论文《Amazon DynamoDB: A Scalable, Predictably Performant, and Fully Managed NoSQL Database Service》[[18]](https://www.usenix.org/conference/atc22/presentation/elhemali)。与 2007 年那个无主最终一致的 Dynamo 相比，今天的云上 DynamoDB 早已脱胎换骨：底层用 Multi-Paxos 替代无主 Quorum，分片模型则巧妙站在了哈希与范围的黄金分割点上。
 
 DynamoDB 的主键由两段组成：Partition Key（分区键）加可选的 Sort Key（排序键）。路由器对 Partition Key 做哈希来决定数据落进哪一个物理存储分区，而在每一个分区内部，所有共享同一 Partition Key 的记录严格按照 Sort Key 存入有序 B-Tree。
 
-这套混合模型几乎精准踩中了 80% 互联网在线业务的真实访问特征：对于电商订单表，用 `user_id` 做 Partition Key、用 `order_timestamp` 做 Sort Key，既保证了百万用户的写入均匀打散到全集群无尾部热点，又能让「查询某用户最近 30 天订单」在单分区内完成一次极速有序 Range Query，彻底免去全集群广播。更狠的是它的 Split for Heat（热点自动分裂）机制 [[13]](https://www.usenix.org/conference/atc22/presentation/elhemali)：早期版本只要某个分区容量超过 10 GB 才会分裂，而现代 DynamoDB 会持续监控每个分区的实时读写吞吐，哪怕一个分区里只存了 50 MB 数据，只要内部不同键的访问热到触发吞吐告警，后台就会自动挑出一个按吞吐权重平分的切分点把它拆成两个独立分区，并在毫秒级内由 Request Router 无感切换路由。
+这套混合模型几乎精准踩中了 80% 互联网在线业务的真实访问特征：对于电商订单表，用 `user_id` 做 Partition Key、用 `order_timestamp` 做 Sort Key，既保证了百万用户的写入均匀打散到全集群无尾部热点，又能让「查询某用户最近 30 天订单」在单分区内完成一次极速有序 Range Query，彻底免去全集群广播。更狠的是它的 Split for Heat（热点自动分裂）机制 [[18]](https://www.usenix.org/conference/atc22/presentation/elhemali)：早期版本只要某个分区容量超过 10 GB 才会分裂，而现代 DynamoDB 会持续监控每个分区的实时读写吞吐，哪怕一个分区里只存了 50 MB 数据，只要内部不同键的访问热到触发吞吐告警，后台就会自动挑出一个按吞吐权重平分的切分点把它拆成两个独立分区，并在毫秒级内由 Request Router 无感切换路由。
 
 ### 细节三：CockroachDB 自举元数据 vs TiKV 独立 PD
 
 同属纯 Key-Range + Multi-Raft 阵营，TiKV 与 CockroachDB 在「路由表本身放哪儿」这件事上走了两条不同架构路线：
 
-- **TiKV 选了专业分工**：由独立部署的 PD（Placement Driver）集群（底层跑 3 或 5 节点 etcd）统一在内存里维护全库所有 Region 的 B-Tree 路由表，同时兼任全局单调时间戳授时器（TSO）与副本负载均衡调度器 [[16]](https://www.vldb.org/pvldb/vol13/p3072-huang.pdf)。优点是控制面与数据面职责清晰，全局调度视野一目了然；代价是部署架构多了一套必须高可用的 PD 集群，且超大集群下 PD 单点 Leader 的心跳与路由查询压力需要做 Follower 分担与 Region 缓存优化。
-- **CockroachDB 选了递归自举**：架构里没有独立 PD 组件，每个节点都是完全对称的二进制进程 [[18]](https://www.cockroachlabs.com/docs/stable/architecture/distribution-layer)。全库所有用户 Range 的位置记录在系统级 `meta2` Range 里，而 `meta2` Range 自己的位置记录在唯一一个 `meta1` Range 里，最后 `meta1` 的位置通过 Gossip 全网广播给所有节点。查找任意一个用户键，最多只需要两跳元数据检索（且几乎全部命中节点本地 RangeDescriptor Cache），一条 `meta1 -> meta2` 两层索引就足以轻松寻址高达 PB 级乃至 EB 级的海量数据（在 512 MB 单 Range 规模下，两级索引理论容量超过 $`10^{18}`$ 字节）。
+- **TiKV 选了专业分工**：由独立部署的 PD（Placement Driver）集群（底层跑 3 或 5 节点 etcd）统一在内存里维护全库所有 Region 的 B-Tree 路由表，同时兼任全局单调时间戳授时器（TSO）与副本负载均衡调度器 [[13]](https://www.vldb.org/pvldb/vol13/p3072-huang.pdf)。优点是控制面与数据面职责清晰，全局调度视野一目了然；代价是部署架构多了一套必须高可用的 PD 集群，且超大集群下 PD 单点 Leader 的心跳与路由查询压力需要做 Follower 分担与 Region 缓存优化。
+- **CockroachDB 选了递归自举**：架构里没有独立 PD 组件，每个节点都是完全对称的二进制进程 [[15]](https://www.cockroachlabs.com/docs/stable/architecture/distribution-layer)。全库所有用户 Range 的位置记录在系统级 `meta2` Range 里，而 `meta2` Range 自己的位置记录在唯一一个 `meta1` Range 里，最后 `meta1` 的位置通过 Gossip 全网广播给所有节点。查找任意一个用户键，最多只需要两跳元数据检索（且几乎全部命中节点本地 RangeDescriptor Cache），一条 `meta1 -> meta2` 两层索引就足以轻松寻址高达 PB 级乃至 EB 级的海量数据（在 512 MB 单 Range 规模下，两级索引理论容量超过 $`10^{18}`$ 字节）。
 
 ---
 
@@ -419,37 +419,37 @@ $$\text{CV}_{\text{binomial}} = \frac{\sqrt{K \cdot p(1-p)}}{K \cdot p} = \sqrt{
 
 [2] Giuseppe DeCandia, Deniz Hastorun, Madan Jampani, Gunavardhan Kakulapati, Avinash Lakshman, Alex Pilchin, Swaminathan Sivasubramanian, Peter Vosshall, Werner Vogels, Dynamo: Amazon's Highly Available Key-value Store (SOSP 2007) [https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)
 
-[3] David G. Thaler, Chinya V. Ravishankar, Using Name-Based Mappings to Increase Hit Rates (IEEE/ACM Transactions on Networking, 1998) [https://ieeexplore.ieee.org/document/663936](https://ieeexplore.ieee.org/document/663936)
+[3] Apache Cassandra Documentation, Virtual Nodes (Vnodes) and Token Allocation [https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html](https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html)
 
-[4] John Lamping, Eric Veach, A Fast, Minimal Memory, Consistent Hash Algorithm (Google, 2014) [https://arxiv.org/abs/1406.2294](https://arxiv.org/abs/1406.2294)
+[4] Apache Cassandra JIRA, CASSANDRA-7032: Improve vnodes token allocation algorithm [https://issues.apache.org/jira/browse/CASSANDRA-7032](https://issues.apache.org/jira/browse/CASSANDRA-7032)
 
-[5] Vahab Mirrokni, Mikkel Thorup, Morteza Zadimoghaddam, Consistent Hashing with Bounded Loads (SODA 2018 / arXiv 2016) [https://arxiv.org/abs/1608.01350](https://arxiv.org/abs/1608.01350)
+[5] Apache Cassandra JIRA, CASSANDRA-13701: Reduce default num_tokens from 256 to 16 [https://issues.apache.org/jira/browse/CASSANDRA-13701](https://issues.apache.org/jira/browse/CASSANDRA-13701)
 
-[6] Andrew Rodland (Vimeo Engineering), Improving Load Balancing with a New Consistent-Hashing Algorithm [https://medium.com/vimeo-engineering-blog/improving-load-balancing-with-a-new-consistent-hashing-algorithm-9f1bd75709ed](https://medium.com/vimeo-engineering-blog/improving-load-balancing-with-a-new-consistent-hashing-algorithm-9f1bd75709ed)
+[6] David G. Thaler, Chinya V. Ravishankar, Using Name-Based Mappings to Increase Hit Rates (IEEE/ACM Transactions on Networking, 1998) [https://ieeexplore.ieee.org/document/663936](https://ieeexplore.ieee.org/document/663936)
 
-[7] Daniel E. Eisenbud, Cheng Yi, Carlo Contavalli, Cody Smith, Roman Kononov, Eric Mann-Hielscher, Ardas Cilingiroglu, Bin Cheyney, Wentao Shang, Jinnah Dylan Hosein, Maglev: A Fast and Reliable Software Network Load Balancer (USENIX NSDI 2016) [https://www.usenix.org/conference/nsdi16/technical-sessions/presentation/eisenbud](https://www.usenix.org/conference/nsdi16/technical-sessions/presentation/eisenbud)
+[7] John Lamping, Eric Veach, A Fast, Minimal Memory, Consistent Hash Algorithm (Google, 2014) [https://arxiv.org/abs/1406.2294](https://arxiv.org/abs/1406.2294)
 
-[8] Salvatore Sanfilippo (antirez), Redis Issue #2576: Why Redis Cluster uses 16384 hash slots [https://github.com/redis/redis/issues/2576](https://github.com/redis/redis/issues/2576)
+[8] Daniel E. Eisenbud, Cheng Yi, Carlo Contavalli, Cody Smith, Roman Kononov, Eric Mann-Hielscher, Ardas Cilingiroglu, Bin Cheyney, Wentao Shang, Jinnah Dylan Hosein, Maglev: A Fast and Reliable Software Network Load Balancer (USENIX NSDI 2016) [https://www.usenix.org/conference/nsdi16/technical-sessions/presentation/eisenbud](https://www.usenix.org/conference/nsdi16/technical-sessions/presentation/eisenbud)
 
-[9] Redis Documentation, Redis Cluster Specification [https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)
+[9] Vahab Mirrokni, Mikkel Thorup, Morteza Zadimoghaddam, Consistent Hashing with Bounded Loads (SODA 2018 / arXiv 2016) [https://arxiv.org/abs/1608.01350](https://arxiv.org/abs/1608.01350)
 
-[10] Apache Cassandra Documentation, Virtual Nodes (Vnodes) and Token Allocation [https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html](https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html)
+[10] Andrew Rodland (Vimeo Engineering), Improving Load Balancing with a New Consistent-Hashing Algorithm [https://medium.com/vimeo-engineering-blog/improving-load-balancing-with-a-new-consistent-hashing-algorithm-9f1bd75709ed](https://medium.com/vimeo-engineering-blog/improving-load-balancing-with-a-new-consistent-hashing-algorithm-9f1bd75709ed)
 
-[11] Apache Cassandra JIRA, CASSANDRA-7032: Improve vnodes token allocation algorithm [https://issues.apache.org/jira/browse/CASSANDRA-7032](https://issues.apache.org/jira/browse/CASSANDRA-7032)
+[11] Fay Chang, Jeffrey Dean, Sanjay Ghemawat, Wilson C. Hsieh, Deborah A. Wallach, Mike Burrows, Tushar Chandra, Andrew Fikes, Robert E. Gruber, Bigtable: A Distributed Storage System for Structured Data (OSDI 2006) [https://research.google/pubs/bigtable-a-distributed-storage-system-for-structured-data/](https://research.google/pubs/bigtable-a-distributed-storage-system-for-structured-data/)
 
-[12] Apache Cassandra JIRA, CASSANDRA-13701: Reduce default num_tokens from 256 to 16 [https://issues.apache.org/jira/browse/CASSANDRA-13701](https://issues.apache.org/jira/browse/CASSANDRA-13701)
+[12] James C. Corbett et al., Spanner: Google's Globally-Distributed Database (OSDI 2012) [https://research.google/pubs/spanner-googles-globally-distributed-database/](https://research.google/pubs/spanner-googles-globally-distributed-database/)
 
-[13] Mostafa Elhemali, Niall Gallagher, Nicholas Gordon, Joseph Idziorek, Richard Krog, Colin Lazier, Erben Mo, Akhilesh Mritunjai, Somu Perianayagam, Tim Rath, Sivasubramanian Sivasubramanian, James Sorenson III, Sroaj Sosothikul, Doug Terry, Akshat Vig, Amazon DynamoDB: A Scalable, Predictably Performant, and Fully Managed NoSQL Database Service (USENIX ATC 2022) [https://www.usenix.org/conference/atc22/presentation/elhemali](https://www.usenix.org/conference/atc22/presentation/elhemali)
+[13] Dongxu Huang, Qi Liu, Qiu Cui, Zhuhe Fang, Xiaoyu Ma, Fei Xu, Li Shen, Liu Tang, Yuxing Zhou, Menglong Huang, Wan Wei, Cong Liu, Jian Zhang, Jianjun Li, Xuelian Wu, Lingyu Song, Ruoxi Sun, Shuaipeng Yu, Lei Zhao, Nicholas Cameron, Liquan Pei, Xin Tang, TiDB: A Raft-based HTAP Database (PVLDB 2020) [https://www.vldb.org/pvldb/vol13/p3072-huang.pdf](https://www.vldb.org/pvldb/vol13/p3072-huang.pdf)
 
-[14] Fay Chang, Jeffrey Dean, Sanjay Ghemawat, Wilson C. Hsieh, Deborah A. Wallach, Mike Burrows, Tushar Chandra, Andrew Fikes, Robert E. Gruber, Bigtable: A Distributed Storage System for Structured Data (OSDI 2006) [https://research.google/pubs/bigtable-a-distributed-storage-system-for-structured-data/](https://research.google/pubs/bigtable-a-distributed-storage-system-for-structured-data/)
+[14] TiKV Documentation, Deep Dive: Key-Value Layer and Region Split/Merge [https://tikv.org/deep-dive/key-value-engine/overview/](https://tikv.org/deep-dive/key-value-engine/overview/)
 
-[15] James C. Corbett et al., Spanner: Google's Globally-Distributed Database (OSDI 2012) [https://research.google/pubs/spanner-googles-globally-distributed-database/](https://research.google/pubs/spanner-googles-globally-distributed-database/)
+[15] CockroachDB Documentation, Architecture: Distribution Layer (Ranges and Meta Ranges) [https://www.cockroachlabs.com/docs/stable/architecture/distribution-layer](https://www.cockroachlabs.com/docs/stable/architecture/distribution-layer)
 
-[16] Dongxu Huang, Qi Liu, Qiu Cui, Zhuhe Fang, Xiaoyu Ma, Fei Xu, Li Shen, Liu Tang, Yuxing Zhou, Menglong Huang, Wan Wei, Cong Liu, Jian Zhang, Jianjun Li, Xuelian Wu, Lingyu Song, Ruoxi Sun, Shuaipeng Yu, Lei Zhao, Nicholas Cameron, Liquan Pei, Xin Tang, TiDB: A Raft-based HTAP Database (PVLDB 2020) [https://www.vldb.org/pvldb/vol13/p3072-huang.pdf](https://www.vldb.org/pvldb/vol13/p3072-huang.pdf)
+[16] Salvatore Sanfilippo (antirez), Redis Issue #2576: Why Redis Cluster uses 16384 hash slots [https://github.com/redis/redis/issues/2576](https://github.com/redis/redis/issues/2576)
 
-[17] TiKV Documentation, Deep Dive: Key-Value Layer and Region Split/Merge [https://tikv.org/deep-dive/key-value-engine/overview/](https://tikv.org/deep-dive/key-value-engine/overview/)
+[17] Redis Documentation, Redis Cluster Specification [https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)
 
-[18] CockroachDB Documentation, Architecture: Distribution Layer (Ranges and Meta Ranges) [https://www.cockroachlabs.com/docs/stable/architecture/distribution-layer](https://www.cockroachlabs.com/docs/stable/architecture/distribution-layer)
+[18] Mostafa Elhemali, Niall Gallagher, Nicholas Gordon, Joseph Idziorek, Richard Krog, Colin Lazier, Erben Mo, Akhilesh Mritunjai, Somu Perianayagam, Tim Rath, Sivasubramanian Sivasubramanian, James Sorenson III, Sroaj Sosothikul, Doug Terry, Akshat Vig, Amazon DynamoDB: A Scalable, Predictably Performant, and Fully Managed NoSQL Database Service (USENIX ATC 2022) [https://www.usenix.org/conference/atc22/presentation/elhemali](https://www.usenix.org/conference/atc22/presentation/elhemali)
 
 [19] Martin Kleppmann, Designing Data-Intensive Applications (Chapter 6: Partitioning) [https://dataintensive.net/](https://dataintensive.net/)
 

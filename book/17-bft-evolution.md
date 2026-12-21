@@ -119,7 +119,7 @@ PBFT 将时间划分为递增的视图（View）$`v = 0, 1, 2, \dots`$，每视�
 2. 新主 $`p' = (v+1) \bmod N`$ 收集 $`2f+1`$ 份合法 `View-Change` 组成集合 `V`，按最高视图继承规则算出重提议集合 `O`，构造巨包 `⟨NEW-VIEW, v+1, V, O⟩` 广播给全网 $`N`$ 个副本。
 3. 之所以不能省略原件集合 `V`，是因为新主自己也可能是叛徒——不把全部 $`2f+1`$ 份原始证据摊开给全网核验，其他诚实副本就无法确认新主有没有偷偷藏匿已 `prepared` 的旧值。
 
-把复杂度算清楚（以单槽位计）：每份 `View-Change` 含 $`O(N)`$ 证明；`New-View` 打包 $`2f+1 = O(N)`$ 份 `View-Change`，单条消息体积膨胀至 $`O(N^2)`$；再一对多广播给 $`N`$ 个副本，单次切主总通信量直冲 $`O(N^3)`$（连续坏主超时甚至恶化至 $`O(N^4)`$）[[6]](https://pmg.csail.mit.edu/papers/osdi99.pdf) [[12]](https://arxiv.org/abs/1803.05069)。再加上静态成员名单约束，经典 PBFT 在 4 至 16 节点局域网里表现优秀，一旦迈过 20 节点门槛就会在网络抖动时迅速崩溃。
+把复杂度算清楚（以单槽位计）：每份 `View-Change` 含 $`O(N)`$ 证明；`New-View` 打包 $`2f+1 = O(N)`$ 份 `View-Change`，单条消息体积膨胀至 $`O(N^2)`$；再一对多广播给 $`N`$ 个副本，单次切主总通信量直冲 $`O(N^3)`$（连续坏主超时甚至恶化至 $`O(N^4)`$）[[6]](https://pmg.csail.mit.edu/papers/osdi99.pdf) [[8]](https://arxiv.org/abs/1803.05069)。再加上静态成员名单约束，经典 PBFT 在 4 至 16 节点局域网里表现优秀，一旦迈过 20 节点门槛就会在网络抖动时迅速崩溃。
 
 ---
 
@@ -127,33 +127,33 @@ PBFT 将时间划分为递增的视图（View）$`v = 0, 1, 2, \dots`$，每视�
 
 ### 1. 中本聪的 2008 范式分叉：打破准入壁垒的代价
 
-2008 年 10 月，中本聪发布的比特币白皮书在分布式共识坐标系里劈出了一条 PBFT 从未敢碰的岔路：废除预先已知的静态成员名单（Permissioned Membership）[[8]](https://bitcoin.org/bitcoin.pdf)。
+2008 年 10 月，中本聪发布的比特币白皮书在分布式共识坐标系里劈出了一条 PBFT 从未敢碰的岔路：废除预先已知的静态成员名单（Permissioned Membership）[[9]](https://bitcoin.org/bitcoin.pdf)。
 
-在经典 BFT 里，若允许陌生人零门槛注册节点，攻击者用一台笔记本起一万个虚拟机（女巫攻击，Sybil Attack）就能轻松拿下超过 $`1/3`$ 席位。中本聪改用物理世界难以伪造的稀缺资源——工作量证明（Proof-of-Work，PoW）哈希算力——抽奖决定出块权，并用「累积工作量最长的链胜出」替代显式法定人数投票 [[8]](https://bitcoin.org/bitcoin.pdf)。这场分叉换来了全球开放无许可与同步窗口下接近 $`< 50\%`$ 的算力容错，却付出了沉重工程代价：丧失确定性即时终局（只能靠等待后续区块让回滚概率指数衰减）、高昂电力开销以及个位数 TPS 吞吐。
+在经典 BFT 里，若允许陌生人零门槛注册节点，攻击者用一台笔记本起一万个虚拟机（女巫攻击，Sybil Attack）就能轻松拿下超过 $`1/3`$ 席位。中本聪改用物理世界难以伪造的稀缺资源——工作量证明（Proof-of-Work，PoW）哈希算力——抽奖决定出块权，并用「累积工作量最长的链胜出」替代显式法定人数投票 [[9]](https://bitcoin.org/bitcoin.pdf)。这场分叉换来了全球开放无许可与同步窗口下接近 $`< 50\%`$ 的算力容错，却付出了沉重工程代价：丧失确定性即时终局（只能靠等待后续区块让回滚概率指数衰减）、高昂电力开销以及个位数 TPS 吞吐。
 
 正因如此，工程界很快意识到：只要用权益质押（Proof-of-Stake，PoS）或机构准入 PKI 重新把抗女巫的「加权验证者名单」立起来，就能把经典 BFT 的确定性即时终局请回舞台。但这一次，新战场要求 BFT 支撑百级跨洲节点、高频轮换主节点、把切主压回线性，并把吞吐拉向十万级。2014 至 2024 年间，现代 BFT 完成了三次代际跃迁。
 
 ### 2. 第一代复活：Tendermint / CometBFT——轮转主节点与 Polka 锁定
 
-2014 至 2018 年，Jae Kwon、Ethan Buchman 与 Zarko Milosevic 推出 Tendermint（现演进为 CometBFT，支撑着 Cosmos 生态上百条应用链）[[9]](https://atrium.lib.uoguelph.ca/items/5459099e-67aa-4a23-83ae-d3471d8d8336) [[10]](https://arxiv.org/abs/1807.04938) [[11]](https://github.com/cometbft/cometbft)。它对经典 PBFT 动了三处干脆的手术：
+2014 至 2018 年，Jae Kwon、Ethan Buchman 与 Zarko Milosevic 推出 Tendermint（现演进为 CometBFT，支撑着 Cosmos 生态上百条应用链）[[10]](https://atrium.lib.uoguelph.ca/items/5459099e-67aa-4a23-83ae-d3471d8d8336) [[11]](https://arxiv.org/abs/1807.04938) [[12]](https://github.com/cometbft/cometbft)。它对经典 PBFT 动了三处干脆的手术：
 
-1. **把 View Change 揉进常规出块轮次**：取消长期固定主节点，改按质押权重做确定性轮询，每个高度甚至每轮都自动切换提议者（Proposer）。当前提议者失联或超时后，诚实节点直接对 `nil` 投票并顺滑滑入 `round + 1` 换下一任提议者，既消除了独立的 $`O(N^3)`$ `New-View` 巨包，也抑制了单主审查交易 [[10]](https://arxiv.org/abs/1807.04938)。
+1. **把 View Change 揉进常规出块轮次**：取消长期固定主节点，改按质押权重做确定性轮询，每个高度甚至每轮都自动切换提议者（Proposer）。当前提议者失联或超时后，诚实节点直接对 `nil` 投票并顺滑滑入 `round + 1` 换下一任提议者，既消除了独立的 $`O(N^3)`$ `New-View` 巨包，也抑制了单主审查交易 [[11]](https://arxiv.org/abs/1807.04938)。
 2. **两阶段 Gossip 投票与 Polka 锁定**：每轮提议者广播 `Proposal`，验证者经 P2P Gossip 互发 `Prevote`（对应 `Prepare`）与 `Precommit`（对应 `Commit`）。同一轮收集超 $`2/3`$ 权重的针对区块 $`B`$ 的 `Prevote` 即形成一个 `Polka`，节点随即将本地锁 `lockedValue` 锁在 $`B`$ 上并投 `Precommit(B)`；任何诚实节点收齐超 $`2/3`$ 权重 `Precommit(B)` 即刻达成单块确定性终局（通常 1 至 6 秒）。
-3. **补齐防活锁解锁规则与 ABCI 解耦**：初版 Tendermint 曾面临「节点锁死在旧块上、新提议者不知情引发僵持」的活锁漏洞；2018 年正式论文通过引入 `validValue`/`validRound` 并允许提议者附带更高轮次 Polka 证明解锁旧锁，在形式化证明上彻底完整链路活性 [[10]](https://arxiv.org/abs/1807.04938)。同时，它用 ABCI 接口把共识内核与应用层彻底解耦，任何语言编写的状态机都能直接挂载 [[11]](https://github.com/cometbft/cometbft)。
+3. **补齐防活锁解锁规则与 ABCI 解耦**：初版 Tendermint 曾面临「节点锁死在旧块上、新提议者不知情引发僵持」的活锁漏洞；2018 年正式论文通过引入 `validValue`/`validRound` 并允许提议者附带更高轮次 Polka 证明解锁旧锁，在形式化证明上彻底完整链路活性 [[11]](https://arxiv.org/abs/1807.04938)。同时，它用 ABCI 接口把共识内核与应用层彻底解耦，任何语言编写的状态机都能直接挂载 [[12]](https://github.com/cometbft/cometbft)。
 
 CometBFT 的主要局限也很清晰：全员 Gossip 投票依然是 $`O(N^2)`$，活跃验证者规模通常锁定在 100 至 200 台；且在无巨型切主证据包的前提下，换主环节依赖显式超时等待，无法做到完全由真实 RTT 驱动的乐观响应性（Optimistic Responsiveness）。
 
 ### 3. 第二代复活：HotStuff——多加一轮投票，反而把切主压回线性 O(N)
 
-2019 年，Maofan Yin、Dahlia Malkhi、Michael K. Reiter、Guy Golan Gueta 与 Ittai Abraham 在 ACM PODC 发表了里程碑论文 HotStuff [[12]](https://arxiv.org/abs/1803.05069)，旋即被 Libra/Diem 与后来的 Aptos 选为核心共识基础设施。
+2019 年，Maofan Yin、Dahlia Malkhi、Michael K. Reiter、Guy Golan Gueta 与 Ittai Abraham 在 ACM PODC 发表了里程碑论文 HotStuff [[8]](https://arxiv.org/abs/1803.05069)，旋即被 Libra/Diem 与后来的 Aptos 选为核心共识基础设施。
 
 HotStuff 给分布式算法设计上了一堂反直觉大课：**从两阶段改成三阶段，为什么反而让切主复杂度从 $`O(N^3)`$ 暴跌到线性 $`O(N)`$，还同时保住了乐观响应性？**
 
-第一招是星型拓扑与门限/聚合签名（BLS）。HotStuff 废除副本间全互联广播：每轮所有副本只把局部签名投票发给当前主节点（$`O(N)`$）；主节点收齐 $`2f+1`$ 票后聚合成一个固定字节长度的法定人数证书（Quorum Certificate，QC）再广播给全网（$`O(N)`$），单轮通信量直接从 $`O(N^2)`$ 压到 $`O(N)`$ [[12]](https://arxiv.org/abs/1803.05069)。
+第一招是星型拓扑与门限/聚合签名（BLS）。HotStuff 废除副本间全互联广播：每轮所有副本只把局部签名投票发给当前主节点（$`O(N)`$）；主节点收齐 $`2f+1`$ 票后聚合成一个固定字节长度的法定人数证书（Quorum Certificate，QC）再广播给全网（$`O(N)`$），单轮通信量直接从 $`O(N^2)`$ 压到 $`O(N)`$ [[8]](https://arxiv.org/abs/1803.05069)。
 
 ![HotStuff 星型拓扑与三阶段流水线：把视图切换砍回线性 O(N)](assets/17-bft-evolution/fig-04.svg)
 
-第二招才是灵魂——在 `Prepare` 与 `Commit` 之间插入 `Pre-Commit` 缓冲层。不妨反推：如果在两阶段协议里强套星型线性换主，副本一见到 `prepareQC(B)` 就必须立即加锁并投 `Commit`。一旦发生换主，若新主只想广播单个最高 `highQC`（保持 $`O(N)`$ 体积），某个已经锁在 `B` 上的慢副本见到较低的 `highQC` 绝不敢解锁——要证明「我没隐瞒更高的锁」，两阶段协议要么退回 PBFT 打包 $`2f+1`$ 份原件（$`O(N^2)/O(N^3)`$），要么在换主前死等最坏超时 $`\Delta`$ 牺牲乐观响应性 [[12]](https://arxiv.org/abs/1803.05069)。
+第二招才是灵魂——在 `Prepare` 与 `Commit` 之间插入 `Pre-Commit` 缓冲层。不妨反推：如果在两阶段协议里强套星型线性换主，副本一见到 `prepareQC(B)` 就必须立即加锁并投 `Commit`。一旦发生换主，若新主只想广播单个最高 `highQC`（保持 $`O(N)`$ 体积），某个已经锁在 `B` 上的慢副本见到较低的 `highQC` 绝不敢解锁——要证明「我没隐瞒更高的锁」，两阶段协议要么退回 PBFT 打包 $`2f+1`$ 份原件（$`O(N^2)/O(N^3)`$），要么在换主前死等最坏超时 $`\Delta`$ 牺牲乐观响应性 [[8]](https://arxiv.org/abs/1803.05069)。
 
 HotStuff 通过把「形成可继承证据」与「副本加锁」拆成两轮，一举解开死结：
 
@@ -162,7 +162,7 @@ HotStuff 通过把「形成可继承证据」与「副本加锁」拆成两轮�
 3. **第三轮 `Commit`**：副本直到看见 `precommitQC` 才真正加锁（`lockedQC = precommitQC`），并投 `Commit` 票；主节点聚合成 `commitQC`。
 4. **第四步 `Decide`**：主节点广播 `commitQC`，副本敲定执行。
 
-看看这层缓冲的精妙之处：只要有哪怕 1 个诚实副本锁在了 `precommitQC(B)` 上，就说明上一轮已有至少 $`f+1`$ 个诚实副本持有了 `prepareQC(B)`。视图切换时，每个副本只把本地最高的单个 `prepareQC` 塞进 `New-View` 发给新主（总计 $`O(N)`$）；新主收齐 $`2f+1`$ 份后，由鸽巢原理必然拿到至少不低于 `B` 视图号的 `prepareQC`，于是只挑出最高的单个定长 `highQC` 附在新提案里广播全网。诚实副本只需执行两行 `SafeNode` 检查——新提案延伸自我的 `lockedQC`，或新提案携带的 `highQC` 视图号严格高于我的 `lockedQC`——就能零风险投票，无需打包历史原件，也无需干等最坏超时 $`\Delta`$ [[12]](https://arxiv.org/abs/1803.05069)。
+看看这层缓冲的精妙之处：只要有哪怕 1 个诚实副本锁在了 `precommitQC(B)` 上，就说明上一轮已有至少 $`f+1`$ 个诚实副本持有了 `prepareQC(B)`。视图切换时，每个副本只把本地最高的单个 `prepareQC` 塞进 `New-View` 发给新主（总计 $`O(N)`$）；新主收齐 $`2f+1`$ 份后，由鸽巢原理必然拿到至少不低于 `B` 视图号的 `prepareQC`，于是只挑出最高的单个定长 `highQC` 附在新提案里广播全网。诚实副本只需执行两行 `SafeNode` 检查——新提案延伸自我的 `lockedQC`，或新提案携带的 `highQC` 视图号严格高于我的 `lockedQC`——就能零风险投票，无需打包历史原件，也无需干等最坏超时 $`\Delta`$ [[8]](https://arxiv.org/abs/1803.05069)。
 
 多出来的这一轮延迟怎么消化？第三招叫 Chained HotStuff（链式流水线）。既然四个阶段都是「带 QC 提案 -> 收票成新 QC」，干脆叠进连续区块的同一类投票里：区块 $`B_2`$ 携带 `QC(B_1)`，大家给 $`B_2`$ 投票即同步完成 $`B_2`$ 的 `Prepare` 与 $`B_1`$ 的 `Pre-Commit`；区块 $`B_3`$ 携带 `QC(B_2)` 锁死 $`B_1`$；连续三个直接相连的 QC（3-Chain）成型，队首 $`B_1`$ 立刻提交，且每个 View 都能无缝把票直接投给下一任主节点完成每块轮换。随后学术界与工业界继续打磨延迟：Gelashvili 等人的 Jolteon（FC 2022，落地于 AptosBFT）[[13]](https://arxiv.org/abs/2106.10362) 与 Malkhi、Nayak 的 HotStuff-2（2023）[[14]](https://eprint.iacr.org/2023/397) 证明，只要在极少数坏主超时的非正常切主路径上付出一次额外等待，99% 的正常稳态路径就能把 3-Chain 压缩回 2-Chain，砍掉三分之一提交延迟且死守线性切主。
 
@@ -170,12 +170,12 @@ HotStuff 通过把「形成可继承证据」与「副本加锁」拆成两轮�
 
 即便 HotStuff 把投票压到线性，跨洲百节点压测依然撞上了另一堵物理墙：单主节点的网卡出向带宽。若集群有 $`N = 100`$ 个节点、目标 100,000 TPS（每秒 50 MB 交易载荷），单主节点必须独自把 50 MB 载荷复制给其余 99 台机器——单机出向带宽瞬间飙至近 5 GB/s（40 Gbps），其余 99 台节点的上行网卡却在旁边闲置。
 
-2022 年，Danezis 等人在 EuroSys 发表 Narwhal and Tusk [[16]](https://arxiv.org/abs/2105.11827)，Spiegelman 等人在 ACM CCS 发表部分同步版 Bullshark [[17]](https://arxiv.org/abs/2201.05677)，把「把数据可靠广播给全网」与「给数据排定唯一顺序」彻底拆成两层：
+2022 年，Danezis 等人在 EuroSys 发表 Narwhal and Tusk [[15]](https://arxiv.org/abs/2105.11827)，Spiegelman 等人在 ACM CCS 发表部分同步版 Bullshark [[16]](https://arxiv.org/abs/2201.05677)，把「把数据可靠广播给全网」与「给数据排定唯一顺序」彻底拆成两层：
 
-1. **数据传播层（Narwhal Mempool）**：所有 $`N`$ 个验证者（每个验证者还可水平挂载多台 Worker）同时并发打包交易批次并可靠广播，凑齐 $`2f+1`$ 份可用性签名形成证书（Certificate）；下一轮每个新顶点显式引用上一轮至少 $`2f+1`$ 个证书的哈希指针，全网 $`N`$ 条上行带宽满载织出一张严密的因果有向无环图（DAG）[[16]](https://arxiv.org/abs/2105.11827)。
-2. **共识定序层（Tusk / Bullshark）**：一旦因果 DAG 在本地生长出来，排序层不再需要发送任何额外的共识投票消息。协议在每个偶数轮（Wave）指定一个确定性「锚点（Anchor）」顶点；只要本地观测到下一轮有至少 $`f+1`$ 个顶点直接指向该锚点，锚点及其整个因果历史子图就同步确定性提交，再按确定性拓扑排序展开成全局全序日志，跨洲 AWS 实测吞吐轻松突破 130,000 TPS [[16]](https://arxiv.org/abs/2105.11827) [[17]](https://arxiv.org/abs/2201.05677)。
+1. **数据传播层（Narwhal Mempool）**：所有 $`N`$ 个验证者（每个验证者还可水平挂载多台 Worker）同时并发打包交易批次并可靠广播，凑齐 $`2f+1`$ 份可用性签名形成证书（Certificate）；下一轮每个新顶点显式引用上一轮至少 $`2f+1`$ 个证书的哈希指针，全网 $`N`$ 条上行带宽满载织出一张严密的因果有向无环图（DAG）[[15]](https://arxiv.org/abs/2105.11827)。
+2. **共识定序层（Tusk / Bullshark）**：一旦因果 DAG 在本地生长出来，排序层不再需要发送任何额外的共识投票消息。协议在每个偶数轮（Wave）指定一个确定性「锚点（Anchor）」顶点；只要本地观测到下一轮有至少 $`f+1`$ 个顶点直接指向该锚点，锚点及其整个因果历史子图就同步确定性提交，再按确定性拓扑排序展开成全局全序日志，跨洲 AWS 实测吞吐轻松突破 130,000 TPS [[15]](https://arxiv.org/abs/2105.11827) [[16]](https://arxiv.org/abs/2201.05677)。
 
-初代认证型 DAG 每轮收集可用性证书仍需额外往返，端到端延迟约 6 轮消息（2 至 3 秒）。2024 年 Mysten Labs 在 ACM SOSP 发表 Mysticeti（落地于 Sui）[[18]](https://arxiv.org/abs/2310.14821)，直接去掉显式可用性证书做成无证书 DAG（Uncertified DAG）：各节点直接发块互相引用前序区块哈希，利用 DAG 自身的隐式引用链条同步完成防双签与投票，将提交延迟压到接近理论极限的 3 轮消息（跨洲约 500 毫秒级终局），把高吞吐与亚秒延迟合二为一 [[18]](https://arxiv.org/abs/2310.14821)。
+初代认证型 DAG 每轮收集可用性证书仍需额外往返，端到端延迟约 6 轮消息（2 至 3 秒）。2024 年 Mysten Labs 在 ACM SOSP 发表 Mysticeti（落地于 Sui）[[17]](https://arxiv.org/abs/2310.14821)，直接去掉显式可用性证书做成无证书 DAG（Uncertified DAG）：各节点直接发块互相引用前序区块哈希，利用 DAG 自身的隐式引用链条同步完成防双签与投票，将提交延迟压到接近理论极限的 3 轮消息（跨洲约 500 毫秒级终局），把高吞吐与亚秒延迟合二为一 [[17]](https://arxiv.org/abs/2310.14821)。
 
 ---
 
@@ -187,9 +187,9 @@ HotStuff 通过把「形成可继承证据」与「副本加锁」拆成两轮�
 
 - **确定性终局（PBFT / Tendermint / HotStuff / DAG-BFT）**：死守 CP（安全优先）。在线诚实节点不足 $`2f+1`$ 时果断停止敲定新块，绝不产生分叉双花；适合跨机构清算与强一致账本，但对大规模广域网分区的活性耐受弱于最长链。
 - **概率性终局（Nakamoto PoW）**：死守 AP（动态可用优先）。即便全球网络劈成东西两半，两侧照常各自延长链条；代价是连通后短链整段孤立回滚（Reorg），永远只能提供随确认深度指数衰减的概率安全。
-- **混合双层模型（Ethereum Gasper）**：以太坊在 2022 年转向权益证明后，面临「百万级验证者 + 和平期 BFT 终局 + 分区时不断块」的三重约束。Buterin 等人提出的 Gasper [[20]](https://arxiv.org/abs/2003.03052)——由 Neu、Tas 与 Tse 在 IEEE S&P 2021 形式化归纳为潮汐协议（Ebb-and-Flow Protocols）[[21]](https://arxiv.org/abs/2009.04987)——将共识拆成上下两层：
+- **混合双层模型（Ethereum Gasper）**：以太坊在 2022 年转向权益证明后，面临「百万级验证者 + 和平期 BFT 终局 + 分区时不断块」的三重约束。Buterin 等人提出的 Gasper [[18]](https://arxiv.org/abs/2003.03052)——由 Neu、Tas 与 Tse 在 IEEE S&P 2021 形式化归纳为潮汐协议（Ebb-and-Flow Protocols）[[19]](https://arxiv.org/abs/2009.04987)——将共识拆成上下两层：
   - **底层 LMD-GHOST（动态可用出块）**：按 12 秒一个 Slot、32 Slot 为一个 Epoch（6.4 分钟）推进，用随机抽签委员会与 Gossip 子网分层 BLS 聚合支撑百万级验证者；即便半数节点离线，在线侧依然按最重子树规则持续出块。
-  - **顶层 Casper FFG（BFT 经济终局）**：每逢 Epoch 检查点收集两轮超过 $`2/3`$ 总质押权重的投票（`Justified` -> `Finalized`），和平期约 2 个 Epoch（约 12.8 分钟）铸造不可逆 BFT 终局。一旦超过 $`1/3`$ 节点共谋双签打破终局，协议依据可验证签名证据直接没收其质押资产（Slashing）；若超过 $`1/3`$ 节点长期离线导致无法终局，则启动闲置泄压（Inactivity Leak），按二次方加速扣除离线者权重，直到在线权重重新跨过 $`2/3`$ 强行重启终局引擎 [[20]](https://arxiv.org/abs/2003.03052) [[21]](https://arxiv.org/abs/2009.04987)。
+  - **顶层 Casper FFG（BFT 经济终局）**：每逢 Epoch 检查点收集两轮超过 $`2/3`$ 总质押权重的投票（`Justified` -> `Finalized`），和平期约 2 个 Epoch（约 12.8 分钟）铸造不可逆 BFT 终局。一旦超过 $`1/3`$ 节点共谋双签打破终局，协议依据可验证签名证据直接没收其质押资产（Slashing）；若超过 $`1/3`$ 节点长期离线导致无法终局，则启动闲置泄压（Inactivity Leak），按二次方加速扣除离线者权重，直到在线权重重新跨过 $`2/3`$ 强行重启终局引擎 [[18]](https://arxiv.org/abs/2003.03052) [[19]](https://arxiv.org/abs/2009.04987)。
 
 Gasper 并未突破 CAP 定理，而是把选择权分层交给了客户端：小额交互采信 LMD-GHOST 快速确认，大额清算则死等 Casper FFG 终局钢印。
 
@@ -204,17 +204,17 @@ Gasper 并未突破 CAP 定理，而是把选择权分层交给了客户端：�
 | 协议 / 代表系统 | 稳态 / 切主复杂度 | 通信拓扑与签名机制 | 典型验证者规模 | 终局语义与延迟 | 核心架构改造 | 典型工程代价与失效边界 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **PBFT**（Castro-Liskov / BFS）[[6]](https://pmg.csail.mit.edu/papers/osdi99.pdf) | $`O(N^2)`$ / $`O(N^3)`$ | 全互联 Mesh；正常路径对称 MAC，切主用公钥/认证器 | $`4 \sim 20`$ | 确定性即时终局（2 轮投票，局域网毫秒级） | 首次在部分同步下实用化 BFT；引入检查点垃圾回收与水位线防内存攻击 | 节点数稍大即触发切主风暴；静态成员名单，不适合频繁扩缩容 |
-| **Tendermint / CometBFT**（Cosmos 生态）[[10]](https://arxiv.org/abs/1807.04938) [[11]](https://github.com/cometbft/cometbft) | $`O(N^2)`$ / $`O(N^2)`$ | P2P Gossip 广播 `Prevote` / `Precommit`；Ed25519 签名 | $`50 \sim 200`$ | 单块确定性即时终局（跨洲 $`1 \sim 6\text{ s}`$） | 按权益权重逐块轮转提议者消除独立 View Change；ABCI 解耦应用状态机 | 全员 Gossip 带宽随 $`N^2`$ 攀升；超 $`1/3`$ 验证者离线整链立刻停块 |
-| **HotStuff / Jolteon**（Diem / AptosBFT）[[12]](https://arxiv.org/abs/1803.05069) [[13]](https://arxiv.org/abs/2106.10362) [[15]](https://github.com/aptos-labs/aptos-core) | $`O(N)`$ / $`O(N)`$ | 星型主节点收集 + BLS 聚合签名压成定长 QC | $`100 \sim 300`$ | 3-Chain（Jolteon 缩至 2-Chain）亚秒至秒级确定性终局 | 加 `Pre-Commit` 换线性切主；Aptos 叠加信誉选主、Pacemaker 与 Quorum Store | 星型主节点易成瞬时带宽热点；BLS 验签 CPU 常数因子高于对称 MAC |
-| **Narwhal-Bullshark / Mysticeti**（Sui DAG-BFT）[[16]](https://arxiv.org/abs/2105.11827) [[18]](https://arxiv.org/abs/2310.14821) | 数据并发 $`O(N)`$ / 排序零额外消息 | 全员并发织出因果 DAG；Mysticeti 去掉显式可用性证书 | $`100 \sim 200`$ | 确定性终局；Mysticeti 压至 3 轮消息（约 $`500\text{ ms}`$） | 数据传播与共识定序彻底拆家；Sui 将无共享冲突对象走快速路径绕过全序共识 | DAG 内存与垃圾回收实现复杂度远高于链式 BFT；异步垃圾收集需严密水位控制 |
-| **Hyperledger Fabric**（Linux Foundation 联盟链）[[19]](https://arxiv.org/abs/1801.10228) | 排序层 CFT $`O(N)`$（v3.0 可选 SmartBFT） | 背书节点模拟执行签名 + 独立排序集群 + 节点本地验证 | 组织数通常 $`3 \sim 50`$ | 通道内确定性终局（亚秒至秒级） | 跳出传统「先排序后执行」，首创执行-排序-验证（EOV）三段式架构 | 热点键并发写会触发高 MVCC 版本冲突回滚率；排序层默认仅防崩溃不防作恶 |
-| **Ethereum Gasper**（LMD-GHOST + Casper FFG）[[20]](https://arxiv.org/abs/2003.03052) [[21]](https://arxiv.org/abs/2009.04987) | 委员会抽签 + Gossip 子网分层 BLS 聚合 | 每 32 Slot 为一 Epoch，随机抽签委员会并行签名 | 百万级验证者（$`> 10^6`$） | 12 s 动态出块 + 2 Epoch（约 12.8 min）BFT 经济终局 | 分离动态可用层（LMD-GHOST）与 BFT 终局层（Casper FFG），配罚没与闲置泄压 | 终局等待较长；两层交互存在复杂重组攻击面，协议规格与客户端工程体量庞大 |
+| **Tendermint / CometBFT**（Cosmos 生态）[[11]](https://arxiv.org/abs/1807.04938) [[12]](https://github.com/cometbft/cometbft) | $`O(N^2)`$ / $`O(N^2)`$ | P2P Gossip 广播 `Prevote` / `Precommit`；Ed25519 签名 | $`50 \sim 200`$ | 单块确定性即时终局（跨洲 $`1 \sim 6\text{ s}`$） | 按权益权重逐块轮转提议者消除独立 View Change；ABCI 解耦应用状态机 | 全员 Gossip 带宽随 $`N^2`$ 攀升；超 $`1/3`$ 验证者离线整链立刻停块 |
+| **HotStuff / Jolteon**（Diem / AptosBFT）[[8]](https://arxiv.org/abs/1803.05069) [[13]](https://arxiv.org/abs/2106.10362) [[20]](https://github.com/aptos-labs/aptos-core) | $`O(N)`$ / $`O(N)`$ | 星型主节点收集 + BLS 聚合签名压成定长 QC | $`100 \sim 300`$ | 3-Chain（Jolteon 缩至 2-Chain）亚秒至秒级确定性终局 | 加 `Pre-Commit` 换线性切主；Aptos 叠加信誉选主、Pacemaker 与 Quorum Store | 星型主节点易成瞬时带宽热点；BLS 验签 CPU 常数因子高于对称 MAC |
+| **Narwhal-Bullshark / Mysticeti**（Sui DAG-BFT）[[15]](https://arxiv.org/abs/2105.11827) [[17]](https://arxiv.org/abs/2310.14821) | 数据并发 $`O(N)`$ / 排序零额外消息 | 全员并发织出因果 DAG；Mysticeti 去掉显式可用性证书 | $`100 \sim 200`$ | 确定性终局；Mysticeti 压至 3 轮消息（约 $`500\text{ ms}`$） | 数据传播与共识定序彻底拆家；Sui 将无共享冲突对象走快速路径绕过全序共识 | DAG 内存与垃圾回收实现复杂度远高于链式 BFT；异步垃圾收集需严密水位控制 |
+| **Hyperledger Fabric**（Linux Foundation 联盟链）[[21]](https://arxiv.org/abs/1801.10228) | 排序层 CFT $`O(N)`$（v3.0 可选 SmartBFT） | 背书节点模拟执行签名 + 独立排序集群 + 节点本地验证 | 组织数通常 $`3 \sim 50`$ | 通道内确定性终局（亚秒至秒级） | 跳出传统「先排序后执行」，首创执行-排序-验证（EOV）三段式架构 | 热点键并发写会触发高 MVCC 版本冲突回滚率；排序层默认仅防崩溃不防作恶 |
+| **Ethereum Gasper**（LMD-GHOST + Casper FFG）[[18]](https://arxiv.org/abs/2003.03052) [[19]](https://arxiv.org/abs/2009.04987) | 委员会抽签 + Gossip 子网分层 BLS 聚合 | 每 32 Slot 为一 Epoch，随机抽签委员会并行签名 | 百万级验证者（$`> 10^6`$） | 12 s 动态出块 + 2 Epoch（约 12.8 min）BFT 经济终局 | 分离动态可用层（LMD-GHOST）与 BFT 终局层（Casper FFG），配罚没与闲置泄压 | 终局等待较长；两层交互存在复杂重组攻击面，协议规格与客户端工程体量庞大 |
 
 ### 1. Hyperledger Fabric 的反套路：执行-排序-验证（EOV）
 
 传统复制状态机默认「先排序、后执行（Order-Execute）」，每个节点按序重跑全部合约。这在跨机构联盟里撞上三堵墙：通用语言（Go/Java）里的非确定性操作（时间戳、随机迭代）直接撕裂共识；全网串行重跑拖垮吞吐；商业隐私难以在同链竞争对手间隔离。
 
-EuroSys 2018 的 Hyperledger Fabric 反其道而行之，将流水线改造成执行-排序-验证（Execute-Order-Validate，EOV）[[19]](https://arxiv.org/abs/1801.10228)：
+EuroSys 2018 的 Hyperledger Fabric 反其道而行之，将流水线改造成执行-排序-验证（Execute-Order-Validate，EOV）[[21]](https://arxiv.org/abs/1801.10228)：
 
 1. **执行（Execute / Endorse）**：客户端仅向策略指定的背书节点（Endorsing Peers）发起模拟执行，拿到带签名的读写集（RW-Set）。即使合约内部调用了外部接口或随机数，只要背书各方签字认可最终读写集，结果便已锁定。
 2. **排序（Order）**：攒齐多方背书签名后交由排序服务（Ordering Service）统一打包定序。既然跨组织防作弊已被背书策略锁死，排序层无需碰业务语义，默认直接跑轻量级 `etcd/raft`（CFT），仅在强对抗场景按需启用 SmartBFT。
@@ -222,7 +222,7 @@ EuroSys 2018 的 Hyperledger Fabric 反其道而行之，将流水线改造成�
 
 ### 2. AptosBFT、CometBFT 与生产部署里的「双活热备」禁区
 
-在同源现代 BFT 里，各家补丁同样直指线上痛点：AptosBFT（`aptos-labs/aptos-core`）在 Jolteon 两链骨架上叠加了 Pacemaker 起搏器（靠超时证书 TC 快速对齐轮次）、链上信誉选主（降低慢节点/离线节点轮值概率）以及吸收 Narwhal 思想的 Quorum Store（剥离批次数据广播与共识提案）[[13]](https://arxiv.org/abs/2106.10362) [[15]](https://github.com/aptos-labs/aptos-core)；CometBFT 则借 ABCI++ 的 `VoteExtensions` 让验证者在共识投票里顺带承载预言机数据与跨链证明 [[11]](https://github.com/cometbft/cometbft)。
+在同源现代 BFT 里，各家补丁同样直指线上痛点：AptosBFT（`aptos-labs/aptos-core`）在 Jolteon 两链骨架上叠加了 Pacemaker 起搏器（靠超时证书 TC 快速对齐轮次）、链上信誉选主（降低慢节点/离线节点轮值概率）以及吸收 Narwhal 思想的 Quorum Store（剥离批次数据广播与共识提案）[[13]](https://arxiv.org/abs/2106.10362) [[20]](https://github.com/aptos-labs/aptos-core)；CometBFT 则借 ABCI++ 的 `VoteExtensions` 让验证者在共识投票里顺带承载预言机数据与跨链证明 [[12]](https://github.com/cometbft/cometbft)。
 
 最后必须点破一个 CFT 工程师转向 BFT 时最容易踩爆的运维反差：在 Raft / Paxos 集群里，哪怕主备切换脚本因心跳抖动短暂拉起两个重叠进程，任期号和日志匹配机制也能安全备用保障。但在带罚没机制的 BFT 验证者节点上，绝对禁止裸配双活热备（【示意】反例：两台机器共享同一把验证者签名私钥，一旦心跳误判同时拉起，在同一高度同一轮次对先后看到的两个区块分别签字，在协议眼里完全等同于蓄意双签叛徒，瞬间触发 Slashing 没收保证金并踢出集群）。生产级 BFT 验证者必须依赖带持久化防双签高水位锁的远程签名机（HSM/KMS），在物理层死守「同一高度同轮绝不二签」。
 
@@ -293,10 +293,10 @@ python3 tools/sim.py bft
 2. **第二问：跨信任域后，参与方是身份准入受控的联盟，还是开放无许可网络？**
    由已知商业机构、银行或审计方共同维护账本时，走 PKI 许可联盟路线即可，免去复杂的开放抗女巫与代币激励设计。
 3. **第三问：许可联盟的核心诉求是商业多方背书与隐私隔离，还是高频低延迟定序？**
-   - 偏重多方背书策略、商业通道隐私与通用语言合约：选 Hyperledger Fabric（EOV 模式）[[19]](https://arxiv.org/abs/1801.10228)，排序层按对抗烈度在 Raft 与 SmartBFT 间切换。
-   - 偏重公开可验证的高频定序与即时终局（数十至两百节点）：模块化稳健生态选 CometBFT [[11]](https://github.com/cometbft/cometbft)；高频轮转主节点与线性切主选 HotStuff / Jolteon 范式 [[12]](https://arxiv.org/abs/1803.05069) [[13]](https://arxiv.org/abs/2106.10362)；目标直指十万级 TPS 选 Narwhal-Bullshark / Mysticeti 等 DAG-BFT 范式 [[16]](https://arxiv.org/abs/2105.11827) [[18]](https://arxiv.org/abs/2310.14821)。
+   - 偏重多方背书策略、商业通道隐私与通用语言合约：选 Hyperledger Fabric（EOV 模式）[[21]](https://arxiv.org/abs/1801.10228)，排序层按对抗烈度在 Raft 与 SmartBFT 间切换。
+   - 偏重公开可验证的高频定序与即时终局（数十至两百节点）：模块化稳健生态选 CometBFT [[12]](https://github.com/cometbft/cometbft)；高频轮转主节点与线性切主选 HotStuff / Jolteon 范式 [[8]](https://arxiv.org/abs/1803.05069) [[13]](https://arxiv.org/abs/2106.10362)；目标直指十万级 TPS 选 Narwhal-Bullshark / Mysticeti 等 DAG-BFT 范式 [[15]](https://arxiv.org/abs/2105.11827) [[17]](https://arxiv.org/abs/2310.14821)。
 4. **第四问：开放无许可网络里，你要百万级去中心化，还是亚秒至秒级确定性终局？**
-   - 优先去中心化规模与极端分区不断块：参考 Ethereum Gasper（LMD-GHOST + Casper FFG）双层混合架构 [[20]](https://arxiv.org/abs/2003.03052)。
+   - 优先去中心化规模与极端分区不断块：参考 Ethereum Gasper（LMD-GHOST + Casper FFG）双层混合架构 [[18]](https://arxiv.org/abs/2003.03052)。
    - 优先极速终局与高吞吐交互体验：用权益质押筛选百级活跃验证者委员会，叠加线性 BFT 或 DAG-BFT 并配罚没机制。
 
 收尾留三条选型反模式（Anti-Patterns）：
@@ -325,33 +325,33 @@ python3 tools/sim.py bft
 
 [7] Miguel Castro, Barbara Liskov, Practical Byzantine Fault Tolerance and Proactive Recovery (ACM TOCS 2002) [https://pmg.csail.mit.edu/papers/bft-tocs.pdf](https://pmg.csail.mit.edu/papers/bft-tocs.pdf)
 
-[8] Satoshi Nakamoto, Bitcoin: A Peer-to-Peer Electronic Cash System (2008) [https://bitcoin.org/bitcoin.pdf](https://bitcoin.org/bitcoin.pdf)
+[8] Maofan Yin, Dahlia Malkhi, Michael K. Reiter, Guy Golan Gueta, Ittai Abraham, HotStuff: BFT Consensus with Linearity and Responsiveness (ACM PODC 2019 / arXiv:1803.05069) [https://arxiv.org/abs/1803.05069](https://arxiv.org/abs/1803.05069)
 
-[9] Ethan Buchman, Tendermint: Byzantine Fault Tolerance in the Age of Blockchains (M.Sc. Thesis, 2016) [https://atrium.lib.uoguelph.ca/items/5459099e-67aa-4a23-83ae-d3471d8d8336](https://atrium.lib.uoguelph.ca/items/5459099e-67aa-4a23-83ae-d3471d8d8336)
+[9] Satoshi Nakamoto, Bitcoin: A Peer-to-Peer Electronic Cash System (2008) [https://bitcoin.org/bitcoin.pdf](https://bitcoin.org/bitcoin.pdf)
 
-[10] Ethan Buchman, Jae Kwon, Zarko Milosevic, The latest gossip on BFT consensus (arXiv:1807.04938) [https://arxiv.org/abs/1807.04938](https://arxiv.org/abs/1807.04938)
+[10] Ethan Buchman, Tendermint: Byzantine Fault Tolerance in the Age of Blockchains (M.Sc. Thesis, 2016) [https://atrium.lib.uoguelph.ca/items/5459099e-67aa-4a23-83ae-d3471d8d8336](https://atrium.lib.uoguelph.ca/items/5459099e-67aa-4a23-83ae-d3471d8d8336)
 
-[11] CometBFT Authors, cometbft/cometbft: A distributed, Byzantine fault-tolerant, deterministic state machine replication engine [https://github.com/cometbft/cometbft](https://github.com/cometbft/cometbft)
+[11] Ethan Buchman, Jae Kwon, Zarko Milosevic, The latest gossip on BFT consensus (arXiv:1807.04938) [https://arxiv.org/abs/1807.04938](https://arxiv.org/abs/1807.04938)
 
-[12] Maofan Yin, Dahlia Malkhi, Michael K. Reiter, Guy Golan Gueta, Ittai Abraham, HotStuff: BFT Consensus with Linearity and Responsiveness (ACM PODC 2019 / arXiv:1803.05069) [https://arxiv.org/abs/1803.05069](https://arxiv.org/abs/1803.05069)
+[12] CometBFT Authors, cometbft/cometbft: A distributed, Byzantine fault-tolerant, deterministic state machine replication engine [https://github.com/cometbft/cometbft](https://github.com/cometbft/cometbft)
 
 [13] Rati Gelashvili, Lefteris Kokoris-Kogias, Alberto Sonnino, Alexander Spiegelman, Zhuolun Xiang, Jolteon and Ditto: Network-Adaptive Efficient Consensus with Asynchronous Fallback (FC 2022 / arXiv:2106.10362) [https://arxiv.org/abs/2106.10362](https://arxiv.org/abs/2106.10362)
 
 [14] Dahlia Malkhi, Kartik Nayak, HotStuff-2: Optimal Two-Phase Responsive BFT (IACR ePrint 2023/397) [https://eprint.iacr.org/2023/397](https://eprint.iacr.org/2023/397)
 
-[15] Aptos Labs, aptos-labs/aptos-core: AptosBFT and Quorum Store implementation [https://github.com/aptos-labs/aptos-core](https://github.com/aptos-labs/aptos-core)
+[15] George Danezis, Lefteris Kokoris-Kogias, Alberto Sonnino, Alexander Spiegelman, Narwhal and Tusk: A DAG-based Mempool and Efficient BFT Consensus (EuroSys 2022 / arXiv:2105.11827) [https://arxiv.org/abs/2105.11827](https://arxiv.org/abs/2105.11827)
 
-[16] George Danezis, Lefteris Kokoris-Kogias, Alberto Sonnino, Alexander Spiegelman, Narwhal and Tusk: A DAG-based Mempool and Efficient BFT Consensus (EuroSys 2022 / arXiv:2105.11827) [https://arxiv.org/abs/2105.11827](https://arxiv.org/abs/2105.11827)
+[16] Alexander Spiegelman, Neil Giridharan, Alberto Sonnino, Lefteris Kokoris-Kogias, Bullshark: DAG BFT Protocols Made Practical (ACM CCS 2022 / arXiv:2201.05677) [https://arxiv.org/abs/2201.05677](https://arxiv.org/abs/2201.05677)
 
-[17] Alexander Spiegelman, Neil Giridharan, Alberto Sonnino, Lefteris Kokoris-Kogias, Bullshark: DAG BFT Protocols Made Practical (ACM CCS 2022 / arXiv:2201.05677) [https://arxiv.org/abs/2201.05677](https://arxiv.org/abs/2201.05677)
+[17] Kushal Babel, Andrey Chursin, George Danezis, Anastasios Kichidis, Lefteris Kokoris-Kogias, Arun Koshy, Alberto Sonnino, Mingwei Tian, Mysticeti: Reaching the Latency Limits with Uncertified DAGs (ACM SOSP 2024 / arXiv:2310.14821) [https://arxiv.org/abs/2310.14821](https://arxiv.org/abs/2310.14821)
 
-[18] Kushal Babel, Andrey Chursin, George Danezis, Anastasios Kichidis, Lefteris Kokoris-Kogias, Arun Koshy, Alberto Sonnino, Mingwei Tian, Mysticeti: Reaching the Latency Limits with Uncertified DAGs (ACM SOSP 2024 / arXiv:2310.14821) [https://arxiv.org/abs/2310.14821](https://arxiv.org/abs/2310.14821)
+[18] Vitalik Buterin, Diego Hernandez, Thor Kamphefner, Khiem Pham, Zhi Qiao, Danny Ryan, Juhyeok Sin, Ying Wang, Yan X Zhang, Combining GHOST and Casper (arXiv:2003.03052) [https://arxiv.org/abs/2003.03052](https://arxiv.org/abs/2003.03052)
 
-[19] Elli Androulaki et al., Hyperledger Fabric: A Distributed Operating System for Permissioned Blockchains (EuroSys 2018 / arXiv:1801.10228) [https://arxiv.org/abs/1801.10228](https://arxiv.org/abs/1801.10228)
+[19] Joachim Neu, Ertem Nusret Tas, David Tse, Ebb-and-Flow Protocols: A Resolution of the Availability-Finality Dilemma (IEEE S&P 2021 / arXiv:2009.04987) [https://arxiv.org/abs/2009.04987](https://arxiv.org/abs/2009.04987)
 
-[20] Vitalik Buterin, Diego Hernandez, Thor Kamphefner, Khiem Pham, Zhi Qiao, Danny Ryan, Juhyeok Sin, Ying Wang, Yan X Zhang, Combining GHOST and Casper (arXiv:2003.03052) [https://arxiv.org/abs/2003.03052](https://arxiv.org/abs/2003.03052)
+[20] Aptos Labs, aptos-labs/aptos-core: AptosBFT and Quorum Store implementation [https://github.com/aptos-labs/aptos-core](https://github.com/aptos-labs/aptos-core)
 
-[21] Joachim Neu, Ertem Nusret Tas, David Tse, Ebb-and-Flow Protocols: A Resolution of the Availability-Finality Dilemma (IEEE S&P 2021 / arXiv:2009.04987) [https://arxiv.org/abs/2009.04987](https://arxiv.org/abs/2009.04987)
+[21] Elli Androulaki et al., Hyperledger Fabric: A Distributed Operating System for Permissioned Blockchains (EuroSys 2018 / arXiv:1801.10228) [https://arxiv.org/abs/1801.10228](https://arxiv.org/abs/1801.10228)
 
 ---
 

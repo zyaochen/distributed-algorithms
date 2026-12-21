@@ -6,9 +6,9 @@
 
 - **共识协议守住了安全性（Safety），却对排队论引发的活性雪崩束手无策**：经典分布式算法证明的是「永不返回错误状态」，但只要真实服务靠近容量拐点且内部暗藏正反馈工作放大器，即便协议零 Bug，一次转瞬即逝的扰动也能将整个集群推入无法自愈的降解稳态 [[1]](https://doi.org/10.1145/3458336.3465286) [[2]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)。
 - **亚稳态故障（Metastable Failure）遵循「脆弱态 → 触发器 → 自维持回路」三段式力学**：系统在正常水位下表面全绿，却潜伏着重试风暴、缓存击穿、连接重建或 GC 塌陷等工作放大器；一旦瞬时触发器把延迟顶过超时线，放大后的有效负载仍超过降解容量，触发器退去后系统照样锁死在降解盆地 [[1]](https://doi.org/10.1145/3458336.3465286) [[2]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)。
-- **控制论与组合隔离四件套从四个切面掐断正反馈**：P2C + Peak EWMA 微秒级绕开亚健康慢节点 [[10]](https://doi.org/10.1109/71.963420) [[17]](https://twitter.github.io/finagle/guide/Clients.html)；Shuffle Sharding 用组合爆炸把单租户毒流量的全局爆炸半径压至近零 [[4]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/)；CoDel 盯驻留时间配合 LIFO 保活新鲜请求、速弃死包 [[9]](https://doi.org/10.1145/2208917.2209336)；基于 Little's Law 的 Vegas / Gradient2 自适应并发限制叠加 ≤10% Retry Budget 与 Full Jitter 退避在源头断环 [[3]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) [[11]](https://doi.org/10.1287/opre.9.3.383) [[14]](https://github.com/Netflix/concurrency-limits)。
+- **控制论与组合隔离四件套从四个切面掐断正反馈**：P2C + Peak EWMA 微秒级绕开亚健康慢节点 [[3]](https://doi.org/10.1109/71.963420) [[4]](https://twitter.github.io/finagle/guide/Clients.html)；Shuffle Sharding 用组合爆炸把单租户毒流量的全局爆炸半径压至近零 [[5]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/)；CoDel 盯驻留时间配合 LIFO 保活新鲜请求、速弃死包 [[6]](https://doi.org/10.1145/2208917.2209336)；基于 Little's Law 的 Vegas / Gradient2 自适应并发限制叠加 ≤10% Retry Budget 与 Full Jitter 退避在源头断环 [[7]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) [[8]](https://doi.org/10.1287/opre.9.3.383) [[9]](https://github.com/Netflix/concurrency-limits)。
 - **单纯扩容买机器治不好亚稳态，必须靠完整链路卸载与源头节流**：加 30% 硬件冗余只是把悬崖略微右推，无法消灭正反馈环；在 `tools/sim.py metastable` 仿真中，无保护集群受 15 tick 尖峰触发后在 tick 120 队列堆积到 11,987.8 且永不自愈（`recovered_tick: null`），而启用自适应并发限制与 10% Retry Budget 后系统在 tick 35 便彻底恢复归零。
-- **五大工业体系在各自层级拼出了互补防线**：AWS 把 Shuffle Sharding 与 Full Jitter 做到极致 [[4]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/) [[6]](https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/)，Netflix 将 Vegas / Gradient2 搬进微服务并发控制 [[14]](https://github.com/Netflix/concurrency-limits)，Google SRE 用客户端节流把 503 拒单成本挡在门外 [[7]](https://sre.google/sre-book/handling-overload/) [[8]](https://sre.google/sre-book/addressing-cascading-failures/)，Meta 用亚稳态框架与自适应 LIFO CoDel 治理缓存与 RPC [[1]](https://doi.org/10.1145/3458336.3465286)，Envoy / Finagle 把 P2C Peak EWMA 与 Retry Budget 做成透明基础设施 [[16]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking) [[17]](https://twitter.github.io/finagle/guide/Clients.html)。
+- **五大工业体系在各自层级拼出了互补防线**：AWS 把 Shuffle Sharding 与 Full Jitter 做到极致 [[5]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/) [[10]](https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/)，Netflix 将 Vegas / Gradient2 搬进微服务并发控制 [[9]](https://github.com/Netflix/concurrency-limits)，Google SRE 用客户端节流把 503 拒单成本挡在门外 [[11]](https://sre.google/sre-book/handling-overload/) [[12]](https://sre.google/sre-book/addressing-cascading-failures/)，Meta 用亚稳态框架与自适应 LIFO CoDel 治理缓存与 RPC [[1]](https://doi.org/10.1145/3458336.3465286)，Envoy / Finagle 把 P2C Peak EWMA 与 Retry Budget 做成透明基础设施 [[13]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking) [[4]](https://twitter.github.io/finagle/guide/Clients.html)。
 
 ---
 
@@ -90,9 +90,9 @@ $$P(\text{至少命中一次慢机}) = 1 - (1 - 0.01)^{50} \approx 39.5\%$$
 
 若直接改成「全局最少连接数」或「选全局最低延迟节点」，在多代理并发场景下又会立刻撞上两堵墙：一是惊群效应（Herd Effect），几十个独立代理看到同一台节点此刻最闲，在同一毫秒齐刷刷把流量砸过去把它瞬间打爆；二是快错黑洞陷阱（Fast-Failure Black Hole），一台数据库断链的病节点在 0.2 ms 内秒回 `HTTP 500`，在只看延迟的路由器眼里它快如闪电，结果吸走全网流量造成 100% 不可用。
 
-2001 年 Michael Mitzenmacher 证明了「二选一幂律（Power of Two Choices, P2C）」[[10]](https://doi.org/10.1109/71.963420)：客户端无需全局同步，每次发包只需独立随机抽 $`d = 2`$ 个候选节点并选较轻者，即可将最大队列深度从纯随机的 $`\Theta(\ln n / \ln \ln n)`$ 指数级压低到 $`\Theta(\ln \ln n)`$（与 [DIST-22](./22-distributed-scheduling-placement.md) 调度场景一脉相承），同时彻底消除惊群。
+2001 年 Michael Mitzenmacher 证明了「二选一幂律（Power of Two Choices, P2C）」[[3]](https://doi.org/10.1109/71.963420)：客户端无需全局同步，每次发包只需独立随机抽 $`d = 2`$ 个候选节点并选较轻者，即可将最大队列深度从纯随机的 $`\Theta(\ln n / \ln \ln n)`$ 指数级压低到 $`\Theta(\ln \ln n)`$（与 [DIST-22](./22-distributed-scheduling-placement.md) 调度场景一脉相承），同时彻底消除惊群。
 
-为了在异构机型与灰色慢节点面前精准区分「挂着 3 个 300 ms 慢请求」与「挂着 5 个 2 ms 快请求」，Twitter Finagle 首创并被 Linkerd、Envoy 广泛采用的「P2C + Peak EWMA（峰值指数加权移动平均）」登场 [[17]](https://twitter.github.io/finagle/guide/Clients.html) [[18]](https://linkerd.io/2-edge/features/load-balancing/)。记上次更新距今经过 $`\Delta t`$、时间衰减常数为 $`\tau`$（典型值 10 秒），衰减权重为 $`w = e^{-\Delta t / \tau}`$。Peak EWMA 采取非对称更新策略——一旦新样本 $`r_{\text{new}}`$ 高于当前估计（变慢毛刺），立刻跳变拉高到峰值；只有当节点恢复变快时，才按指数平滑缓慢回落：
+为了在异构机型与灰色慢节点面前精准区分「挂着 3 个 300 ms 慢请求」与「挂着 5 个 2 ms 快请求」，Twitter Finagle 首创并被 Linkerd、Envoy 广泛采用的「P2C + Peak EWMA（峰值指数加权移动平均）」登场 [[4]](https://twitter.github.io/finagle/guide/Clients.html) [[14]](https://linkerd.io/2-edge/features/load-balancing/)。记上次更新距今经过 $`\Delta t`$、时间衰减常数为 $`\tau`$（典型值 10 秒），衰减权重为 $`w = e^{-\Delta t / \tau}`$。Peak EWMA 采取非对称更新策略——一旦新样本 $`r_{\text{new}}`$ 高于当前估计（变慢毛刺），立刻跳变拉高到峰值；只有当节点恢复变快时，才按指数平滑缓慢回落：
 
 $$\text{PeakEWMA}_i(t) = \begin{cases} r_{\text{new}}, & r_{\text{new}} > \text{PeakEWMA}_i(t_{\text{prev}}) \\ w \cdot \text{PeakEWMA}_i(t_{\text{prev}}) + (1 - w) \cdot r_{\text{new}}, & \text{otherwise} \end{cases}$$
 
@@ -100,13 +100,13 @@ $$\text{PeakEWMA}_i(t) = \begin{cases} r_{\text{new}}, & r_{\text{new}} > \text{
 
 $$\text{Cost}_i = \text{PeakEWMA}_i \times (\text{in\_flight}_i + 1)$$
 
-这种「慢则秒切、快则缓回」的机制能在微秒级把流量从 GC 停顿或慢盘节点切走，又在恢复期柔和试探防二次打爆；同时对 `5xx` 与连接重置赋予极高惩罚延迟并叠加离群摘除（Outlier Detection），彻底堵死快错黑洞 [[16]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking) [[17]](https://twitter.github.io/finagle/guide/Clients.html)。
+这种「慢则秒切、快则缓回」的机制能在微秒级把流量从 GC 停顿或慢盘节点切走，又在恢复期柔和试探防二次打爆；同时对 `5xx` 与连接重置赋予极高惩罚延迟并叠加离群摘除（Outlier Detection），彻底堵死快错黑洞 [[13]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking) [[4]](https://twitter.github.io/finagle/guide/Clients.html)。
 
 ### 第二件套：爆炸半径隔离与 Shuffle Sharding 组合魔法
 
 P2C + Peak EWMA 能绕开单台病机，却防不住多租户场景下的「有毒请求（Poison Pill）」：若 1,000 个租户共享 32 台 Worker，1 个毒租户持续发畸形查询或流量洪峰，共享池下 32 台机器几秒内全军覆没，其余 999 个无辜租户遭受 100% 连带受波及。若把 32 台硬切成 8 个 4 机静态物理分片，爆炸半径虽降到 $`1/8 = 12.5\%`$，但仍有约 125 个租户彻底连带失效。
 
-AWS 在 Amazon Builders' Library 中公开了其支撑 Route 53 与 Hyperplane 的组合隔离方案——洗牌分片（Shuffle Sharding）[[4]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/)：不硬切物理小池，而是为每个租户从 $`N = 32`$ 台 Worker 中随机抽取 $`k = 4`$ 台，构成租户专属虚拟分片。组合空间瞬间爆炸至：
+AWS 在 Amazon Builders' Library 中公开了其支撑 Route 53 与 Hyperplane 的组合隔离方案——洗牌分片（Shuffle Sharding）[[5]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/)：不硬切物理小池，而是为每个租户从 $`N = 32`$ 台 Worker 中随机抽取 $`k = 4`$ 台，构成租户专属虚拟分片。组合空间瞬间爆炸至：
 
 $$\binom{32}{4} = \frac{32 \times 31 \times 30 \times 29}{24} = 35{,}960$$
 
@@ -122,7 +122,7 @@ $$P(X = x) = \frac{\binom{4}{x}\binom{28}{4-x}}{\binom{32}{4}}$$
 - **重叠 3 台（$`x = 3`$）**：$`\frac{112}{35{,}960} \approx 0.31\%`$，仍剩 1 台存活节点保底。
 - **全部 4 台完全撞车（$`x = 4`$）**：$`\frac{1}{35{,}960} \approx 0.0028\%`$，彻底击穿概率压低到十万分之三以内。
 
-Shuffle Sharding 必须与「故障感知路由」成对生效：虽然至少重叠 1 台的概率约 43%，但只要客户端能识别并绕开自己 4 台里中毒的那 1 台，绝大多数有部分交集的租户依然安然无恙 [[4]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/)。生产中 AWS 还常先用物理分舱（Cell Architecture）切出硬边界，再在 Cell 内跑 Shuffle Sharding，防止攻击者靠大量试探账号遍历撞库。
+Shuffle Sharding 必须与「故障感知路由」成对生效：虽然至少重叠 1 台的概率约 43%，但只要客户端能识别并绕开自己 4 台里中毒的那 1 台，绝大多数有部分交集的租户依然安然无恙 [[5]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/)。生产中 AWS 还常先用物理分舱（Cell Architecture）切出硬边界，再在 Cell 内跑 Shuffle Sharding，防止攻击者靠大量试探账号遍历撞库。
 
 ![Shuffle Sharding 爆炸半径隔离：32 机每租户抽 4 台压出 35,960 个虚拟分片](assets/23-metastable-overload-control/fig-04.svg)
 
@@ -134,16 +134,16 @@ Shuffle Sharding 必须与「故障感知路由」成对生效：虽然至少重
 
 其二，FIFO 会制造「零有效吞吐陷阱（Zero Goodput Trap）」【示意】。若客户端超时线为 500 ms，持续过载把 FIFO 排队时间顶到 600 ms，Worker 线程每次从队头取出的请求早已在 100 ms 前被客户端放弃并触发重试；整台机器 CPU 跑满 100%，吐出的响应却 100% 是没人要的僵尸结果，Goodput 跌为 0%，而源源不断的重试把队列永久焊死在 600 ms 以上。
 
-2012 年 Kathleen Nichols 与 Van Jacobson 在 ACM Queue 提出 CoDel（Controlled Delay）算法 [[9]](https://doi.org/10.1145/2208917.2209336)，直指要害：不看队列条数，只盯每个请求真实经历的驻留时间（Sojourn Time）$`d = t_{\text{dequeue}} - t_{\text{enqueue}}`$。CoDel 仅需两个与机器规格无关的通用常数——目标延迟 `target`（如 5 ms）与观测周期 `interval`（如 100 ms）——便能精准区分两类队列：
+2012 年 Kathleen Nichols 与 Van Jacobson 在 ACM Queue 提出 CoDel（Controlled Delay）算法 [[6]](https://doi.org/10.1145/2208917.2209336)，直指要害：不看队列条数，只盯每个请求真实经历的驻留时间（Sojourn Time）$`d = t_{\text{dequeue}} - t_{\text{enqueue}}`$。CoDel 仅需两个与机器规格无关的通用常数——目标延迟 `target`（如 5 ms）与观测周期 `interval`（如 100 ms）——便能精准区分两类队列：
 
 - **好队列（Good Queue）**：短时突发产生，在 `interval` 窗口内最小驻留时间能回落到 `target` 以下，理应放行吸收毛刺。
 - **坏队列（Bad Queue / Standing Queue）**：整整一个 `interval` 内，所有出队请求的最小驻留时间都严格高于 `target`，证明积压无法自然消化。此时 CoDel 切入丢弃态，按平方根倒数加密丢包间隔：
 
 $$\Delta t_{\text{next\_drop}}(n) = \frac{\text{interval}}{\sqrt{n}}$$
 
-随着连续丢包次数 $`n`$ 递增，丢弃频率平稳攀升以匹配拥塞动力学，直到最小驻留时间跌回 `target` 以下才退出丢弃态 [[9]](https://doi.org/10.1145/2208917.2209336)。
+随着连续丢包次数 $`n`$ 递增，丢弃频率平稳攀升以匹配拥塞动力学，直到最小驻留时间跌回 `target` 以下才退出丢弃态 [[6]](https://doi.org/10.1145/2208917.2209336)。
 
-把 CoDel 搬进微服务队列时，Meta 与 Google 工程师还叠上了「LIFO（后进先出）反序出队」[[2]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang) [[7]](https://sre.google/sre-book/handling-overload/)：过载时栈顶最新鲜的请求（刚排 4 ms）最有机会在 500 ms 超时前成功交付，优先执行它们能把 Goodput 稳住 95% 以上；而沉在栈底的超时死包被 CoDel 就地速弃（返回轻量 503），绝不浪费一微秒计算 CPU。再叠加上下游透传的请求 Deadline（出队即查 `now > deadline`），僵尸工作彻底清零。为兼顾平峰公平性，工业实现（如 Meta Adaptive LIFO CoDel）平时走 FIFO，仅在驻留时间突破 `target` 时无缝切入 LIFO。
+把 CoDel 搬进微服务队列时，Meta 与 Google 工程师还叠上了「LIFO（后进先出）反序出队」[[2]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang) [[11]](https://sre.google/sre-book/handling-overload/)：过载时栈顶最新鲜的请求（刚排 4 ms）最有机会在 500 ms 超时前成功交付，优先执行它们能把 Goodput 稳住 95% 以上；而沉在栈底的超时死包被 CoDel 就地速弃（返回轻量 503），绝不浪费一微秒计算 CPU。再叠加上下游透传的请求 Deadline（出队即查 `now > deadline`），僵尸工作彻底清零。为兼顾平峰公平性，工业实现（如 Meta Adaptive LIFO CoDel）平时走 FIFO，仅在驻留时间突破 `target` 时无缝切入 LIFO。
 
 ![队列驻留控制：FIFO 全员超时做无用功 vs LIFO + CoDel 精准卸载](assets/23-metastable-overload-control/fig-05.svg)
 
@@ -151,26 +151,26 @@ $$\Delta t_{\text{next\_drop}}(n) = \frac{\text{interval}}{\sqrt{n}}$$
 
 CoDel 治好了入队后的积压，但要想把服务精准钉在吞吐峰值、绝不滑入逆行退化区，还必须解决准入问题：此刻该允许多少个请求同时在途并发（In-Flight Concurrency）？
 
-数学起点是 John D. C. Little 在 1961 年证明的利特尔法则（Little's Law）[[11]](https://doi.org/10.1287/opre.9.3.383)：
+数学起点是 John D. C. Little 在 1961 年证明的利特尔法则（Little's Law）[[8]](https://doi.org/10.1287/opre.9.3.383)：
 
 $$L = \lambda \cdot W$$
 
 稳态下在途并发数 $`L`$ 恒等于吞吐率 $`\lambda`$ 乘以平均响应时间 $`W`$。假设服务正常耗时 $`W_0 = 10\text{ ms}`$、合理并发上限 $`L_{\max} = 100`$，最大吞吐 $`\lambda_{\max} = 10{,}000\text{ QPS}`$【示意】。若网关写死一道 10,000 QPS 静态令牌桶，某天因下游变慢导致 $`W`$ 涨到 50 ms，真实容量早已跌到 2,000 QPS，静态阈值却照放 10,000 QPS 进门，瞬间把进程推入 500 并发与 Full GC 崩溃。真正的守恒资源是在途并发 $`L`$，正确的思路是像 TCP 拥塞控制一样，依据观测到的 RTT 梯度动态调节并发窗口 $`L`$：
 
-1. **AIMD（Chiu & Jain 1989）** [[13]](https://doi.org/10.1016/0169-7552%2889%2990019-6)：成功时线性慢增（`limit += 1`），遇超时或 503 时乘性急降（`limit *= backoffRatio`）。实现极简且满足公平收敛，但属于事后被动刹车，锯齿震荡明显。
-2. **TCP Vegas（Brakmo et al., SIGCOMM 1994）** [[12]](https://doi.org/10.1145/190314.190317)：不等丢包，直接用无排队基线 $`\text{RTT}_{\text{noLoad}}`$ 与实测 $`\text{RTT}_{\text{actual}}`$ 估算内部排队深度：
+1. **AIMD（Chiu & Jain 1989）** [[15]](https://doi.org/10.1016/0169-7552%2889%2990019-6)：成功时线性慢增（`limit += 1`），遇超时或 503 时乘性急降（`limit *= backoffRatio`）。实现极简且满足公平收敛，但属于事后被动刹车，锯齿震荡明显。
+2. **TCP Vegas（Brakmo et al., SIGCOMM 1994）** [[16]](https://doi.org/10.1145/190314.190317)：不等丢包，直接用无排队基线 $`\text{RTT}_{\text{noLoad}}`$ 与实测 $`\text{RTT}_{\text{actual}}`$ 估算内部排队深度：
    $$Q_{\text{est}} = L \cdot \left(1 - \frac{\text{RTT}_{\text{noLoad}}}{\text{RTT}_{\text{actual}}}\right)$$
    当 $`Q_{\text{est}} < \alpha`$ 时增窗吃满算力，当 $`Q_{\text{est}} > \beta`$ 时提前缩窗防坏队列成型，将服务稳稳钉在拐点处。
-3. **Netflix Gradient2（`concurrency-limits` 与 Envoy）** [[14]](https://github.com/Netflix/concurrency-limits) [[15]](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/adaptive_concurrency_filter)：针对纯 Vegas 容易被历史单点极小值误导的痛点，改用短期与长期双 EWMA 延迟比值构造梯度：
+3. **Netflix Gradient2（`concurrency-limits` 与 Envoy）** [[9]](https://github.com/Netflix/concurrency-limits) [[17]](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/adaptive_concurrency_filter)：针对纯 Vegas 容易被历史单点极小值误导的痛点，改用短期与长期双 EWMA 延迟比值构造梯度：
    $$\text{gradient} = \max\left(0.5,\; \min\left(1.0,\; \frac{\text{RTT}_{\text{long}}}{\text{RTT}_{\text{short}}}\right)\right)$$
    $$L_{\text{raw}} = L_{\text{old}} \times \text{gradient} + Q_{\text{allow}},\qquad L_{\text{new}} = (1 - s)\cdot L_{\text{old}} + s \cdot L_{\text{raw}}$$
-   健康时梯度为 1.0，靠探测余量 $`Q_{\text{allow}}`$ 缓步试探；延迟刚抬头，梯度立刻压向 0.5 快速收紧窗口。而在 10 微秒级数据中心 RPC 前沿，OSDI 2020 的 Breakwater [[19]](https://www.usenix.org/conference/osdi20/presentation/cho) 更进一步，由服务端按自身排队延迟主动发放显式 Credit 额度，客户端拿券才能发包，比被动观测 RTT 反应更快一个量级。
+   健康时梯度为 1.0，靠探测余量 $`Q_{\text{allow}}`$ 缓步试探；延迟刚抬头，梯度立刻压向 0.5 快速收紧窗口。而在 10 微秒级数据中心 RPC 前沿，OSDI 2020 的 Breakwater [[18]](https://www.usenix.org/conference/osdi20/presentation/cho) 更进一步，由服务端按自身排队延迟主动发放显式 Credit 额度，客户端拿券才能发包，比被动观测 RTT 反应更快一个量级。
 
 守住服务端大门后，客户端与代理层还必须锁上三把彻底断环的大锁：
 
-- **重试预算（Retry Budget）**：废除「每请求最多重试 3 次」的单兵规则，改为 Finagle 与 Envoy 倡导的全局滑动窗口配额——任意窗口内总重试量严禁超过正常请求量的 10%–20%（另留极小保底并发照顾低 QPS 服务）[[16]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking) [[17]](https://twitter.github.io/finagle/guide/Clients.html)。偶发丢包时 10% 游刃有余；一旦全网过载，预算瞬间封顶把放大倍数硬锁在 $`\le 1.1\times`$。
-- **单层重试铁律**：严禁多层微服务逐跳叠加重试，仅在最外层执行受控重试，内部层遇 `503 / 429` 必须携带不可重试标记原路透传 [[3]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) [[8]](https://sre.google/sre-book/addressing-cascading-failures/)。
-- **指数退避 + Full Jitter**：单纯指数退避会让同时超时的万台客户端在 100 ms、300 ms、700 ms 齐步重撞服务端形成同步惊群；Marc Brooker 证明加入全随机抖动（Full Jitter）能把波峰彻底摊平 [[3]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) [[6]](https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/)：
+- **重试预算（Retry Budget）**：废除「每请求最多重试 3 次」的单兵规则，改为 Finagle 与 Envoy 倡导的全局滑动窗口配额——任意窗口内总重试量严禁超过正常请求量的 10%–20%（另留极小保底并发照顾低 QPS 服务）[[13]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking) [[4]](https://twitter.github.io/finagle/guide/Clients.html)。偶发丢包时 10% 游刃有余；一旦全网过载，预算瞬间封顶把放大倍数硬锁在 $`\le 1.1\times`$。
+- **单层重试铁律**：严禁多层微服务逐跳叠加重试，仅在最外层执行受控重试，内部层遇 `503 / 429` 必须携带不可重试标记原路透传 [[7]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) [[12]](https://sre.google/sre-book/addressing-cascading-failures/)。
+- **指数退避 + Full Jitter**：单纯指数退避会让同时超时的万台客户端在 100 ms、300 ms、700 ms 齐步重撞服务端形成同步惊群；Marc Brooker 证明加入全随机抖动（Full Jitter）能把波峰彻底摊平 [[7]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) [[10]](https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/)：
   $$t_{\text{sleep}} = \text{random}\left(0,\; \min\left(T_{\text{cap}},\; T_{\text{base}} \cdot 2^{n}\right)\right)$$
 
 ![重试风暴如何跨层放大：盲目重试全网死锁 vs 退避抖动与预算熔断](assets/23-metastable-overload-control/fig-03.svg)
@@ -183,15 +183,15 @@ $$L = \lambda \cdot W$$
 
 ### AWS：组合隔离与 SDK 级退避构筑多租户防线
 
-面对全球百万级多租户的隔离与突发挑战，AWS 在 Amazon Builders' Library 里沉淀出一套纵深架构 [[3]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) [[4]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/) [[5]](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/)：在 Route 53 与 Hyperplane 中先用物理细胞（Cell Architecture）切出独立故障域，再在单 Cell 内运行 Shuffle Sharding；客户端 SDK 的 Adaptive Retry Mode 内置重试令牌桶与 Full / Decorrelated Jitter，后端报错时在客户端主动断流；服务端 Load Shedding 则按请求优先级阶梯卸载，并严令绝不可误杀负载均衡器的健康检查探针，避免引发节点被连环摘除的雪崩。
+面对全球百万级多租户的隔离与突发挑战，AWS 在 Amazon Builders' Library 里沉淀出一套纵深架构 [[7]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) [[5]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/) [[19]](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/)：在 Route 53 与 Hyperplane 中先用物理细胞（Cell Architecture）切出独立故障域，再在单 Cell 内运行 Shuffle Sharding；客户端 SDK 的 Adaptive Retry Mode 内置重试令牌桶与 Full / Decorrelated Jitter，后端报错时在客户端主动断流；服务端 Load Shedding 则按请求优先级阶梯卸载，并严令绝不可误杀负载均衡器的健康检查探针，避免引发节点被连环摘除的雪崩。
 
 ### Netflix：从 Hystrix 静态舱壁演进到 Gradient2 与 Envoy 校准
 
-初代 Hystrix 的固定线程池与静态并发信号量，在数千个动态演化的微服务面前陷入了无休止的人肉调参泥潭。Netflix 在 2018 年开源 `concurrency-limits` [[14]](https://github.com/Netflix/concurrency-limits) 把 AIMD、Vegas 与 Gradient2 引入微服务入口；随后 Envoy 将其移植为 C++ `AdaptiveConcurrency` HTTP Filter [[15]](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/adaptive_concurrency_filter)，并补上了一项关键工程魔改——周期性 `minRTT` 重新采样窗口：每隔数分钟短暂把并发压低到最小基准值跑几秒，重新标定当下版本与硬件的真实空载延迟基线，彻底消除了长期运行后的基线漂移。
+初代 Hystrix 的固定线程池与静态并发信号量，在数千个动态演化的微服务面前陷入了无休止的人肉调参泥潭。Netflix 在 2018 年开源 `concurrency-limits` [[9]](https://github.com/Netflix/concurrency-limits) 把 AIMD、Vegas 与 Gradient2 引入微服务入口；随后 Envoy 将其移植为 C++ `AdaptiveConcurrency` HTTP Filter [[17]](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/adaptive_concurrency_filter)，并补上了一项关键工程魔改——周期性 `minRTT` 重新采样窗口：每隔数分钟短暂把并发压低到最小基准值跑几秒，重新标定当下版本与硬件的真实空载延迟基线，彻底消除了长期运行后的基线漂移。
 
 ### Google SRE：自适应客户端节流把 503 成本挡在门外
 
-Google 在《Site Reliability Engineering》第 21、22 章指出一个残酷事实 [[7]](https://sre.google/sre-book/handling-overload/) [[8]](https://sre.google/sre-book/addressing-cascading-failures/)：当入流暴涨到容量 10 倍以上时，服务端光解析报文、鉴权并返回 `503 Overloaded` 就足以吃光全部 CPU。为此 Google 在 Stubby / gRPC 客户端部署了自适应客户端节流（Client-Side Throttling）：在本地 2 分钟滑动窗口内记录发出的总请求数 `requests` 与后端真正接受的 `accepts`，发包前按如下概率直接本地拒单：
+Google 在《Site Reliability Engineering》第 21、22 章指出一个残酷事实 [[11]](https://sre.google/sre-book/handling-overload/) [[12]](https://sre.google/sre-book/addressing-cascading-failures/)：当入流暴涨到容量 10 倍以上时，服务端光解析报文、鉴权并返回 `503 Overloaded` 就足以吃光全部 CPU。为此 Google 在 Stubby / gRPC 客户端部署了自适应客户端节流（Client-Side Throttling）：在本地 2 分钟滑动窗口内记录发出的总请求数 `requests` 与后端真正接受的 `accepts`，发包前按如下概率直接本地拒单：
 
 $$P_{\text{reject}} = \max\left(0,\; \frac{\text{requests} - K \cdot \text{accepts}}{\text{requests} + 1}\right)$$
 
@@ -203,15 +203,15 @@ $$P_{\text{reject}} = \max\left(0,\; \frac{\text{requests} - K \cdot \text{accep
 
 ### Envoy 与 Twitter Finagle：把 P2C Peak EWMA 与 Retry Budget 做成透明基础设施
 
-Twitter Finagle 与云原生 Service Mesh 基础设施 Envoy / Linkerd 将通用背压武器彻底下沉到业务代码无感的代理层 [[16]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking) [[17]](https://twitter.github.io/finagle/guide/Clients.html) [[18]](https://linkerd.io/2-edge/features/load-balancing/)：Finagle 与 Linkerd 默认提供 P2C + Peak EWMA，Envoy 提供 P2C Least Request、离群摘除以及声明式 `retry_budget`（默认 `budget_percent` 与 `min_retry_concurrency`），让整片集群无需改一行应用代码即可统一戴上 10% 重试紧箍咒。
+Twitter Finagle 与云原生 Service Mesh 基础设施 Envoy / Linkerd 将通用背压武器彻底下沉到业务代码无感的代理层 [[13]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking) [[4]](https://twitter.github.io/finagle/guide/Clients.html) [[14]](https://linkerd.io/2-edge/features/load-balancing/)：Finagle 与 Linkerd 默认提供 P2C + Peak EWMA，Envoy 提供 P2C Least Request、离群摘除以及声明式 `retry_budget`（默认 `budget_percent` 与 `min_retry_concurrency`），让整片集群无需改一行应用代码即可统一戴上 10% 重试紧箍咒。
 
 | 体系 / 基础设施 | 核心算法与代表机制 | 掐断正反馈的关键层级 | 典型调参陷阱与工程代价 |
 |---|---|---|---|
-| AWS（Builders' Library）[[3]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) [[4]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/) | Shuffle Sharding + Cell 物理分舱 + Full Jitter + SDK 重试令牌桶 | 入口租户路由隔离 + 客户端退避打散 | 需较大 Worker 池（通常 ≥16–32 台）与状态外置，路由层须感知分片映射 |
-| Netflix（`concurrency-limits`）[[14]](https://github.com/Netflix/concurrency-limits) [[15]](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/adaptive_concurrency_filter) | Little's Law 自适应并发（AIMD / Vegas / Gradient2）+ 周期 minRTT 校准 | 服务端入口并发准入控制（防排长队） | 多跳服务串联开启易控制环振荡；低 QPS 场景下 RTT 采样噪声偏大 |
-| Google SRE（SRE Book）[[7]](https://sre.google/sre-book/handling-overload/) [[8]](https://sre.google/sre-book/addressing-cascading-failures/) | 自适应客户端节流（$`K=2`$）+ 四级重要性卸载 + Deadline + LIFO CoDel | 客户端本地截流（省后端 503 CPU） | 需全链路强规范透传重要性与截止时间，难管控外部第三方客户端 |
+| AWS（Builders' Library）[[7]](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/) [[5]](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/) | Shuffle Sharding + Cell 物理分舱 + Full Jitter + SDK 重试令牌桶 | 入口租户路由隔离 + 客户端退避打散 | 需较大 Worker 池（通常 ≥16–32 台）与状态外置，路由层须感知分片映射 |
+| Netflix（`concurrency-limits`）[[9]](https://github.com/Netflix/concurrency-limits) [[17]](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/adaptive_concurrency_filter) | Little's Law 自适应并发（AIMD / Vegas / Gradient2）+ 周期 minRTT 校准 | 服务端入口并发准入控制（防排长队） | 多跳服务串联开启易控制环振荡；低 QPS 场景下 RTT 采样噪声偏大 |
+| Google SRE（SRE Book）[[11]](https://sre.google/sre-book/handling-overload/) [[12]](https://sre.google/sre-book/addressing-cascading-failures/) | 自适应客户端节流（$`K=2`$）+ 四级重要性卸载 + Deadline + LIFO CoDel | 客户端本地截流（省后端 503 CPU） | 需全链路强规范透传重要性与截止时间，难管控外部第三方客户端 |
 | Meta / Facebook（HotOS / OSDI）[[1]](https://doi.org/10.1145/3458336.3465286) [[2]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang) | 亚稳态三段式建模 + Adaptive LIFO CoDel + 缓存 Lease 防穿透 | 服务端队列反序卸载 + 缓存/存储交界 | 脆弱态高度隐蔽，需常态化混沌故障注入才能提前测出放大器边界 |
-| Envoy / Twitter Finagle [[16]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking) [[17]](https://twitter.github.io/finagle/guide/Clients.html) | P2C + Peak EWMA + Retry Budget（≤10%–20%）+ Outlier Detection | Sidecar / RPC 客户端透明代理层 | Peak EWMA 遇低频冷节点易抖动；代理层本身需防内存积压与叠重试 |
+| Envoy / Twitter Finagle [[13]](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking) [[4]](https://twitter.github.io/finagle/guide/Clients.html) | P2C + Peak EWMA + Retry Budget（≤10%–20%）+ Outlier Detection | Sidecar / RPC 客户端透明代理层 | Peak EWMA 遇低频冷节点易抖动；代理层本身需防内存积压与叠重试 |
 
 ![五大工业界亚稳态与过载治理体系横向对照](assets/23-metastable-overload-control/fig-06.svg)
 
@@ -294,7 +294,7 @@ python3 tools/sim.py metastable
 ### 三条绝不可碰的过载反模式
 
 - **反模式一：静态高阈值 + 逐跳同步无限重试 + FIFO 无界队列**。经典亚稳态自杀三件套，队列长度掩盖驻留灾难，FIFO 保证 CPU 100% 算死包，多层重试则持续浇油。
-- **反模式二：过载卸载误杀健康检查与共识心跳**。Load Shedding 期间若把健康探针或 Raft 心跳一并 503 丢弃，外部控制面会误摘健康节点并把流量砸向幸存者，数秒内引爆整集群多米诺崩溃 [[5]](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/) [[8]](https://sre.google/sre-book/addressing-cascading-failures/)。
+- **反模式二：过载卸载误杀健康检查与共识心跳**。Load Shedding 期间若把健康探针或 Raft 心跳一并 503 丢弃，外部控制面会误摘健康节点并把流量砸向幸存者，数秒内引爆整集群多米诺崩溃 [[19]](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/) [[12]](https://sre.google/sre-book/addressing-cascading-failures/)。
 - **反模式三：复盘只修触发器、不剪正反馈**。只加缓存预热或错峰脚本却留着无预算重试，无异于只禁烟火不搬油桶，换个新毛刺照样全网瘫痪数小时 [[1]](https://doi.org/10.1145/3458336.3465286) [[2]](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)。
 
 至此，我们揭开了「协议零 Bug 却照样雪崩」的动力学底牌。下一篇收官番外 [DIST-24](./24-ai-cluster-distributed-algorithms.md)，我们将踏入万卡 AI 训练与推理集群的全新疆场，看同步 AllReduce 屏障、单卡慢节点拖尾放大、跨城 DiLoCo 与大模型推理前缀缓存路由如何改写分布式算法的边界。
@@ -307,39 +307,39 @@ python3 tools/sim.py metastable
 
 [2] Lexiang Huang, Matthew Magnusson, Abishek Bangalore Muralikrishna, Salman Estyak, Rebecca Isaacs, Abutalib Aghayev, Timothy Zhu, Aleksey Charapko, Metastable Failures in the Wild: Lessons from Real-World Systems (USENIX OSDI 2022) [https://www.usenix.org/conference/osdi22/presentation/huang-lexiang](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang)
 
-[3] Marc Brooker, Timeouts, retries, and backoff with jitter (Amazon Builders' Library) [https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
+[3] Michael Mitzenmacher, The Power of Two Choices in Randomized Load Balancing (IEEE Transactions on Parallel and Distributed Systems, Vol. 12, No. 10, 2001) [https://doi.org/10.1109/71.963420](https://doi.org/10.1109/71.963420)
 
-[4] Colm MacCárthaigh, Workload isolation using shuffle-sharding (Amazon Builders' Library) [https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/)
+[4] Twitter Finagle Documentation, Clients: Load Balancing (P2C + Peak EWMA) and Retry Budgets [https://twitter.github.io/finagle/guide/Clients.html](https://twitter.github.io/finagle/guide/Clients.html)
 
-[5] David Yanacek, Using load shedding to avoid overload (Amazon Builders' Library) [https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/)
+[5] Colm MacCárthaigh, Workload isolation using shuffle-sharding (Amazon Builders' Library) [https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/](https://aws.amazon.com/builders-library/workload-isolation-using-shuffle-sharding/)
 
-[6] Marc Brooker, Exponential Backoff And Jitter (AWS Architecture Blog, 2015) [https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/](https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/)
+[6] Kathleen Nichols, Van Jacobson, Controlling Queue Delay (ACM Queue Vol. 10, No. 5, 2012) [https://doi.org/10.1145/2208917.2209336](https://doi.org/10.1145/2208917.2209336)
 
-[7] Alejandro Forero Cuervo, Sarah Chavis, Handling Overload — Site Reliability Engineering: How Google Runs Production Systems (O'Reilly, 2016, Chapter 21) [https://sre.google/sre-book/handling-overload/](https://sre.google/sre-book/handling-overload/)
+[7] Marc Brooker, Timeouts, retries, and backoff with jitter (Amazon Builders' Library) [https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
 
-[8] Mike Ulrich, Addressing Cascading Failures — Site Reliability Engineering: How Google Runs Production Systems (O'Reilly, 2016, Chapter 22) [https://sre.google/sre-book/addressing-cascading-failures/](https://sre.google/sre-book/addressing-cascading-failures/)
+[8] John D. C. Little, A Proof for the Queuing Formula: L = λW (Operations Research Vol. 9, No. 3, 1961) [https://doi.org/10.1287/opre.9.3.383](https://doi.org/10.1287/opre.9.3.383)
 
-[9] Kathleen Nichols, Van Jacobson, Controlling Queue Delay (ACM Queue Vol. 10, No. 5, 2012) [https://doi.org/10.1145/2208917.2209336](https://doi.org/10.1145/2208917.2209336)
+[9] Netflix, concurrency-limits: Java-based implementation of adaptive concurrency limits (GitHub) [https://github.com/Netflix/concurrency-limits](https://github.com/Netflix/concurrency-limits)
 
-[10] Michael Mitzenmacher, The Power of Two Choices in Randomized Load Balancing (IEEE Transactions on Parallel and Distributed Systems, Vol. 12, No. 10, 2001) [https://doi.org/10.1109/71.963420](https://doi.org/10.1109/71.963420)
+[10] Marc Brooker, Exponential Backoff And Jitter (AWS Architecture Blog, 2015) [https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/](https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/)
 
-[11] John D. C. Little, A Proof for the Queuing Formula: L = λW (Operations Research Vol. 9, No. 3, 1961) [https://doi.org/10.1287/opre.9.3.383](https://doi.org/10.1287/opre.9.3.383)
+[11] Alejandro Forero Cuervo, Sarah Chavis, Handling Overload — Site Reliability Engineering: How Google Runs Production Systems (O'Reilly, 2016, Chapter 21) [https://sre.google/sre-book/handling-overload/](https://sre.google/sre-book/handling-overload/)
 
-[12] Lawrence S. Brakmo, Sean W. O'Malley, Larry L. Peterson, TCP Vegas: New Techniques for Congestion Detection and Avoidance (ACM SIGCOMM 1994) [https://doi.org/10.1145/190314.190317](https://doi.org/10.1145/190314.190317)
+[12] Mike Ulrich, Addressing Cascading Failures — Site Reliability Engineering: How Google Runs Production Systems (O'Reilly, 2016, Chapter 22) [https://sre.google/sre-book/addressing-cascading-failures/](https://sre.google/sre-book/addressing-cascading-failures/)
 
-[13] Dah-Ming Chiu, Raj Jain, Analysis of the Increase and Decrease Algorithms for Congestion Avoidance in Computer Networks (Computer Networks and ISDN Systems Vol. 17, No. 1, 1989) [https://doi.org/10.1016/0169-7552%2889%2990019-6](https://doi.org/10.1016/0169-7552%2889%2990019-6)
+[13] Envoy Proxy Documentation, Circuit Breaking and Retry Budgets [https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking)
 
-[14] Netflix, concurrency-limits: Java-based implementation of adaptive concurrency limits (GitHub) [https://github.com/Netflix/concurrency-limits](https://github.com/Netflix/concurrency-limits)
+[14] Linkerd Documentation, Load Balancing (EWMA and Power of Two Choices) [https://linkerd.io/2-edge/features/load-balancing/](https://linkerd.io/2-edge/features/load-balancing/)
 
-[15] Envoy Proxy Documentation, Adaptive Concurrency Filter [https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/adaptive_concurrency_filter](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/adaptive_concurrency_filter)
+[15] Dah-Ming Chiu, Raj Jain, Analysis of the Increase and Decrease Algorithms for Congestion Avoidance in Computer Networks (Computer Networks and ISDN Systems Vol. 17, No. 1, 1989) [https://doi.org/10.1016/0169-7552%2889%2990019-6](https://doi.org/10.1016/0169-7552%2889%2990019-6)
 
-[16] Envoy Proxy Documentation, Circuit Breaking and Retry Budgets [https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/upstream/circuit_breaking)
+[16] Lawrence S. Brakmo, Sean W. O'Malley, Larry L. Peterson, TCP Vegas: New Techniques for Congestion Detection and Avoidance (ACM SIGCOMM 1994) [https://doi.org/10.1145/190314.190317](https://doi.org/10.1145/190314.190317)
 
-[17] Twitter Finagle Documentation, Clients: Load Balancing (P2C + Peak EWMA) and Retry Budgets [https://twitter.github.io/finagle/guide/Clients.html](https://twitter.github.io/finagle/guide/Clients.html)
+[17] Envoy Proxy Documentation, Adaptive Concurrency Filter [https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/adaptive_concurrency_filter](https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_filters/adaptive_concurrency_filter)
 
-[18] Linkerd Documentation, Load Balancing (EWMA and Power of Two Choices) [https://linkerd.io/2-edge/features/load-balancing/](https://linkerd.io/2-edge/features/load-balancing/)
+[18] Inho Cho, Ahmed Saeed, Joshua Fried, Song Joon Park, Mohammad Alizadeh, Adam Belay, Overload Control for μs-scale RPCs with Breakwater (USENIX OSDI 2020) [https://www.usenix.org/conference/osdi20/presentation/cho](https://www.usenix.org/conference/osdi20/presentation/cho)
 
-[19] Inho Cho, Ahmed Saeed, Joshua Fried, Song Joon Park, Mohammad Alizadeh, Adam Belay, Overload Control for μs-scale RPCs with Breakwater (USENIX OSDI 2020) [https://www.usenix.org/conference/osdi20/presentation/cho](https://www.usenix.org/conference/osdi20/presentation/cho)
+[19] David Yanacek, Using load shedding to avoid overload (Amazon Builders' Library) [https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/](https://aws.amazon.com/builders-library/using-load-shedding-to-avoid-overload/)
 
 [20] Matt Welsh, David Culler, Eric Brewer, SEDA: An Architecture for Well-Conditioned, Scalable Internet Services (ACM SOSP 2001) [https://doi.org/10.1145/502034.502057](https://doi.org/10.1145/502034.502057)
 

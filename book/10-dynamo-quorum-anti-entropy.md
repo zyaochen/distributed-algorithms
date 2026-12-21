@@ -20,7 +20,7 @@
 
 正是这种「业务容忍偶发冲突，但绝不容忍写入失败」的硬约束，催生了分布式系统史上最具叛逆精神的论文之一：2007 年 ACM SOSP 上由 Giuseppe DeCandia、Werner Vogels 等人发表的《Dynamo: Amazon's Highly Available Key-value Store》[[1]](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)。它在序言里亮出一面旗帜鲜明的旗号：Always Writable（永远可写）。为了兑现这四个词，Dynamo 干脆把单主架构里的 Leader 宝座一脚踹翻——集群里所有节点完全对等（Symmetry），没有谁是唯一发号施令的中心，任何节点收到读写请求都能充当临时协调者（Coordinator），靠一致性哈希环定位副本，靠宽松法定人数（Sloppy Quorum）绕过故障节点，再靠向量时钟（Vector Clock）和反熵（Anti-Entropy）在后台慢慢收拾残局。
 
-如果你把视线拉长到四十年，会发现无主复制的演进轨迹画出了一个充满黑色幽默的完整链路：从 1979 年 Gifford 在纸上优雅写下法定人数交集公式起步，经 1995 年 ABD 补齐线性一致理论拼图，到 2007 年 Amazon Dynamo 彻底拥抱弱一致与高可用，紧接着点燃 Apache Cassandra、Riak KV、ScyllaDB 等一整代开源 NoSQL 生态；可就在全世界工程师忙着照抄 Dynamo 论文造无主数据库时，Amazon 自己却在 2012 年推出的云托管服务 Amazon DynamoDB 里完成了一次静悄悄的「大反转」——十年后的 USENIX ATC 2022 论文坦白承认，DynamoDB 底层早已全面转向 Multi-Paxos 单主复制 [[18]](https://www.usenix.org/conference/atc22/presentation/elhemali)。
+如果你把视线拉长到四十年，会发现无主复制的演进轨迹画出了一个充满黑色幽默的完整链路：从 1979 年 Gifford 在纸上优雅写下法定人数交集公式起步，经 1995 年 ABD 补齐线性一致理论拼图，到 2007 年 Amazon Dynamo 彻底拥抱弱一致与高可用，紧接着点燃 Apache Cassandra、Riak KV、ScyllaDB 等一整代开源 NoSQL 生态；可就在全世界工程师忙着照抄 Dynamo 论文造无主数据库时，Amazon 自己却在 2012 年推出的云托管服务 Amazon DynamoDB 里完成了一次静悄悄的「大反转」——十年后的 USENIX ATC 2022 论文坦白承认，DynamoDB 底层早已全面转向 Multi-Paxos 单主复制 [[2]](https://www.usenix.org/conference/atc22/presentation/elhemali)。
 
 ![无主复制四十年演进与大反转：从 Gifford 投票到 Dynamo 再回潮 Paxos 单主](assets/10-dynamo-quorum-anti-entropy/fig-01.svg)
 
@@ -32,7 +32,7 @@
 
 ### Gifford 加权投票：鸽巢原理撑起的读写平衡
 
-早在 1979 年的 ACM SOSP 会议上，当时还在斯坦福攻读博士的 David K. Gifford 发表了奠基论文《Weighted Voting for Replicated Data》[[2]](https://dl.acm.org/doi/10.1145/800215.806583)。他面对的矛盾非常朴素：如果一份文件只存 1 份，机器一坏数据就没了；如果同步写满全部 $`N`$ 个副本（ROWA，Read-One Write-All），只要任意一台机器宕机或网络丢包，整个系统立刻禁止写入。
+早在 1979 年的 ACM SOSP 会议上，当时还在斯坦福攻读博士的 David K. Gifford 发表了奠基论文《Weighted Voting for Replicated Data》[[3]](https://dl.acm.org/doi/10.1145/800215.806583)。他面对的矛盾非常朴素：如果一份文件只存 1 份，机器一坏数据就没了；如果同步写满全部 $`N`$ 个副本（ROWA，Read-One Write-All），只要任意一台机器宕机或网络丢包，整个系统立刻禁止写入。
 
 Gifford 给出的解法干净得像一道初中奥数题——给每个副本分配投票权重（在最常见的等权场景下每个副本 1 票，总票数 $`N`$），每次写操作只需拿到至少 $`W`$ 个副本的确认，每次读操作只需向至少 $`R`$ 个副本索取数据与版本号，只要满足两条交集不等式：
 
@@ -67,8 +67,8 @@ $$\{A, D\} \cap \{B, C\} = \emptyset$$
 
 交集归零意味着读请求拿到的是彻头彻尾的旧值。甚至在没有发生网络脑裂、仅仅是 `B` 和 `C` 短暂重启的单边故障场景下，Sloppy Quorum 也会埋下三个工程陷阱：
 
-1. **Hinted Handoff 移交窗口的读陈旧**：当 `B` 重启恢复后，在 `D` 扫描本地 Hint 目录并把积压数据发回 `B` 之前，任何落在 `{B, C}` 上的读请求都读不到刚才写在 `D` 上的新数据。在 Apache Cassandra 的实际实现里，默认策略对 Sloppy Quorum 做了一层克制——Hinted Handoff 不计入 `QUORUM` 的成功票数（只有在一致性级别设为 `ANY` 时才把纯 Hint 写算作成功），从而把「写成功但不在首选节点」的风险限制在显式降级的请求里 [[11]](https://cassandra.apache.org/doc/latest/cassandra/managing/operating/hints.html)。
-2. **寄存节点掉盘导致的静默丢数**：如果 `D` 替 `B` 保管着一批 Hint，还没来得及移交，`D` 自己主板烧了或磁盘损坏，这批写入就永远消失了——即便当初写客户端拿到了「成功」回执。更微妙的是，Cassandra 会为 Hint 设定保留上限（`max_hint_window_in_ms`，默认 3 小时），一旦目标节点失联超过 3 小时，协调者直接停止为它攒 Hint，防止临时文件把健康节点的磁盘撑爆，后续全靠离线反熵修补 [[11]](https://cassandra.apache.org/doc/latest/cassandra/managing/operating/hints.html)。
+1. **Hinted Handoff 移交窗口的读陈旧**：当 `B` 重启恢复后，在 `D` 扫描本地 Hint 目录并把积压数据发回 `B` 之前，任何落在 `{B, C}` 上的读请求都读不到刚才写在 `D` 上的新数据。在 Apache Cassandra 的实际实现里，默认策略对 Sloppy Quorum 做了一层克制——Hinted Handoff 不计入 `QUORUM` 的成功票数（只有在一致性级别设为 `ANY` 时才把纯 Hint 写算作成功），从而把「写成功但不在首选节点」的风险限制在显式降级的请求里 [[4]](https://cassandra.apache.org/doc/latest/cassandra/managing/operating/hints.html)。
+2. **寄存节点掉盘导致的静默丢数**：如果 `D` 替 `B` 保管着一批 Hint，还没来得及移交，`D` 自己主板烧了或磁盘损坏，这批写入就永远消失了——即便当初写客户端拿到了「成功」回执。更微妙的是，Cassandra 会为 Hint 设定保留上限（`max_hint_window_in_ms`，默认 3 小时），一旦目标节点失联超过 3 小时，协调者直接停止为它攒 Hint，防止临时文件把健康节点的磁盘撑爆，后续全靠离线反熵修补 [[4]](https://cassandra.apache.org/doc/latest/cassandra/managing/operating/hints.html)。
 3. **恢复瞬间的 Hint 风暴（Hint Storm）**：当故障机架集体上电恢复时，全集群几十台健康节点同时向刚起死回生的机器倾倒过去数小时积压的数 GB Hint 日志，极易把刚恢复的节点瞬间打成 CPU 100% 和磁盘 I/O 饱和，引发二次宕机与恶性循环。
 
 所以，Sloppy Quorum 从来不是「既要强一致又要高可用」的魔法，它只是一份诚实的延迟兑现约定：为了保住写入可用性，系统允许在故障窗口里暂时打破交集，把数据先寄存在邻居家，等天晴了再搬回来。
@@ -96,12 +96,12 @@ $$\{A, D\} \cap \{B, C\} = \emptyset$$
 
 停下来感受一下这个结果的荒谬感：全程没有一台机器崩溃，没有网络分区，严格遵守了 $`W + R = 4 > 3`$，客户端视角却实实在在地看到状态从 `v1` 倒退回了 `v0`。原因在于 Gifford 的交集定理隐含了一个「操作在时间上不重叠」的隐藏前提——它只保证一次已经完成的写集合会与后续读集合重合，却挡不住「写了一半还没凑够 $`W`$ 个副本的半成品值」提前被一个手快的读请求窥见并广播给外部世界。
 
-真正把这个漏洞在数学上焊死的，是 Hagit Attiya、Amotz Bar-Noy 与 Danny Dolev 在 1995 年《Journal of the ACM》上发表的里程碑论文《Sharing Memory Robustly in Message-Passing Systems》，后世简称 ABD 协议 [[3]](https://dl.acm.org/doi/10.1145/200836.200869)。ABD 证明了在纯异步消息传递网络中，只要故障节点数 $`f < N / 2`$，无需任何共识领导者（甚至不违背 FLP 不可能定理，因为读写寄存器比共识弱），就可以靠法定人数模拟出严格线性一致的多读者单写者（乃至多写者）原子寄存器，核心秘诀只有一句话：**读操作自己也必须执行一次同步写回（Read-Repair Write-Back）**。
+真正把这个漏洞在数学上焊死的，是 Hagit Attiya、Amotz Bar-Noy 与 Danny Dolev 在 1995 年《Journal of the ACM》上发表的里程碑论文《Sharing Memory Robustly in Message-Passing Systems》，后世简称 ABD 协议 [[5]](https://dl.acm.org/doi/10.1145/200836.200869)。ABD 证明了在纯异步消息传递网络中，只要故障节点数 $`f < N / 2`$，无需任何共识领导者（甚至不违背 FLP 不可能定理，因为读写寄存器比共识弱），就可以靠法定人数模拟出严格线性一致的多读者单写者（乃至多写者）原子寄存器，核心秘诀只有一句话：**读操作自己也必须执行一次同步写回（Read-Repair Write-Back）**。
 
 具体而言，ABD 把单键读与写全部拆成两轮网络通信（2 RTT）：
 
 - **写操作（Two-Phase Write）**：Phase 1 先向多数派查询当前最大逻辑标签 `(ts, writer_id)`，生成严格更大的新标签 `(max_ts + 1, self_id)`；Phase 2 把 `(new_val, new_tag)` 写入多数派副本，等收到至少 $`\lfloor N/2 \rfloor + 1`$ 个确认后再向调用方返回成功。
-- **读操作（Two-Phase Read）**：Phase 1 向多数派读取所有副本的 `(val, tag)`，选出标签最大的记录 `(v_max, tag_max)`；Phase 2（最关键一步）绝不直接返回，而是立刻把 `(v_max, tag_max)` 写回给多数派副本，等至少 $`\lfloor N/2 \rfloor + 1`$ 个节点确认落盘后，才把 `v_max` 返回给调用方 [[3]](https://dl.acm.org/doi/10.1145/200836.200869)。
+- **读操作（Two-Phase Read）**：Phase 1 向多数派读取所有副本的 `(val, tag)`，选出标签最大的记录 `(v_max, tag_max)`；Phase 2（最关键一步）绝不直接返回，而是立刻把 `(v_max, tag_max)` 写回给多数派副本，等至少 $`\lfloor N/2 \rfloor + 1`$ 个节点确认落盘后，才把 `v_max` 返回给调用方 [[5]](https://dl.acm.org/doi/10.1145/200836.200869)。
 
 有了 ABD 的 Phase 2 写回，回到刚才图中的反例：`Reader 1` 在 `t = 3.8` 看到 `S1` 上的 `v1(ts=2)` 后，必须先把它同步刷写到至少 2 个副本（例如顺手把 `S2` 也刷成 `v1`），然后才能在外部返回 `v1`。这样一来，只要 `Reader 2` 在 `Reader 1` 返回之后发起查询，无论它选哪两个副本，根据鸽巢原理都必然至少命中一个已经被 `Reader 1` 刷成 `v1` 的副本，时光倒流从此被彻底消灭。
 
@@ -111,7 +111,7 @@ $$\{A, D\} \cap \{B, C\} = \emptyset$$
 
 即便你老老实实补齐了 ABD 两阶段读，工业落地里还有三个隐蔽陷阱会让严格 $`W + R > N`$ 翻车：
 
-1. **LWW（Last-Write-Wins）物理时钟漂移静默丢更新**：像 Apache Cassandra 这样用客户端或协调者微秒级墙上时钟给写入打时间戳的系统，如果两个并发写（甚至一前一后相隔几毫秒的因果写）分别落在时钟慢 5 ms 的节点 A 与时钟快 5 ms 的节点 B 上，后发生的写反而拿到更小的时间戳，在合并时被无声无息地丢弃。我们在 [DIST-02](./02-physical-clocks-hlc.md) 里剖析过 NTP 时钟漂移的量级；Kyle Kingsbury（Jepsen）早在 2013 年对 Cassandra 的测试中就用真实故障注入复现了 LWW 下的静默丢写现象【公开测试】[[16]](https://aphyr.com/posts/294-call-me-maybe-cassandra)。
+1. **LWW（Last-Write-Wins）物理时钟漂移静默丢更新**：像 Apache Cassandra 这样用客户端或协调者微秒级墙上时钟给写入打时间戳的系统，如果两个并发写（甚至一前一后相隔几毫秒的因果写）分别落在时钟慢 5 ms 的节点 A 与时钟快 5 ms 的节点 B 上，后发生的写反而拿到更小的时间戳，在合并时被无声无息地丢弃。我们在 [DIST-02](./02-physical-clocks-hlc.md) 里剖析过 NTP 时钟漂移的量级；Kyle Kingsbury（Jepsen）早在 2013 年对 Cassandra 的测试中就用真实故障注入复现了 LWW 下的静默丢写现象【公开测试】[[6]](https://aphyr.com/posts/294-call-me-maybe-cassandra)。
 2. **部分写失败（Partial Write Failure）永不回滚**：客户端发一次 `W=2` 的写入，结果 `S1` 落盘成功，`S2` 和 `S3` 超时。协调者如实向客户端返回「写入失败」。客户端以为这笔修改没生效，可 `S1` 磁盘上那份已经落盘的「未遂写」并不会被回滚——过一会儿另一个读请求命中 `S1`，就能把这笔已经被告知失败的数据堂而皇之地读出来，而且经由 Read Repair 还会扩散到全集群。
 3. **节点坏盘重装导致副本失忆**：如果 `S1` 曾作为 `W=2` 的成员之一确认过 `v1`，随后 `S1` 磁盘彻底损坏，运维换了一块空盘把 `S1` 以原节点身份重新拉起加入环里（未先完成数据流式重补），此时拥有最新数据的只剩 `S2` 一台节点，有效副本数悄然跌破法定人数，后续读 `{S1, S3}` 就会瞬间退回旧值。
 
@@ -127,7 +127,7 @@ $$\{A, D\} \cap \{B, C\} = \emptyset$$
 
 为了表达「我不是没见过这条数据，而是明确在时刻 $`T_2`$ 把它杀死了」，所有 Dynamo 系与 LSM-Tree 无主存储都必须把删除转化成一种特殊的写入：墓碑（Tombstone）——一条只存 Key、删除时间戳 $`T_2`$ 和空载荷的标记记录。读取时只要看到 $`T_2`$ 的墓碑压过 $`T_1`$ 的旧值，就对外返回「记录不存在」。
 
-可墓碑不能永远留在磁盘上，否则删得越多磁盘越满。于是系统必须约定一个墓碑回收宽限期，在 Apache Cassandra 中这就是鼎鼎大名的 `gc_grace_seconds`（默认 864,000 秒，即 10 天）[[10]](https://cassandra.apache.org/doc/latest/cassandra/managing/operating/repair.html)。只有当一条墓碑的存活时间超过 `gc_grace_seconds`，底层的 LSM-Tree Compaction（合并压缩）才敢把它和被它压制的旧值一起从磁盘上彻底抹除。
+可墓碑不能永远留在磁盘上，否则删得越多磁盘越满。于是系统必须约定一个墓碑回收宽限期，在 Apache Cassandra 中这就是鼎鼎大名的 `gc_grace_seconds`（默认 864,000 秒，即 10 天）[[7]](https://cassandra.apache.org/doc/latest/cassandra/managing/operating/repair.html)。只有当一条墓碑的存活时间超过 `gc_grace_seconds`，底层的 LSM-Tree Compaction（合并压缩）才敢把它和被它压制的旧值一起从磁盘上彻底抹除。
 
 而一旦某台宕机副本离线的时间超过了 `gc_grace_seconds`，或者运维连续十天忘了跑反熵修复（Repair），经典的僵尸数据复活（Zombie Data Resurrection）三部曲就会准时上演：
 
@@ -143,7 +143,7 @@ $$\{A, D\} \cap \{B, C\} = \emptyset$$
 
 ## 反熵引擎与 Merkle Tree：从被动读修复到对数级哈希树对账
 
-既然无主复制允许写路径在抖动时先落一部分副本、也允许 Hinted Handoff 超期放弃，那长期运行下去，不同副本之间的磁盘数据必然会产生「熵增」——彼此渐行渐远。为了把发散的副本重新拉回一致，Alan Demers 等人早在 1987 年 Xerox PARC 的论文《Epidemic Algorithms for Replicated Database Maintenance》里就借用热力学概念，为这种后台同步过程起了一个极富诗意的名字：反熵（Anti-Entropy） [[4]](https://dl.acm.org/doi/10.1145/41840.41841)。稍后 1995 年的 Bayou 系统又把反熵推进到弱连接移动设备的冲突合并场景 [[5]](https://dl.acm.org/doi/10.1145/224056.224070)。
+既然无主复制允许写路径在抖动时先落一部分副本、也允许 Hinted Handoff 超期放弃，那长期运行下去，不同副本之间的磁盘数据必然会产生「熵增」——彼此渐行渐远。为了把发散的副本重新拉回一致，Alan Demers 等人早在 1987 年 Xerox PARC 的论文《Epidemic Algorithms for Replicated Database Maintenance》里就借用热力学概念，为这种后台同步过程起了一个极富诗意的名字：反熵（Anti-Entropy） [[8]](https://dl.acm.org/doi/10.1145/41840.41841)。稍后 1995 年的 Bayou 系统又把反熵推进到弱连接移动设备的冲突合并场景 [[9]](https://dl.acm.org/doi/10.1145/224056.224070)。
 
 ### 被动反熵（Read Repair）的盲区
 
@@ -156,7 +156,7 @@ Dynamo 系系统通常同时部署两条反熵管线：
 
 主动反熵面临的头号工程难题是网络带宽与磁盘开销。假设节点 A 和节点 B 共同负责一段包含 1,000 万个 Key（总计 500 GB）的哈希区间，其中 99.99% 的数据完全一致，只有 3 个 Key 发生了漂移。如果每次反熵都要把 500 GB 数据通过网卡发给对方逐行比对，集群网卡还没来得及服务用户请求，就已经先死在自我对账的路上了。
 
-Amazon Dynamo 的作者们翻出了密码学大师 Ralph Merkle 在 1979 年斯坦福博士论文及 1987 年 CRYPTO 论文里发明的二叉哈希树（Merkle Tree） [[6]](https://link.springer.com/chapter/10.1007/3-540-48184-2_32) [[1]](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)。Merkle 当年原本是为了在不依赖 RSA 的情况下用单向哈希函数构造高效数字签名，没想到二十八年后成了分布式副本差异定位的完美手术刀：
+Amazon Dynamo 的作者们翻出了密码学大师 Ralph Merkle 在 1979 年斯坦福博士论文及 1987 年 CRYPTO 论文里发明的二叉哈希树（Merkle Tree） [[10]](https://link.springer.com/chapter/10.1007/3-540-48184-2_32) [[1]](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)。Merkle 当年原本是为了在不依赖 RSA 的情况下用单向哈希函数构造高效数字签名，没想到二十八年后成了分布式副本差异定位的完美手术刀：
 
 1. **分桶叶哈希**：把共同负责的 Key 区间按哈希顺序切分成 $`M`$ 个连续子区间（Bucket，例如 $`M = 1024`$），对每个桶内所有键值有序拼接计算一次哈希，作为 Merkle 树的叶子节点（Level 0）。
 2. **自底向上归约**：把相邻两个子节点的哈希值拼在一起再做一次哈希，生成父节点，一路向上收敛成唯一的树根（Root Hash，Level $`\log_2 M`$）。
@@ -210,28 +210,28 @@ python3 tools/sim.py merkle
 论文里的 Merkle Tree 优雅得像一件水晶工艺品，可一旦塞进每秒承受数十万写入、还会频繁扩缩容的生产集群，工程师很快就会撞上三道论文里轻描淡写、线上却痛彻心扉的硬伤：
 
 1. **动态 Range 分裂会瞬间摧毁静态 Merkle Tree**：2007 年 Amazon Dynamo 论文自己在第 4.7 节就老实承认了这一点——因为每棵 Merkle 树都是绑定在某一段具体的 Key 哈希区间 `[start_token, end_token]` 上构建的，每当有新节点加入、旧节点下线或者热点分片分裂，环上大量虚拟节点负责的键区间边界就会重新切分，原本辛辛苦苦在内存/磁盘里维护的静态 Merkle 树立刻全部作废，被迫全量扫盘重建 [[1]](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)。
-2. **按需构树与树深上限引发的「超量流式传输（Over-streaming）」**：为了避开常驻静态树的维护成本，Apache Cassandra 在执行 `nodetool repair` 时改为临时扫描全量 SSTable 现场构建 Merkle Tree [[10]](https://cassandra.apache.org/doc/latest/cassandra/managing/operating/repair.html)。可如果一台节点存着 2 TB 数据，又不能把树深无限做深（否则单棵树自身就会吃光几个 GB 的 JVM 堆内存，历史上 Cassandra 默认深度上限长期卡在 15–20 层），结果一个叶子桶底下可能塞着上万条 Key——只要这上万条里哪怕有 1 条记录不一致，整个叶子桶的哈希就对不上，引擎被迫把一整桶几百 MB 原本完全一致的数据重新通过网络流式发给对方，造成严重的写放大与磁盘空间暴涨。
+2. **按需构树与树深上限引发的「超量流式传输（Over-streaming）」**：为了避开常驻静态树的维护成本，Apache Cassandra 在执行 `nodetool repair` 时改为临时扫描全量 SSTable 现场构建 Merkle Tree [[7]](https://cassandra.apache.org/doc/latest/cassandra/managing/operating/repair.html)。可如果一台节点存着 2 TB 数据，又不能把树深无限做深（否则单棵树自身就会吃光几个 GB 的 JVM 堆内存，历史上 Cassandra 默认深度上限长期卡在 15–20 层），结果一个叶子桶底下可能塞着上万条 Key——只要这上万条里哪怕有 1 条记录不一致，整个叶子桶的哈希就对不上，引擎被迫把一整桶几百 MB 原本完全一致的数据重新通过网络流式发给对方，造成严重的写放大与磁盘空间暴涨。
 3. **验证扫描的磁盘 I/O 争抢**：在读多写重的线上业务高峰期，触发一次全量 Merkle Tree 验证扫描意味着把所有 SSTable 从头到尾读一遍算哈希，直接打满 NVMe 磁盘带宽、把操作系统页缓存（Page Cache）冲刷得一干二净，往往导致「还没修好不一致，先把在线业务的 P99 延迟修崩了」。
 
-正因如此，现代无主存储都在想方设法给 Merkle Tree 动大手术：Cassandra 4.x 引入了增量修复（Incremental Repair），给已经修好的 SSTable 打上 `repairedAt` 标记，下次只扫描新写入的未修复文件，大幅削减扫描基数 [[10]](https://cassandra.apache.org/doc/latest/cassandra/managing/operating/repair.html)；而 ScyllaDB 做得更绝——干脆彻底扔掉了按需构树的 Merkle Tree，改用 Row-Level Repair（行级对账）[[13]](https://github.com/scylladb/scylladb)：每次只把极小一段 Token 范围里的实际行拉进内存算行级哈希集合做差集同步，不仅彻底消除了因为树深截断造成的 Over-streaming，还把修复内存占用控制在严格上限内，且支持断点续修。
+正因如此，现代无主存储都在想方设法给 Merkle Tree 动大手术：Cassandra 4.x 引入了增量修复（Incremental Repair），给已经修好的 SSTable 打上 `repairedAt` 标记，下次只扫描新写入的未修复文件，大幅削减扫描基数 [[7]](https://cassandra.apache.org/doc/latest/cassandra/managing/operating/repair.html)；而 ScyllaDB 做得更绝——干脆彻底扔掉了按需构树的 Merkle Tree，改用 Row-Level Repair（行级对账）[[11]](https://github.com/scylladb/scylladb)：每次只把极小一段 Token 范围里的实际行拉进内存算行级哈希集合做差集同步，不仅彻底消除了因为树深截断造成的 Over-streaming，还把修复内存占用控制在严格上限内，且支持断点续修。
 
 ---
 
 ## 世纪大反转与五代工业实现差异：从无主 Dynamo 到 DynamoDB 回归 Paxos 单主
 
-如果说 2007 年的 Dynamo 论文是分布式弱一致阵营的《独立宣言》，那么 2022 年 USENIX ATC 上由 Mostafa Elhemali 等人代表 AWS 发表的 Amazon DynamoDB 十年架构总结论文，就是整个行业历史上最具戏剧性的「剧情大反转」[[18]](https://www.usenix.org/conference/atc22/presentation/elhemali)。
+如果说 2007 年的 Dynamo 论文是分布式弱一致阵营的《独立宣言》，那么 2022 年 USENIX ATC 上由 Mostafa Elhemali 等人代表 AWS 发表的 Amazon DynamoDB 十年架构总结论文，就是整个行业历史上最具戏剧性的「剧情大反转」[[2]](https://www.usenix.org/conference/atc22/presentation/elhemali)。
 
 ### 为什么 Amazon 亲手「背叛」了 2007 年的 Dynamo
 
 无数工程师在面试里都曾脱口而出：「DynamoDB 就是 Amazon 把 2007 年那篇 Dynamo 论文做成了云服务嘛，底层是无主一致性哈希、Sloppy Quorum 加向量时钟。」——这个流传了十几年的「行业常识」，其实是彻头彻尾的误解。
 
-2007 年的 Dynamo 确实是 Amazon 内部自用的系统，可当团队在 2012 年准备面向全球外部云客户推出全托管 NoSQL 数据库 Amazon DynamoDB 时，他们回过头盘点了过去五年在内部运营原版 Dynamo 踩过的血泪坑，做出了一个让学术界瞠目结舌的决定：**保留「Dynamo」这个响当当的品牌名，却在底层架构里把无主复制、Sloppy Quorum、向量时钟（Vector Clock）和客户端兄弟合并（Sibling Resolution）统统扫进了垃圾桶，全面转向基于 Multi-Paxos 的单主复制组** [[18]](https://www.usenix.org/conference/atc22/presentation/elhemali)。
+2007 年的 Dynamo 确实是 Amazon 内部自用的系统，可当团队在 2012 年准备面向全球外部云客户推出全托管 NoSQL 数据库 Amazon DynamoDB 时，他们回过头盘点了过去五年在内部运营原版 Dynamo 踩过的血泪坑，做出了一个让学术界瞠目结舌的决定：**保留「Dynamo」这个响当当的品牌名，却在底层架构里把无主复制、Sloppy Quorum、向量时钟（Vector Clock）和客户端兄弟合并（Sibling Resolution）统统扫进了垃圾桶，全面转向基于 Multi-Paxos 的单主复制组** [[2]](https://www.usenix.org/conference/atc22/presentation/elhemali)。
 
 促成这场反向演进的，是四记无法回避的工程重锤：
 
 1. **应用层冲突合并是一场灾难**：论文里把「购物车合并两个兄弟版本」写得轻描淡写，现实中却发现连自家购物车团队都经常被「已删除的商品神奇复活」折磨得焦头烂额。一旦面向外部成千上万种通用业务场景——游戏背包、金融风控状态、会员订阅、库存扣减——绝大多数业务根本写不出满足交换律和幂等律的合并函数。如果把冲突检测和合并推给外部云客户，客户写错三行合并代码就能把核心数据洗掉，反过来骂的还是数据库厂商。
 2. **弱一致与 Sloppy Quorum 撑不起现代事务与二级索引**：随着云客户提出强一致读、条件写（Conditional Put / Compare-and-Swap）、全局二级索引（GSI）乃至跨分片 ACID 事务（`TransactWriteItems`）的需求，无主 Sloppy Quorum 的底层模型完全捉襟见肘；而一旦每个分片都有了 Multi-Paxos 选举出的单一 Leader，强一致读只需走 Leader 本地租约（Leader Lease，零额外网络 RTT 校验），条件写与局部锁也能在 Leader 内存里一气呵成。
-3. **无主集群的运维复杂度无法多租户规模化**：原版 Dynamo 要求业务团队自己管理节点扩容、调优 `(N, W, R)` 参数、监控 Hinted Handoff 堆积并调度反熵修复；而在云上同时承载数百万张多租户表时，控制面必须能秒级自动分裂热点分区、自动隔离慢盘、秒级切主并替换损坏副本。DynamoDB 把每个分片封装成跨 3 个可用区（AZ）的 Multi-Paxos 复制组（包含 Storage Nodes 与更轻量的 Log Replicas，后者只存预写日志不存完整 B 树数据，用于加速故障时的新副本补齐与维持法定人数），再配合全局 Request Router 和元数据缓存，在 2021 年 Prime Day 峰值扛下了每秒 8,920 万次请求且保持个位数毫秒延迟 [[18]](https://www.usenix.org/conference/atc22/presentation/elhemali)。
+3. **无主集群的运维复杂度无法多租户规模化**：原版 Dynamo 要求业务团队自己管理节点扩容、调优 `(N, W, R)` 参数、监控 Hinted Handoff 堆积并调度反熵修复；而在云上同时承载数百万张多租户表时，控制面必须能秒级自动分裂热点分区、自动隔离慢盘、秒级切主并替换损坏副本。DynamoDB 把每个分片封装成跨 3 个可用区（AZ）的 Multi-Paxos 复制组（包含 Storage Nodes 与更轻量的 Log Replicas，后者只存预写日志不存完整 B 树数据，用于加速故障时的新副本补齐与维持法定人数），再配合全局 Request Router 和元数据缓存，在 2021 年 Prime Day 峰值扛下了每秒 8,920 万次请求且保持个位数毫秒延迟 [[2]](https://www.usenix.org/conference/atc22/presentation/elhemali)。
 4. **硬件与网络基础设施变了**：2004–2007 年数据中心内部还是千兆以太网、机械硬盘与频发网络抖动，单主切主可能卡死几十秒；到了现代云数据中心，多可用区之间拥有低延迟光纤、NVMe SSD 与亚秒级故障探测，Multi-Paxos 在正常路径下只需 1 个同城跨 AZ RTT（约 1–2 ms）即可提交，单主故障切换也能压缩在几秒内完成。为了极少数跨多 AZ 同时断网的极端分钟，去让一年 365 天的业务代码天天背负冲突合并与脏读的沉重债务，这笔工程账单已经彻底反过来了。
 
 ### 同源五岔路：Dynamo 血统的五种工业物种对比
@@ -241,19 +241,19 @@ python3 tools/sim.py merkle
 | 系统与代表时期 | 拓扑与复制模型 | 冲突仲裁机制 | 反熵与故障恢复 | 强一致与事务路径 | 典型适用场景 |
 |---|---|---|---|---|---|
 | **Amazon Dynamo**（SOSP 2007 原型）[[1]](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf) | 无主一致性哈希环 + 虚拟节点；默认 $`N=3, W=2, R=2`$；分区启用 Sloppy Quorum | 向量时钟（Vector Clock）检测并发分支，返回兄弟版本交由业务层手工合并（含长度截断上限） | Hinted Handoff 临时移交 + 后台静态 Merkle Tree 周期性比对 | 无强一致事务；以「永远可写」换取最终一致语义 | 早期内部购物车、会话状态等天然可合并的 KV 场景 |
-| **Apache Cassandra**（LADIS 2009 / 4.x–5.x）[[8]](https://dl.acm.org/doi/10.1145/1773912.1773922) [[9]](https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html) | 无主 Token Ring + Bigtable 宽列 LSM-Tree；每次请求动态指定 `ONE` / `LOCAL_QUORUM` / `EACH_QUORUM` | 放弃向量时钟，按微秒级时间戳 LWW（Last-Write-Wins）静默覆盖（时钟漂移可丢写） | Read Repair + 限窗 Hinted Handoff（默认 3 小时）+ `nodetool repair` 按需构树与增量修复 | 单分区 LWT 走 4 轮 Basic Paxos；社区以 CEP-15 Accord 推进无主单 RTT 多键事务 [[12]](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15%3A+General+Purpose+Transactions) | 跨多数据中心高写入吞吐宽列存储、时序日志、消息收件箱 |
-| **ScyllaDB**（C++ Share-Nothing 重构）[[13]](https://github.com/scylladb/scylladb) | 兼容 Cassandra CQL 与无主数据面；用 Seastar 单核无锁框架消灭 JVM GC；用 **Raft** 接管 Schema/拓扑与 Tablets 动态分片 | 数据面默认沿用 LWW 时间戳；控制面靠 Raft 日志定序彻底消除旧 Gossip 并发改表分裂 | 抛弃传统按需 Merkle Tree，改用 **Row-Level Repair** 行级哈希对账大幅降内存与流量浪费 | 支持单键 Paxos LWT，并逐步提供基于 Raft 复制组的强一致表模式 | 对 P99 尾延迟极其敏感（个位数毫秒）的高密宽列在线服务 |
-| **Riak KV**（原教旨无主 KV）[[14]](https://github.com/basho/riak_kv) [[15]](https://arxiv.org/abs/1011.5808) | 无主一致性哈希环 + VNode（Erlang 编写）；支持严格或 Sloppy Quorum 及多机房异步复制 | 从向量时钟演进为 **Dotted Version Vectors（DVV）** 防兄弟爆炸，并内置 Riak Data Types（CRDT）引擎级收敛 | Hinted Handoff + 持久化 **AAE**（Active Anti-Entropy，底层 LevelDB 哈希树常驻维护） | 曾提供基于共识的 Strong Consistency 扩展，但核心竞争力仍在高可用 AP 负载 | 需要真正保留并发写分支或直接用 CRDT（计数器/集合/映射）自动合并的 AP 场景 |
-| **Amazon DynamoDB**（USENIX ATC 2022 托管云）[[18]](https://www.usenix.org/conference/atc22/presentation/elhemali) | **反向演进**：按分区键水平分片，每个分片内部为跨 3 AZ 的 **Multi-Paxos 单主复制组**（含轻量 Log Replicas） | 主节点单点顺序定序日志，彻底消灭向量时钟与兄弟版本冲突，业务零合并负担 | 副本损坏走 Paxos 成员重配置 + 存储节点快照/日志重放，无 Merkle 反熵 | Leader 租约支持零额外 RTT 强一致读；叠加协调者实现跨分片 ACID `TransactWriteItems` | 绝大多数云原生高并发在线交易、元数据、条件写与强一致 KV/文档业务 |
+| **Apache Cassandra**（LADIS 2009 / 4.x–5.x）[[12]](https://dl.acm.org/doi/10.1145/1773912.1773922) [[13]](https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html) | 无主 Token Ring + Bigtable 宽列 LSM-Tree；每次请求动态指定 `ONE` / `LOCAL_QUORUM` / `EACH_QUORUM` | 放弃向量时钟，按微秒级时间戳 LWW（Last-Write-Wins）静默覆盖（时钟漂移可丢写） | Read Repair + 限窗 Hinted Handoff（默认 3 小时）+ `nodetool repair` 按需构树与增量修复 | 单分区 LWT 走 4 轮 Basic Paxos；社区以 CEP-15 Accord 推进无主单 RTT 多键事务 [[14]](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15%3A+General+Purpose+Transactions) | 跨多数据中心高写入吞吐宽列存储、时序日志、消息收件箱 |
+| **ScyllaDB**（C++ Share-Nothing 重构）[[11]](https://github.com/scylladb/scylladb) | 兼容 Cassandra CQL 与无主数据面；用 Seastar 单核无锁框架消灭 JVM GC；用 **Raft** 接管 Schema/拓扑与 Tablets 动态分片 | 数据面默认沿用 LWW 时间戳；控制面靠 Raft 日志定序彻底消除旧 Gossip 并发改表分裂 | 抛弃传统按需 Merkle Tree，改用 **Row-Level Repair** 行级哈希对账大幅降内存与流量浪费 | 支持单键 Paxos LWT，并逐步提供基于 Raft 复制组的强一致表模式 | 对 P99 尾延迟极其敏感（个位数毫秒）的高密宽列在线服务 |
+| **Riak KV**（原教旨无主 KV）[[15]](https://github.com/basho/riak_kv) [[16]](https://arxiv.org/abs/1011.5808) | 无主一致性哈希环 + VNode（Erlang 编写）；支持严格或 Sloppy Quorum 及多机房异步复制 | 从向量时钟演进为 **Dotted Version Vectors（DVV）** 防兄弟爆炸，并内置 Riak Data Types（CRDT）引擎级收敛 | Hinted Handoff + 持久化 **AAE**（Active Anti-Entropy，底层 LevelDB 哈希树常驻维护） | 曾提供基于共识的 Strong Consistency 扩展，但核心竞争力仍在高可用 AP 负载 | 需要真正保留并发写分支或直接用 CRDT（计数器/集合/映射）自动合并的 AP 场景 |
+| **Amazon DynamoDB**（USENIX ATC 2022 托管云）[[2]](https://www.usenix.org/conference/atc22/presentation/elhemali) | **反向演进**：按分区键水平分片，每个分片内部为跨 3 AZ 的 **Multi-Paxos 单主复制组**（含轻量 Log Replicas） | 主节点单点顺序定序日志，彻底消灭向量时钟与兄弟版本冲突，业务零合并负担 | 副本损坏走 Paxos 成员重配置 + 存储节点快照/日志重放，无 Merkle 反熵 | Leader 租约支持零额外 RTT 强一致读；叠加协调者实现跨分片 ACID `TransactWriteItems` | 绝大多数云原生高并发在线交易、元数据、条件写与强一致 KV/文档业务 |
 
 ![五代 Dynamo 血统系统的工业实现差异：从无主冲突合并到彻底回归 Paxos 单主](assets/10-dynamo-quorum-anti-entropy/fig-06.svg)
 
 这张对照表背后藏着四处值得细品的源码级工程演进细节：
 
-1. **Riak KV 与「兄弟爆炸」的精准手术（DVV）**：原版 Amazon Dynamo 使用按节点 ID 索引的向量时钟（我们在 [DIST-01](./01-time-and-order.md) 讲过其原理），但论文里埋了个大坑——如果两个客户端先后向同一个协调者发写请求，或者为了防止向量无限膨胀强行截断超过 10 条的旧节点记录，就会把原本存在因果先后关系的更新误判成并发冲突，导致一个 Key 底下瞬间滚雪球般积攒出几十甚至上百个兄弟版本（Sibling Explosion），单个对象膨胀到几十 MB 直接把节点内存打爆 [[17]](https://aphyr.com/posts/285-call-me-maybe-riak)。Riak 团队与学者 Nuno Preguiça 等人合作，在生产中率先落地了 Dotted Version Vectors（DVV，点版本向量） [[15]](https://arxiv.org/abs/1011.5808)：把「因果历史上下文（连续版本向量）」与「本次具体写入事件（单个 Dot：`node_id, counter`）」彻底分离，使服务器只靠服务端节点编号就能精确区分真并发与同一客户端的因果覆盖，同时引入内置 CRDT（我们在 [DIST-11](./11-consistency-models-crdt.md) 展开详解）把常见计数器和集合合并从业务代码里解放出来。
-2. **Cassandra 的现实主义妥协与 Accord 突围**：Facebook 早期孵化 Cassandra 时，将 Dynamo 的分布式环骨架与 Google Bigtable 的列族 LSM-Tree 磁盘引擎嫁接在了一起 [[8]](https://dl.acm.org/doi/10.1145/1773912.1773922)。为了免除业务写合并代码的痛苦，Cassandra 直接砍掉了向量时钟，改用粗暴但省心的微秒级 LWW，并在多数据中心场景下发明了极具实用价值的 `LOCAL_QUORUM`（本地机房多数派落盘即返回，跨洲机房后台异步复制，兼顾本地低延迟与同城强容错）[[9]](https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html)。到了需要强一致 CAS 的场景，Cassandra 2.0 曾加入基于 4 轮 Basic Paxos 的轻量级事务（LWT），但 4 轮往返在跨机房场景下延迟惨不忍睹；近年来 Cassandra 社区通过 CEP-15（Accord 协议）吸收我们在 [DIST-05](./05-vr-zab-epaxos.md) 剖析过的 EPaxos 无主依赖图思想，试图用 1 轮跨区 RTT（无冲突快路径）在无主架构里跑出通用的多键线性一致事务 [[12]](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15%3A+General+Purpose+Transactions)。
-3. **ScyllaDB 用 Raft 修补 Gossip 的阿喀琉斯之踵**：老一代无主数据库连集群元数据（建表、改列、节点上下线拓扑）都靠最终一致的 Gossip（参见 [DIST-15](./15-gossip-membership.md)）传播。结果只要运维在两台节点上同时执行 `ALTER TABLE`，或者扩缩容中途恰好有节点掉线，集群就会陷入极其凶险的「Schema Disagreement（表结构分裂）」或 Token 归属错乱，甚至引发丢数。ScyllaDB 痛定思痛，在保留数据面高吞吐架构的同时，果断把控制面的 Schema 与拓扑状态机整体切到 Raft 共识上 [[13]](https://github.com/scylladb/scylladb)——这其实也是整个行业「控制面必走强一致共识，数据面按业务语义选型」的缩影。
-4. **两套「最终一致」的本质差异**：Werner Vogels 在 2009 年 CACM 经典文章《Eventually Consistent》里把弱一致细分成了单调读、读己之写、会话一致等层次 [[7]](https://dl.acm.org/doi/10.1145/1466443.1466448)。DynamoDB 虽然回归了 Multi-Paxos 单主复制，却依然贴心地保留了「最终一致读（Eventually Consistent Read，价格减半）」选项——它不是靠无主 Sloppy Quorum 实现的，而是把读请求直接路由到 3 副本里的任意一台（可能是刚落后几毫秒的 Follower），让业务在「省一半钱的亚秒级弱读」与「直连主节点租约的强一致读」之间按需切换 [[18]](https://www.usenix.org/conference/atc22/presentation/elhemali)。
+1. **Riak KV 与「兄弟爆炸」的精准手术（DVV）**：原版 Amazon Dynamo 使用按节点 ID 索引的向量时钟（我们在 [DIST-01](./01-time-and-order.md) 讲过其原理），但论文里埋了个大坑——如果两个客户端先后向同一个协调者发写请求，或者为了防止向量无限膨胀强行截断超过 10 条的旧节点记录，就会把原本存在因果先后关系的更新误判成并发冲突，导致一个 Key 底下瞬间滚雪球般积攒出几十甚至上百个兄弟版本（Sibling Explosion），单个对象膨胀到几十 MB 直接把节点内存打爆 [[17]](https://aphyr.com/posts/285-call-me-maybe-riak)。Riak 团队与学者 Nuno Preguiça 等人合作，在生产中率先落地了 Dotted Version Vectors（DVV，点版本向量） [[16]](https://arxiv.org/abs/1011.5808)：把「因果历史上下文（连续版本向量）」与「本次具体写入事件（单个 Dot：`node_id, counter`）」彻底分离，使服务器只靠服务端节点编号就能精确区分真并发与同一客户端的因果覆盖，同时引入内置 CRDT（我们在 [DIST-11](./11-consistency-models-crdt.md) 展开详解）把常见计数器和集合合并从业务代码里解放出来。
+2. **Cassandra 的现实主义妥协与 Accord 突围**：Facebook 早期孵化 Cassandra 时，将 Dynamo 的分布式环骨架与 Google Bigtable 的列族 LSM-Tree 磁盘引擎嫁接在了一起 [[12]](https://dl.acm.org/doi/10.1145/1773912.1773922)。为了免除业务写合并代码的痛苦，Cassandra 直接砍掉了向量时钟，改用粗暴但省心的微秒级 LWW，并在多数据中心场景下发明了极具实用价值的 `LOCAL_QUORUM`（本地机房多数派落盘即返回，跨洲机房后台异步复制，兼顾本地低延迟与同城强容错）[[13]](https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html)。到了需要强一致 CAS 的场景，Cassandra 2.0 曾加入基于 4 轮 Basic Paxos 的轻量级事务（LWT），但 4 轮往返在跨机房场景下延迟惨不忍睹；近年来 Cassandra 社区通过 CEP-15（Accord 协议）吸收我们在 [DIST-05](./05-vr-zab-epaxos.md) 剖析过的 EPaxos 无主依赖图思想，试图用 1 轮跨区 RTT（无冲突快路径）在无主架构里跑出通用的多键线性一致事务 [[14]](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15%3A+General+Purpose+Transactions)。
+3. **ScyllaDB 用 Raft 修补 Gossip 的阿喀琉斯之踵**：老一代无主数据库连集群元数据（建表、改列、节点上下线拓扑）都靠最终一致的 Gossip（参见 [DIST-15](./15-gossip-membership.md)）传播。结果只要运维在两台节点上同时执行 `ALTER TABLE`，或者扩缩容中途恰好有节点掉线，集群就会陷入极其凶险的「Schema Disagreement（表结构分裂）」或 Token 归属错乱，甚至引发丢数。ScyllaDB 痛定思痛，在保留数据面高吞吐架构的同时，果断把控制面的 Schema 与拓扑状态机整体切到 Raft 共识上 [[11]](https://github.com/scylladb/scylladb)——这其实也是整个行业「控制面必走强一致共识，数据面按业务语义选型」的缩影。
+4. **两套「最终一致」的本质差异**：Werner Vogels 在 2009 年 CACM 经典文章《Eventually Consistent》里把弱一致细分成了单调读、读己之写、会话一致等层次 [[18]](https://dl.acm.org/doi/10.1145/1466443.1466448)。DynamoDB 虽然回归了 Multi-Paxos 单主复制，却依然贴心地保留了「最终一致读（Eventually Consistent Read，价格减半）」选项——它不是靠无主 Sloppy Quorum 实现的，而是把读请求直接路由到 3 副本里的任意一台（可能是刚落后几毫秒的 Follower），让业务在「省一半钱的亚秒级弱读」与「直连主节点租约的强一致读」之间按需切换 [[2]](https://www.usenix.org/conference/atc22/presentation/elhemali)。
 
 ---
 
@@ -299,39 +299,39 @@ python3 tools/sim.py merkle
 
 [1] Giuseppe DeCandia, Deniz Hastorun, Madan Jampani, Gunavardhan Kakulapati, Avinash Lakshman, Alex Pilchin, Swaminathan Sivasubramanian, Peter Vosshall, Werner Vogels, Dynamo: Amazon's Highly Available Key-value Store, ACM SOSP 2007 [https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)
 
-[2] David K. Gifford, Weighted Voting for Replicated Data, ACM SOSP 1979 [https://dl.acm.org/doi/10.1145/800215.806583](https://dl.acm.org/doi/10.1145/800215.806583)
+[2] Mostafa Elhemali, Niall Gallagher, Nicholas Gordon, Joseph Idziorek, Richard Krog, Colin Lazier, Erben Mo, Akhilesh Mritunjai, Somu Perianayagam, Tim Rath, Sivasubramanian Swaminathan, Christopher Taylor, Amazon DynamoDB: A Scalable, Predictably Performant, and Fully Managed NoSQL Database Service, USENIX ATC 2022 [https://www.usenix.org/conference/atc22/presentation/elhemali](https://www.usenix.org/conference/atc22/presentation/elhemali)
 
-[3] Hagit Attiya, Amotz Bar-Noy, Danny Dolev, Sharing Memory Robustly in Message-Passing Systems, Journal of the ACM 1995 [https://dl.acm.org/doi/10.1145/200836.200869](https://dl.acm.org/doi/10.1145/200836.200869)
+[3] David K. Gifford, Weighted Voting for Replicated Data, ACM SOSP 1979 [https://dl.acm.org/doi/10.1145/800215.806583](https://dl.acm.org/doi/10.1145/800215.806583)
 
-[4] Alan Demers, Dan Greene, Carl Hauser, Wes Irish, John Larson, Scott Shenker, Howard Sturgis, Dan Swinehart, Doug Terry, Epidemic Algorithms for Replicated Database Maintenance, ACM PODC 1987 [https://dl.acm.org/doi/10.1145/41840.41841](https://dl.acm.org/doi/10.1145/41840.41841)
+[4] Apache Cassandra Documentation, Hinted Handoff [https://cassandra.apache.org/doc/latest/cassandra/managing/operating/hints.html](https://cassandra.apache.org/doc/latest/cassandra/managing/operating/hints.html)
 
-[5] Douglas B. Terry, Marvin M. Theimer, Karin Petersen, Alan J. Demers, Mike J. Spreitzer, Carl H. Hauser, Managing Update Conflicts in Bayou, a Weakly Connected Replicated Storage System, ACM SOSP 1995 [https://dl.acm.org/doi/10.1145/224056.224070](https://dl.acm.org/doi/10.1145/224056.224070)
+[5] Hagit Attiya, Amotz Bar-Noy, Danny Dolev, Sharing Memory Robustly in Message-Passing Systems, Journal of the ACM 1995 [https://dl.acm.org/doi/10.1145/200836.200869](https://dl.acm.org/doi/10.1145/200836.200869)
 
-[6] Ralph C. Merkle, A Digital Signature Based on a Conventional Encryption Function, CRYPTO 1987 [https://link.springer.com/chapter/10.1007/3-540-48184-2_32](https://link.springer.com/chapter/10.1007/3-540-48184-2_32)
+[6] Kyle Kingsbury (Jepsen), Call Me Maybe: Cassandra [https://aphyr.com/posts/294-call-me-maybe-cassandra](https://aphyr.com/posts/294-call-me-maybe-cassandra)
 
-[7] Werner Vogels, Eventually Consistent, Communications of the ACM 2009 [https://dl.acm.org/doi/10.1145/1466443.1466448](https://dl.acm.org/doi/10.1145/1466443.1466448)
+[7] Apache Cassandra Documentation, Anti-Entropy Repair and Tombstone Garbage Collection [https://cassandra.apache.org/doc/latest/cassandra/managing/operating/repair.html](https://cassandra.apache.org/doc/latest/cassandra/managing/operating/repair.html)
 
-[8] Avinash Lakshman, Prashant Malik, Cassandra: A Decentralized Structured Storage System, ACM SIGOPS Operating Systems Review 2010 [https://dl.acm.org/doi/10.1145/1773912.1773922](https://dl.acm.org/doi/10.1145/1773912.1773922)
+[8] Alan Demers, Dan Greene, Carl Hauser, Wes Irish, John Larson, Scott Shenker, Howard Sturgis, Dan Swinehart, Doug Terry, Epidemic Algorithms for Replicated Database Maintenance, ACM PODC 1987 [https://dl.acm.org/doi/10.1145/41840.41841](https://dl.acm.org/doi/10.1145/41840.41841)
 
-[9] Apache Cassandra Documentation, Dynamo Architecture and Tunable Consistency [https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html](https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html)
+[9] Douglas B. Terry, Marvin M. Theimer, Karin Petersen, Alan J. Demers, Mike J. Spreitzer, Carl H. Hauser, Managing Update Conflicts in Bayou, a Weakly Connected Replicated Storage System, ACM SOSP 1995 [https://dl.acm.org/doi/10.1145/224056.224070](https://dl.acm.org/doi/10.1145/224056.224070)
 
-[10] Apache Cassandra Documentation, Anti-Entropy Repair and Tombstone Garbage Collection [https://cassandra.apache.org/doc/latest/cassandra/managing/operating/repair.html](https://cassandra.apache.org/doc/latest/cassandra/managing/operating/repair.html)
+[10] Ralph C. Merkle, A Digital Signature Based on a Conventional Encryption Function, CRYPTO 1987 [https://link.springer.com/chapter/10.1007/3-540-48184-2_32](https://link.springer.com/chapter/10.1007/3-540-48184-2_32)
 
-[11] Apache Cassandra Documentation, Hinted Handoff [https://cassandra.apache.org/doc/latest/cassandra/managing/operating/hints.html](https://cassandra.apache.org/doc/latest/cassandra/managing/operating/hints.html)
+[11] ScyllaDB Open-Source Repository, Seastar Share-Nothing Engine, Row-Level Repair and Raft Metadata [https://github.com/scylladb/scylladb](https://github.com/scylladb/scylladb)
 
-[12] Apache Cassandra Enhancement Proposal CEP-15, General Purpose Transactions with Accord [https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15%3A+General+Purpose+Transactions](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15%3A+General+Purpose+Transactions)
+[12] Avinash Lakshman, Prashant Malik, Cassandra: A Decentralized Structured Storage System, ACM SIGOPS Operating Systems Review 2010 [https://dl.acm.org/doi/10.1145/1773912.1773922](https://dl.acm.org/doi/10.1145/1773912.1773922)
 
-[13] ScyllaDB Open-Source Repository, Seastar Share-Nothing Engine, Row-Level Repair and Raft Metadata [https://github.com/scylladb/scylladb](https://github.com/scylladb/scylladb)
+[13] Apache Cassandra Documentation, Dynamo Architecture and Tunable Consistency [https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html](https://cassandra.apache.org/doc/latest/cassandra/architecture/dynamo.html)
 
-[14] Basho Riak KV Open-Source Repository, Distributed Dynamo-Style Key-Value Store [https://github.com/basho/riak_kv](https://github.com/basho/riak_kv)
+[14] Apache Cassandra Enhancement Proposal CEP-15, General Purpose Transactions with Accord [https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15%3A+General+Purpose+Transactions](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15%3A+General+Purpose+Transactions)
 
-[15] Nuno Preguiça, Carlos Baquero, Paulo Sérgio Almeida, Victor Fonte, Ricardo Gonçalves, Dotted Version Vectors: Logical Clocks for Optimistic Replication, arXiv 2010 [https://arxiv.org/abs/1011.5808](https://arxiv.org/abs/1011.5808)
+[15] Basho Riak KV Open-Source Repository, Distributed Dynamo-Style Key-Value Store [https://github.com/basho/riak_kv](https://github.com/basho/riak_kv)
 
-[16] Kyle Kingsbury (Jepsen), Call Me Maybe: Cassandra [https://aphyr.com/posts/294-call-me-maybe-cassandra](https://aphyr.com/posts/294-call-me-maybe-cassandra)
+[16] Nuno Preguiça, Carlos Baquero, Paulo Sérgio Almeida, Victor Fonte, Ricardo Gonçalves, Dotted Version Vectors: Logical Clocks for Optimistic Replication, arXiv 2010 [https://arxiv.org/abs/1011.5808](https://arxiv.org/abs/1011.5808)
 
 [17] Kyle Kingsbury (Jepsen), Call Me Maybe: Riak [https://aphyr.com/posts/285-call-me-maybe-riak](https://aphyr.com/posts/285-call-me-maybe-riak)
 
-[18] Mostafa Elhemali, Niall Gallagher, Nicholas Gordon, Joseph Idziorek, Richard Krog, Colin Lazier, Erben Mo, Akhilesh Mritunjai, Somu Perianayagam, Tim Rath, Sivasubramanian Swaminathan, Christopher Taylor, Amazon DynamoDB: A Scalable, Predictably Performant, and Fully Managed NoSQL Database Service, USENIX ATC 2022 [https://www.usenix.org/conference/atc22/presentation/elhemali](https://www.usenix.org/conference/atc22/presentation/elhemali)
+[18] Werner Vogels, Eventually Consistent, Communications of the ACM 2009 [https://dl.acm.org/doi/10.1145/1466443.1466448](https://dl.acm.org/doi/10.1145/1466443.1466448)
 
 ---
 

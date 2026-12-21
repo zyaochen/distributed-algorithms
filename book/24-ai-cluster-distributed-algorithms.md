@@ -5,10 +5,10 @@
 ## 核心结论
 
 - **万卡 AI 集群把主矛盾从「小状态强一致」改写为「大张量吞吐与尾延迟对抗」**：传统共识协议在异步丢包网络里追求字节级线性一致，而大模型训练每秒要在数千张 GPU 之间归约数十 GB 梯度。强一致共识并未退场，它从高频数据面撤回低频控制面——只负责 Rendezvous 成员纪元、Rank 拓扑映射与 Checkpointing 原子提交点，数据面全权交给硬件拓扑感知的集合通信原语与弱一致状态路由。
-- **集合通信在千卡规模上被延迟项反杀，拓扑必须按张量尺寸与物理层级分治**：Ring AllReduce 以 $`2(N-1)/N`$ 触达带宽理论下界 [[2]](https://doi.org/10.1016/j.jpdc.2008.09.002)，却背着 $`2(N-1)\alpha`$ 的线性跳数包袱；4,096 卡上 16 MB 中小张量的 Ring 耗时从 0.77 ms 恶化到 123.49 ms，而 NCCL 2.4+ 双二叉树（Double Binary Tree）将其压在 1.10 ms，相差 112 倍 [[4]](https://developer.nvidia.com/blog/massively-scale-deep-learning-training-nccl-2-4/)。ZeRO 与 PyTorch FSDP 再把完整 AllReduce 拆成前向 `AllGather` 与反向 `ReduceScatter` [[6]](https://arxiv.org/abs/1910.02054) [[7]](https://arxiv.org/abs/2304.11277)，配合 3D/4D 并行将张量并行锁在机内 NVLink，将跨机通信交给 RDMA 与计算重叠 [[9]](https://arxiv.org/abs/2104.04473)。
-- **同步屏障（BSP）下慢卡是吞吐头号杀手，容错必须转向「异步分层 + 纪元围栏」**：按极值分布统计，单卡仅 0.2% 的偶发抖动在 8 卡只拖慢 2.3%，扩到 4,096 卡却令每步撞上慢卡的概率逼近 99.97%，直接吞掉 44.8% 步时。Meta Llama 3 的 16,384 张 H100 集群在 54 天内遭遇 419 次非计划中断 [[10]](https://arxiv.org/abs/2407.21783)，靠显存→主机内存→持久存储异步分层快照 [[12]](https://arxiv.org/abs/2407.20143) [[13]](https://pytorch.org/docs/stable/distributed.checkpoint.html)、热备替换与单调 Epoch 围栏才守住 90% 以上有效训练时间。
-- **冲破单机房供电墙靠压低同步频率与外层动量矫正**：单座数据中心电力与散热见顶后，同步 DDP 每步在广域网上往返传输数十 GB 参数毫无可行性。DeepMind DiLoCo 让每个数据中心孤岛独立跑满 $`H = 500`$ 步内层 AdamW，再通过广域网聚合伪梯度并做外层 Nesterov 动量更新 [[14]](https://arxiv.org/abs/2311.08105)，在 7B bf16 模型上将每步均摊广域网流量从 28.0 GB 压到 0.056 GB（500× 压缩）且几乎不损收敛质量。
-- **在线推理路由的博弈发生在「缓存命中率」与「热点排队尾延迟」之间**：无状态轮询把共享长 System Prompt 与多轮对话的 KV-Cache 打散在各机，16 台工作节点上的命中率仅 44.1%；SGLang RadixAttention、vLLM 与 Mooncake 用近似全局前缀路由表与 PD 分离将命中率推至 95.2% [[16]](https://arxiv.org/abs/2312.07104) [[18]](https://arxiv.org/abs/2407.00079)，但必须叠加队列深度阈值回退至 P2C 二选一负载均衡 [[20]](https://doi.org/10.1109/71.963420) 防止爆款前缀打爆单机。
+- **集合通信在千卡规模上被延迟项反杀，拓扑必须按张量尺寸与物理层级分治**：Ring AllReduce 以 $`2(N-1)/N`$ 触达带宽理论下界 [[1]](https://doi.org/10.1016/j.jpdc.2008.09.002)，却背着 $`2(N-1)\alpha`$ 的线性跳数包袱；4,096 卡上 16 MB 中小张量的 Ring 耗时从 0.77 ms 恶化到 123.49 ms，而 NCCL 2.4+ 双二叉树（Double Binary Tree）将其压在 1.10 ms，相差 112 倍 [[2]](https://developer.nvidia.com/blog/massively-scale-deep-learning-training-nccl-2-4/)。ZeRO 与 PyTorch FSDP 再把完整 AllReduce 拆成前向 `AllGather` 与反向 `ReduceScatter` [[3]](https://arxiv.org/abs/1910.02054) [[4]](https://arxiv.org/abs/2304.11277)，配合 3D/4D 并行将张量并行锁在机内 NVLink，将跨机通信交给 RDMA 与计算重叠 [[5]](https://arxiv.org/abs/2104.04473)。
+- **同步屏障（BSP）下慢卡是吞吐头号杀手，容错必须转向「异步分层 + 纪元围栏」**：按极值分布统计，单卡仅 0.2% 的偶发抖动在 8 卡只拖慢 2.3%，扩到 4,096 卡却令每步撞上慢卡的概率逼近 99.97%，直接吞掉 44.8% 步时。Meta Llama 3 的 16,384 张 H100 集群在 54 天内遭遇 419 次非计划中断 [[6]](https://arxiv.org/abs/2407.21783)，靠显存→主机内存→持久存储异步分层快照 [[7]](https://arxiv.org/abs/2407.20143) [[8]](https://pytorch.org/docs/stable/distributed.checkpoint.html)、热备替换与单调 Epoch 围栏才守住 90% 以上有效训练时间。
+- **冲破单机房供电墙靠压低同步频率与外层动量矫正**：单座数据中心电力与散热见顶后，同步 DDP 每步在广域网上往返传输数十 GB 参数毫无可行性。DeepMind DiLoCo 让每个数据中心孤岛独立跑满 $`H = 500`$ 步内层 AdamW，再通过广域网聚合伪梯度并做外层 Nesterov 动量更新 [[9]](https://arxiv.org/abs/2311.08105)，在 7B bf16 模型上将每步均摊广域网流量从 28.0 GB 压到 0.056 GB（500× 压缩）且几乎不损收敛质量。
+- **在线推理路由的博弈发生在「缓存命中率」与「热点排队尾延迟」之间**：无状态轮询把共享长 System Prompt 与多轮对话的 KV-Cache 打散在各机，16 台工作节点上的命中率仅 44.1%；SGLang RadixAttention、vLLM 与 Mooncake 用近似全局前缀路由表与 PD 分离将命中率推至 95.2% [[10]](https://arxiv.org/abs/2312.07104) [[11]](https://arxiv.org/abs/2407.00079)，但必须叠加队列深度阈值回退至 P2C 二选一负载均衡 [[12]](https://doi.org/10.1109/71.963420) 防止爆款前缀打爆单机。
 
 ---
 
@@ -37,7 +37,7 @@
 
 ### 参数服务器为何先盛后衰：中心带宽墙与陈旧梯度陷阱
 
-2012 年前后，深度学习刚跨出单机边界，Google 的 DistBelief 与 CMU 随后系统化的 Parameter Server（PS，Mu Li 等人发表于 OSDI 2014）[[1]](https://www.usenix.org/conference/osdi14/technical-sessions/presentation/li_mu) 是最符合传统分布式直觉的方案。集群拆成两类角色：Worker 各自读分片算本地梯度，推给分片部署的 Parameter Server；PS 累加梯度更新权重，再由 Worker 拉回。为避免快节点干等慢节点，PS 生态还引入了有界陈旧同步（SSP）：只要最快 Worker 领先最慢 Worker 不超过 $`s`$ 步，便可拿着略微过时的权重继续前推。这套设计在早期广告 CTR 稀疏嵌入模型里游刃有余——单条样本只触碰千万维特征里的几十个 ID，网络压力极小。
+2012 年前后，深度学习刚跨出单机边界，Google 的 DistBelief 与 CMU 随后系统化的 Parameter Server（PS，Mu Li 等人发表于 OSDI 2014）[[13]](https://www.usenix.org/conference/osdi14/technical-sessions/presentation/li_mu) 是最符合传统分布式直觉的方案。集群拆成两类角色：Worker 各自读分片算本地梯度，推给分片部署的 Parameter Server；PS 累加梯度更新权重，再由 Worker 拉回。为避免快节点干等慢节点，PS 生态还引入了有界陈旧同步（SSP）：只要最快 Worker 领先最慢 Worker 不超过 $`s`$ 步，便可拿着略微过时的权重继续前推。这套设计在早期广告 CTR 稀疏嵌入模型里游刃有余——单条样本只触碰千万维特征里的几十个 ID，网络压力极小。
 
 一换到稠密矩阵乘法主导的视觉与大语言模型，Parameter Server 立刻在两个方向上撞墙：
 
@@ -48,7 +48,7 @@
 
 ### Ring AllReduce：触达带宽理论下界，却埋下线性跳数炸弹
 
-2009 年，Pitch Patarasuk 与 Xin Yuan 系统给出了带宽最优的环形 AllReduce 算法 [[2]](https://doi.org/10.1016/j.jpdc.2008.09.002)。2017 年，百度硅谷实验室把这一源自超算 MPI 的算法引入深度学习，Uber 紧接着开源 Horovod [[3]](https://arxiv.org/abs/1802.05799)，NVIDIA 则将其打造成 NCCL 核心引擎 [[5]](https://github.com/NVIDIA/nccl)，终结了稠密训练里的 Parameter Server 时代。
+2009 年，Pitch Patarasuk 与 Xin Yuan 系统给出了带宽最优的环形 AllReduce 算法 [[1]](https://doi.org/10.1016/j.jpdc.2008.09.002)。2017 年，百度硅谷实验室把这一源自超算 MPI 的算法引入深度学习，Uber 紧接着开源 Horovod [[14]](https://arxiv.org/abs/1802.05799)，NVIDIA 则将其打造成 NCCL 核心引擎 [[15]](https://github.com/NVIDIA/nccl)，终结了稠密训练里的 Parameter Server 时代。
 
 Ring AllReduce 将 $`N`$ 张 GPU 连成逻辑单向环（$`0 \to 1 \to \dots \to N-1 \to 0`$），把总大小为 $`M`$ 的梯度张量切成 $`N`$ 等份，分两阶段接力完成：
 
@@ -71,7 +71,7 @@ $$2 \times 4095 \times 0.015\;\text{ms} \approx 122.85\;\text{ms}$$
 
 把单链改成树形拓扑，深度立刻降为 $`O(\log_2 N)`$。但老式单棵二叉树（Single Binary Tree）有一个致命硬伤——带宽腰斩：满二叉树里约一半节点是叶子，只收发一次数据，链路利用率只有 50%；另一半内部节点既要汇聚两个孩子又要往上转发，成为整棵树的带宽瓶颈，在大张量上被 Ring 彻底碾压。
 
-2019 年，NVIDIA 在 NCCL 2.4 中落地了基于双二叉树（Double Binary Tree）的经典构造 [[4]](https://developer.nvidia.com/blog/massively-scale-deep-learning-training-nccl-2-4/) [[5]](https://github.com/NVIDIA/nccl)，用一招对称图论手法同时吃下了树形的对数延迟与环形的满载带宽：
+2019 年，NVIDIA 在 NCCL 2.4 中落地了基于双二叉树（Double Binary Tree）的经典构造 [[2]](https://developer.nvidia.com/blog/massively-scale-deep-learning-training-nccl-2-4/) [[15]](https://github.com/NVIDIA/nccl)，用一招对称图论手法同时吃下了树形的对数延迟与环形的满载带宽：
 
 - **张量对半切流**：将待归约张量拆成两流（流 A 与流 B），在同一组 $`N`$ 张 GPU 上并行构造两棵互补二叉树 Tree A 与 Tree B。
 - **叶干角色互换**：构造规则保证任意一张在 Tree A 里当叶子的 GPU，在 Tree B 里都充当内部节点；反之亦然（首尾极少数节点特殊配对）。
@@ -88,15 +88,15 @@ $$T_{\text{tree}}(N, M) \approx 2\log_2(N)\cdot\alpha + 2\cdot 1.15\cdot\frac{M}
 在双二叉树之外，集合通信还沿着两条技术线继续逼近硬件极限：
 
 - **Recursive Halving-Doubling（RHD，递归折半加倍）**：当 $`N`$ 为 2 的幂次时，每步两两配对交换一半数据并归约，$`\log_2 N`$ 步完成 Reduce-Scatter，再递归加倍 $`\log_2 N`$ 步完成 AllGather，兼顾对数跳数与理论带宽下界，但对非 2 的幂次规模及异构多级交换机拓扑的适配不如双树灵活，常用于子通信域。
-- **在网计算（NVLS 与 IB SHARP）**：前面所有算法都假设浮点加法必须回到 GPU 上做，数据两进两出网络链路。NVIDIA InfiniBand SHARP 与基于 NVSwitch 的 NVLS（NVLink SHARP）直接把规约算术单元焊进交换机 ASIC [[5]](https://github.com/NVIDIA/nccl)——各卡单向发梯度给交换机，交换机就地归约并组播回所有端口，既把物理总线流量再砍一半，也避免抢占 GPU SM 算力。
+- **在网计算（NVLS 与 IB SHARP）**：前面所有算法都假设浮点加法必须回到 GPU 上做，数据两进两出网络链路。NVIDIA InfiniBand SHARP 与基于 NVSwitch 的 NVLS（NVLink SHARP）直接把规约算术单元焊进交换机 ASIC [[15]](https://github.com/NVIDIA/nccl)——各卡单向发梯度给交换机，交换机就地归约并组播回所有端口，既把物理总线流量再砍一半，也避免抢占 GPU SM 算力。
 
 NCCL 在生产中并不押注单一算法，而是内置基于硬件探测的动态代价模型：结合机内 NVLink、机间 RDMA 拓扑、节点数 $`N`$ 与消息尺寸 $`M`$，自动在 Ring、Double Binary Tree、CollNet（SHARP）与 NVLS 间切换，并执行「机内 NVLink 先规约 → 机间树/环归约 → 机内广播」的分层集合通信。
 
 ### 3D/4D 并行与 ZeRO/FSDP：把整块 AllReduce 拆碎，按物理带宽分层摆放
 
-模型膨胀到 70B 甚至 405B 后，连把一份权重塞进单张 80 GB 显存都做不到，纯 DDP 启动即 OOM。工业界用「原语拆分 + 物理拓扑分级映射」给出了答案 [[6]](https://arxiv.org/abs/1910.02054) [[7]](https://arxiv.org/abs/2304.11277) [[8]](https://arxiv.org/abs/1909.08053) [[9]](https://arxiv.org/abs/2104.04473)。
+模型膨胀到 70B 甚至 405B 后，连把一份权重塞进单张 80 GB 显存都做不到，纯 DDP 启动即 OOM。工业界用「原语拆分 + 物理拓扑分级映射」给出了答案 [[3]](https://arxiv.org/abs/1910.02054) [[4]](https://arxiv.org/abs/2304.11277) [[16]](https://arxiv.org/abs/1909.08053) [[5]](https://arxiv.org/abs/2104.04473)。
 
-第一刀切在数据并行原语本身，即 DeepSpeed ZeRO [[6]](https://arxiv.org/abs/1910.02054) 与 PyTorch FSDP [[7]](https://arxiv.org/abs/2304.11277)。传统 DDP 在每卡全量冗余存储参数、梯度与优化器状态，反向末尾跑一次完整 AllReduce（等价于 1 次 Reduce-Scatter + 1 次 AllGather）。ZeRO-3 / FSDP 干脆把这两个半场拆开错位执行：
+第一刀切在数据并行原语本身，即 DeepSpeed ZeRO [[3]](https://arxiv.org/abs/1910.02054) 与 PyTorch FSDP [[4]](https://arxiv.org/abs/2304.11277)。传统 DDP 在每卡全量冗余存储参数、梯度与优化器状态，反向末尾跑一次完整 AllReduce（等价于 1 次 Reduce-Scatter + 1 次 AllGather）。ZeRO-3 / FSDP 干脆把这两个半场拆开错位执行：
 
 - **显存按 $`1/N`$ 彻底分片**：平时每张卡只持有一份参数、梯度与优化器状态的 $`1/N`$ 分片，显存压力随卡数线性摊薄。
 - **前向逐层预取 `AllGather`**：算到第 $`l`$ 层前异步拉全该层权重，算完即释放非本卡归属分片。
@@ -104,11 +104,11 @@ NCCL 在生产中并不押注单一算法，而是内置基于硬件探测的动
 
 算一笔通信开销【示意】：设模型参数字节数为 $`\Psi`$，传统 DDP 每步一次 AllReduce 的单卡流量为 $`2\Psi`$；ZeRO-3 / FSDP 在前向 `AllGather`（$`\Psi`$）、反向若不缓存权重再次 `AllGather`（$`\Psi`$）与梯度 `ReduceScatter`（$`\Psi`$）合计 $`3\Psi`$，仅多出 50% 通信量却靠逐层异步预取藏进了矩阵乘法耗时里，换来单卡显存占用数量级下降。
 
-第二刀把不同通信密度的并行维度精准贴合到硬件带宽阶梯（Megatron-LM 3D 并行与 Llama 3 4D 并行）[[8]](https://arxiv.org/abs/1909.08053) [[9]](https://arxiv.org/abs/2104.04473) [[10]](https://arxiv.org/abs/2407.21783)：
+第二刀把不同通信密度的并行维度精准贴合到硬件带宽阶梯（Megatron-LM 3D 并行与 Llama 3 4D 并行）[[16]](https://arxiv.org/abs/1909.08053) [[5]](https://arxiv.org/abs/2104.04473) [[6]](https://arxiv.org/abs/2407.21783)：
 
 1. **张量并行（TP）锁死单机 8 卡 NVLink**：切分单层矩阵乘法，每层前向反向均需两次处于关键路径正中的同步规约（配合 Sequence Parallelism 拆成 `AllGather` + `ReduceScatter`）。单机 H100 NVLink 双向带宽达 900 GB/s，是跨机 400 Gbps（50 GB/s）网卡的 18 倍，因此工程铁律是尽量将 TP 域限制在单台 8 卡机内（$`\text{TP} \le 8`$）。
-2. **上下文并行（CP）化解 128K 超长序列**：切分序列维度，借助 Ring Attention 或 DeepSpeed-Ulysses 在子组内交换 KV 块，用长序列 $`O(L^2)`$ 注意力计算掩盖通信 [[10]](https://arxiv.org/abs/2407.21783)。
-3. **流水线并行（PP）横跨机架窄通信**：按层切分模型，相邻阶段间只做极小体积的点对点激活值 `Send/Recv`，最适合跨高收敛比网络边界；算法核心在于用 1F1B、Interleaved 1F1B 与 Zero-Bubble 调度压低流水线空转气泡 [[9]](https://arxiv.org/abs/2104.04473)。
+2. **上下文并行（CP）化解 128K 超长序列**：切分序列维度，借助 Ring Attention 或 DeepSpeed-Ulysses 在子组内交换 KV 块，用长序列 $`O(L^2)`$ 注意力计算掩盖通信 [[6]](https://arxiv.org/abs/2407.21783)。
+3. **流水线并行（PP）横跨机架窄通信**：按层切分模型，相邻阶段间只做极小体积的点对点激活值 `Send/Recv`，最适合跨高收敛比网络边界；算法核心在于用 1F1B、Interleaved 1F1B 与 Zero-Bubble 调度压低流水线空转气泡 [[5]](https://arxiv.org/abs/2104.04473)。
 4. **数据并行（DP / FSDP）铺满外层维度**：通信仅落在宏观微批累积边界或异步重叠窗口内，顺理成章放在最外层横跨上百台机器。
 
 举例说明【示意】：在 1,024 张 H100（128 台 8 卡机）上训 70B 模型，典型配比是 `TP=8`（吃满单机 900 GB/s NVLink）× `PP=8`（跨 8 台机传点对点激活）× `DP=16`（16 副本间跑 FSDP/AllReduce），每一层通信密度都精准落在对应物理链路的舒适区。
@@ -140,15 +140,15 @@ $$P_{\text{hit}}(N) = 1 - (1 - p)^N$$
 
 ### 异步分层 Checkpointing：把几分钟停机落盘压成 1–2 秒瞬拷
 
-比慢卡更频繁的是硬故障。Meta 2024 年发布的 Llama 3 报告披露：16,384 张 H100 连续 54 天预训练中共发生 419 次非计划中断（平均每 3 小时 1 次），其中约 78% 源于 GPU HBM 不可纠正 ECC 错误、GPU 芯片损坏、主机硬件或网络交换机/光模块异常 [[10]](https://arxiv.org/abs/2407.21783)。
+比慢卡更频繁的是硬故障。Meta 2024 年发布的 Llama 3 报告披露：16,384 张 H100 连续 54 天预训练中共发生 419 次非计划中断（平均每 3 小时 1 次），其中约 78% 源于 GPU HBM 不可纠正 ECC 错误、GPU 芯片损坏、主机硬件或网络交换机/光模块异常 [[6]](https://arxiv.org/abs/2407.21783)。
 
 面对 3 小时的平均故障间隔时间（MTBF），检查点频率设低了（如 2 小时一次），每次故障回滚白扔 1 小时万卡算力；设高了（如 15 分钟一次），传统同步 Checkpointing 又会反噬集群——405B 模型完整状态超数 TB，同步写盘期间万张 GPU 集体停训排队轰击对象存储网关，单次耗掉 3–8 分钟，直接吃掉 20%–30% 有效时间。
 
-借鉴 [DIST-16](./16-snapshots-streaming.md) 中 Chandy-Lamport 快照异步化思路，工业界（PyTorch DCP [[13]](https://pytorch.org/docs/stable/distributed.checkpoint.html)、ByteCheckpoint [[12]](https://arxiv.org/abs/2407.20143)、MegaScale [[11]](https://arxiv.org/abs/2402.15627)）演化出两阶段异步分层 Checkpointing：
+借鉴 [DIST-16](./16-snapshots-streaming.md) 中 Chandy-Lamport 快照异步化思路，工业界（PyTorch DCP [[8]](https://pytorch.org/docs/stable/distributed.checkpoint.html)、ByteCheckpoint [[7]](https://arxiv.org/abs/2407.20143)、MegaScale [[17]](https://arxiv.org/abs/2402.15627)）演化出两阶段异步分层 Checkpointing：
 
 1. **第一阶段 GPU HBM → Host DRAM 同步瞬拷**：现代 8 卡机通常配 1–2 TB 主机内存与 64 GB/s PCIe Gen5 总线。经 ZeRO/FSDP 与 3D 并行切分后，单卡待保存分片仅几 GB 到几十 GB；通过锁页内存与异步 CUDA Stream，GPU 仅需暂停计算约 1–2 秒即可把分片拷贝进本地 Host DRAM，随后立刻恢复 Step $`k+1`$ 训练。
 2. **第二阶段 Host DRAM → 并行文件/对象存储后台流式刷盘**：独立后台 CPU I/O 线程接管内存快照，限速分片上传至持久存储，全程与 GPU 计算重叠；即便后台刷盘耗时 60–90 秒，也不占用一毫秒 GPU 算力。
-3. **原子提交与可重分片恢复（Reshardable DCP）**：只有所有 Rank 完成分片落盘后，协调节点才向强一致控制面写入带 Step 号与 Epoch 纪元的 `COMMIT` 索引清单，杜绝半残快照污染恢复。更进一步，PyTorch DCP 与 ByteCheckpoint 按逻辑张量名与全局切片坐标组织元数据 [[12]](https://arxiv.org/abs/2407.20143) [[13]](https://pytorch.org/docs/stable/distributed.checkpoint.html)，哪怕集群因坏机缩容或调整 3D 并行拓扑，重启时也能直接在线重映射加载旧快照。
+3. **原子提交与可重分片恢复（Reshardable DCP）**：只有所有 Rank 完成分片落盘后，协调节点才向强一致控制面写入带 Step 号与 Epoch 纪元的 `COMMIT` 索引清单，杜绝半残快照污染恢复。更进一步，PyTorch DCP 与 ByteCheckpoint 按逻辑张量名与全局切片坐标组织元数据 [[7]](https://arxiv.org/abs/2407.20143) [[8]](https://pytorch.org/docs/stable/distributed.checkpoint.html)，哪怕集群因坏机缩容或调整 3D 并行拓扑，重启时也能直接在线重映射加载旧快照。
 
 ![万卡同步屏障（BSP）下的慢卡拖尾放大与异步分层 Checkpointing 时序](assets/24-ai-cluster-distributed-algorithms/fig-03.svg)
 
@@ -162,11 +162,11 @@ $$P_{\text{hit}}(N) = 1 - (1 - p)^N$$
 
 1. **成员视图与 Rank 映射唯一性**：所有存活节点必须在同一轮单调 `Epoch` 下就成员列表、Rank 0 归属与 NCCL `UniqueID` 达成严格一致，防止网络抖动分裂出两个并行训练团伙同时写同一份快照目录。
 2. **纪元围栏防僵尸覆盖（Epoch Fencing）**：这正是 [DIST-14](./14-locks-leases-fencing.md) 中 Fencing Token 在 AI 集群里的直接复用。旧 Epoch 中某台卡顿节点可能在新集群已切到 `Epoch + 1` 并重训到 Step 10,005 后，才慢吞吞把手里残存的旧异步快照刷完。存储控制面必须核验单调递增 Epoch，拒收任何过期纪元的快照提交。
-3. **Flight Recorder 定位死锁元凶**：当万张卡在某次 `AllReduce` 集体挂死超时，逐机翻日志犹如大海捞针。PyTorch 与 Meta 在每张 GPU 进程内存里维护极轻量的环形缓冲区 Flight Recorder [[10]](https://arxiv.org/abs/2407.21783) [[11]](https://arxiv.org/abs/2402.15627)，持续记录最近数千次集合通信序号与起止时间戳；看门狗一超时，控制面拉取全群环形记录即可画通信依赖图，秒级揪出唯一没进屏障的坏卡，自动隔离并从热备池拉入新节点推进 Epoch 重训。
+3. **Flight Recorder 定位死锁元凶**：当万张卡在某次 `AllReduce` 集体挂死超时，逐机翻日志犹如大海捞针。PyTorch 与 Meta 在每张 GPU 进程内存里维护极轻量的环形缓冲区 Flight Recorder [[6]](https://arxiv.org/abs/2407.21783) [[17]](https://arxiv.org/abs/2402.15627)，持续记录最近数千次集合通信序号与起止时间戳；看门狗一超时，控制面拉取全群环形记录即可画通信依赖图，秒级揪出唯一没进屏障的坏卡，自动隔离并从热备池拉入新节点推进 Epoch 重训。
 
 ![万卡弹性训练控制面状态机：Rendezvous、故障剔除与 Checkpointing 元数据守恒](assets/24-ai-cluster-distributed-algorithms/fig-04.svg)
 
-正是这套状态机完整链路，让 Meta 在平均每 3 小时一次硬件中断的高压环境下把有效训练时间稳在了 90% 以上，也让 MegaScale 在超万卡集群上实现了分钟级故障自愈 [[11]](https://arxiv.org/abs/2402.15627)。
+正是这套状态机完整链路，让 Meta 在平均每 3 小时一次硬件中断的高压环境下把有效训练时间稳在了 90% 以上，也让 MegaScale 在超万卡集群上实现了分钟级故障自愈 [[17]](https://arxiv.org/abs/2402.15627)。
 
 ---
 
@@ -180,7 +180,7 @@ $$P_{\text{hit}}(N) = 1 - (1 - p)^N$$
 
 跨城带宽比机房内低两到三个数量级，唯一出路是把跨城同步频率同步压低两到三个数量级。早期联邦学习里的 FedAvg 与朴素 Local SGD 曾尝试各节点本地跑 $`H`$ 步再直接对权重求算术平均，可搬到大语言模型预训练上只要 $`H > 20`$，各孤岛参数便在非凸损失地形中越漂越远，直接平均反而掉进高损失山脊。
 
-2023 年底，Google DeepMind 的 Arthur Douillard 等人提出 DiLoCo（Distributed Low-Communication Training of Language Models）[[14]](https://arxiv.org/abs/2311.08105)，用极其精炼的双层优化器（Bi-level Optimization）破解了这一僵局。设全球有 $`M`$ 个算力孤岛（每个孤岛内部可各自运行常规 3D 并行同步训练），共享初始权重 $`\theta^{(0)}`$。在第 $`t`$ 轮全局周期中：
+2023 年底，Google DeepMind 的 Arthur Douillard 等人提出 DiLoCo（Distributed Low-Communication Training of Language Models）[[9]](https://arxiv.org/abs/2311.08105)，用极其精炼的双层优化器（Bi-level Optimization）破解了这一僵局。设全球有 $`M`$ 个算力孤岛（每个孤岛内部可各自运行常规 3D 并行同步训练），共享初始权重 $`\theta^{(0)}`$。在第 $`t`$ 轮全局周期中：
 
 1. **内层优化（Inner Loop，孤岛内零广域网通信）**：各孤岛 $`k \in \{1, \dots, M\}`$ 从当前全局参数 $`\theta^{(t-1)}`$ 出发，独立消费各自数据分片，用标准 AdamW 连跑 $`H`$ 步（典型值 $`H = 500`$）。在这 500 步期间，跨城光纤零流量，短时链路闪断毫不影响岛内 GPU 满载。
 2. **伪梯度提取（Pseudo-Gradient）**：跑满 $`H`$ 步得到本地新权重 $`\theta_k^{(t, H)}`$ 后，计算这 500 步的累计位移向量作为伪梯度：
@@ -211,26 +211,26 @@ $$\theta^{(t)} = \theta^{(t-1)} - \eta_{\text{outer}} \cdot \left(\mu \cdot v^{(
 
 ### Prefill 与 Decode 互相踩踏：PD 分离如何解耦 TTFT 与 TPOT
 
-一次大模型推理拆成两个物理脾气截然相反的阶段 [[17]](https://arxiv.org/abs/2309.06180) [[19]](https://arxiv.org/abs/2401.09670)：
+一次大模型推理拆成两个物理脾气截然相反的阶段 [[18]](https://arxiv.org/abs/2309.06180) [[19]](https://arxiv.org/abs/2401.09670)：
 
 - **Prefill（预填充）**：一次性并行消化整段输入 Prompt（如 8K–32K Token），算出首字（决定 TTFT）并写入整套 KV-Cache，属于典型算力受限（Compute-Bound）负载。
 - **Decode（自回归解码）**：每吐一个新 Token（决定 TPOT）都要把全部历史 KV-Cache 从 HBM 显存搬进芯片做一次矩阵-向量乘，几乎全卡在显存带宽上，属于显存带宽受限（Memory-Bandwidth-Bound）负载。
 
-混部引擎里，一条突然闯入的 32K 长 Prompt Prefill 会抢光 SM 算力几百毫秒，把同机几十个正在流畅吐字的 Decode 请求瞬间卡出毛刺。Chunked Prefill 通过切块缓解了卡顿，却解决不了两者在最优并行配置上的冲突。于是 DistServe（OSDI 2024）[[19]](https://arxiv.org/abs/2401.09670) 与 Mooncake（FAST 2025）[[18]](https://arxiv.org/abs/2407.00079) 推动了 PD 分离（Prefill-Decode Disaggregation）：将集群显式拆成 Prefill 池与 Decode 池，Prefill 算完首字后经高速 RDMA 把 KV-Cache 零拷贝推给 Decode 节点接管吐字，彻底解耦两条 SLA 并实现独立扩缩容。
+混部引擎里，一条突然闯入的 32K 长 Prompt Prefill 会抢光 SM 算力几百毫秒，把同机几十个正在流畅吐字的 Decode 请求瞬间卡出毛刺。Chunked Prefill 通过切块缓解了卡顿，却解决不了两者在最优并行配置上的冲突。于是 DistServe（OSDI 2024）[[19]](https://arxiv.org/abs/2401.09670) 与 Mooncake（FAST 2025）[[11]](https://arxiv.org/abs/2407.00079) 推动了 PD 分离（Prefill-Decode Disaggregation）：将集群显式拆成 Prefill 池与 Decode 池，Prefill 算完首字后经高速 RDMA 把 KV-Cache 零拷贝推给 Decode 节点接管吐字，彻底解耦两条 SLA 并实现独立扩缩容。
 
 ### 无状态轮询的缓存惨案与「近似前缀树 + 过载 P2C 回退」路由
 
-然而即便做好 PD 分离，真实生产流量（长 System Prompt、企业知识库 RAG、多轮对话与十几轮工具调用的 Coding Agent）里动辄 70%–95% 的输入 Token 属于重复公共前缀。单机侧，vLLM 的 PagedAttention + Automatic Prefix Caching [[17]](https://arxiv.org/abs/2309.06180) 与 SGLang 的 RadixAttention [[16]](https://arxiv.org/abs/2312.07104) 已能将历史 KV 块组织成前缀基数树（Radix Tree）留存在显存中按 LRU 复用。
+然而即便做好 PD 分离，真实生产流量（长 System Prompt、企业知识库 RAG、多轮对话与十几轮工具调用的 Coding Agent）里动辄 70%–95% 的输入 Token 属于重复公共前缀。单机侧，vLLM 的 PagedAttention + Automatic Prefix Caching [[18]](https://arxiv.org/abs/2309.06180) 与 SGLang 的 RadixAttention [[10]](https://arxiv.org/abs/2312.07104) 已能将历史 KV 块组织成前缀基数树（Radix Tree）留存在显存中按 LRU 复用。
 
 可一扩展到 16 台乃至上百台推理节点，无状态轮询或最小连接数网关立刻毁掉了单机 Radix Tree 的全部努力：用户第 1 轮落在 Worker-3 算完 10K 前缀，第 2 轮被网关随手轮询到 Worker-4 重算一遍，第 3 轮又飘去 Worker-5。在 `tools/sim.py ai_cluster` 的 16 节点二八热点仿真里，轮询命中率跌至 44.1%，超过一半 Prefill 算力白白烧在重复计算里。
 
 如何构建分布式前缀路由？直接上强一致全局缓存索引（每次显存块 LRU 淘汰都走 Raft 或锁同步网关）完全行不通——每秒上万次显存块分配驱逐瞬间就会压垮控制面；若套用 [DIST-09](./09-consistent-hashing-sharding.md) 对整条 Prompt 做一致性哈希，多轮对话每轮末尾都在追加新词，哈希值轮轮剧变；即便只截取前 $`k`$ 个 Token 做前缀哈希，既无法匹配多级分叉树，又会在热门前缀突发流量时把单机队列彻底打爆。
 
-SGLang Cache-Aware Router、vLLM Production Stack 与 Mooncake 给出的工业解法，是刻意放弃强一致、把「近似全局前缀树」与「过载动态退避」揉在一起 [[16]](https://arxiv.org/abs/2312.07104) [[18]](https://arxiv.org/abs/2407.00079)：
+SGLang Cache-Aware Router、vLLM Production Stack 与 Mooncake 给出的工业解法，是刻意放弃强一致、把「近似全局前缀树」与「过载动态退避」揉在一起 [[10]](https://arxiv.org/abs/2312.07104) [[11]](https://arxiv.org/abs/2407.00079)：
 
 1. **路由器侧维护轻量级近似前缀树**：网关在本地内存为每台 Worker 维护一棵逻辑前缀树（辅以 Worker 周期性异步上报活跃前缀摘要）。每路由一条请求到 Worker $`w`$，网关顺手将其 Token 前缀插入 $`w`$ 的近似树并按近似 LRU 修剪。哪怕个别叶子因后端显存紧张提前被逐出，代价仅仅是那次请求退化为缓存未命中重算一遍 Prefill——弱一致绝不破坏推理语义正确性，却换来了亚毫秒级无锁转发吞吐。
-2. **命中率与队列平衡的动态双因子裁决**：请求到达后先检索所有 Worker 近似前缀树找到最长匹配节点 $`w^*`$，同时检查全集群最大队列深度 $`L_{\max}`$ 与最小队列深度 $`L_{\min}`$ 的失衡比值。稳态平衡期直接发往 $`w^*`$，将 16 节点命中率从 44.1% 拉升至 95.2%；一旦爆款前缀导致 $`w^*`$ 排队越过过载阈值，立刻熔断死板亲和，回退到 Power of Two Choices（P2C，随机二选一）[[20]](https://doi.org/10.1109/71.963420) 或最空闲节点 $`w_{\text{idle}}`$。这不仅即时救活尾延迟，还顺手让 $`w_{\text{idle}}`$ 算出一份该热点前缀的自然副本，后续流量得以在多机间自动分摊。
-3. **跨机共享 RDMA KV 池化（Mooncake / LMCache）**：对于超长 RAG 文档与高频上下文，Mooncake 将闲置服务器 CPU DRAM 与 NVMe SSD 联成统一 RDMA KV-Cache 池 [[18]](https://arxiv.org/abs/2407.00079)；当热点节点显存满载、请求被调度到空闲节点时，新节点直接经 RDMA 以数十 GB/s 拉取现成 KV 块灌入显存，连重算 Prefill 的开销也一并省去。
+2. **命中率与队列平衡的动态双因子裁决**：请求到达后先检索所有 Worker 近似前缀树找到最长匹配节点 $`w^*`$，同时检查全集群最大队列深度 $`L_{\max}`$ 与最小队列深度 $`L_{\min}`$ 的失衡比值。稳态平衡期直接发往 $`w^*`$，将 16 节点命中率从 44.1% 拉升至 95.2%；一旦爆款前缀导致 $`w^*`$ 排队越过过载阈值，立刻熔断死板亲和，回退到 Power of Two Choices（P2C，随机二选一）[[12]](https://doi.org/10.1109/71.963420) 或最空闲节点 $`w_{\text{idle}}`$。这不仅即时救活尾延迟，还顺手让 $`w_{\text{idle}}`$ 算出一份该热点前缀的自然副本，后续流量得以在多机间自动分摊。
+3. **跨机共享 RDMA KV 池化（Mooncake / LMCache）**：对于超长 RAG 文档与高频上下文，Mooncake 将闲置服务器 CPU DRAM 与 NVMe SSD 联成统一 RDMA KV-Cache 池 [[11]](https://arxiv.org/abs/2407.00079)；当热点节点显存满载、请求被调度到空闲节点时，新节点直接经 RDMA 以数十 GB/s 拉取现成 KV 块灌入显存，连重算 Prefill 的开销也一并省去。
 
 ---
 
@@ -285,19 +285,19 @@ python3 tools/sim.py ai_cluster
 
 ![五大工业 AI 集群分布式系统对照：NCCL、Llama 3、DiLoCo、FSDP/ZeRO 与 SGLang/Mooncake](assets/24-ai-cluster-distributed-algorithms/fig-06.svg)
 
-- **NVIDIA NCCL（2.4+ / NVLS / SHARP）**：启动时穿透 sysfs 自发现 GPU、PCIe Switch、NUMA、NVLink 与 RDMA 网卡拓扑，编织多条互不干扰的并行 Channel [[4]](https://developer.nvidia.com/blog/massively-scale-deep-learning-training-nccl-2-4/) [[5]](https://github.com/NVIDIA/nccl)。运行期按 `(N, M)` 动态在 Ring、Double Binary Tree、CollNet（IB SHARP）与 NVLS（NVSwitch 在网归约）间切换；小消息走 LL/LL128 低延迟协议，大消息走 Simple 零拷贝协议。数据面刻意不引入任何共识或局部摘除逻辑，异常直接抛超时交由上层框架重建通信域。
-- **Meta Llama 3（16,384 张 H100 RoCEv2 集群）**：在 2024 年报告中把 4D 并行（TP/CP/PP/DP）严格映射到三级胖树（Clos）物理拓扑上——Pod 内无收敛比、跨 Pod 收敛比 1:7，强行把 TP=8 锁进单机 NVLink，CP/PP 留在同 Pod 内，仅让 FSDP/DP 跨越收敛层 [[10]](https://arxiv.org/abs/2407.21783)。网络层改造交换机 ECN 阈值与增强型 ECMP 路由消除 RoCEv2 微突发拥塞；容错层依靠 PyTorch Flight Recorder 快速定界 54 天内的 419 次中断、自动化剔除坏机并拉起热备，把有效训练时间稳在 90% 以上。
-- **Google DeepMind DiLoCo 与 Pathways**：在单园区多 Pod 编排层，Pathways（MLSys 2022）用集中式轻量数据流调度与 Gang Scheduling 取代刚性 SPMD，把跨 Pod TPU 切片编排成异步计算图 [[15]](https://arxiv.org/abs/2203.12533)；在跨地域广域网层，DiLoCo 用 $`H=500`$ 步内层 AdamW 叠加外层 Nesterov 动量聚合伪梯度 [[14]](https://arxiv.org/abs/2311.08105)，使跨数据中心训练摆脱百 Gbps 专线桎梏并获得孤岛级故障隔离。
-- **PyTorch FSDP / DeepSpeed ZeRO-3**：把 AllReduce 拆成前向 `AllGather` 与反向 `ReduceScatter` 并与计算流深度重叠 [[6]](https://arxiv.org/abs/1910.02054) [[7]](https://arxiv.org/abs/2304.11277)；通过 Hybrid Sharding（HSDP）在机内做全分片、跨机做常规复制平衡通信与显存；配合 TorchElastic Rendezvous 与可重分片 PyTorch DCP 异步快照 [[13]](https://pytorch.org/docs/stable/distributed.checkpoint.html)，打通大规模弹性续训完整链路。
-- **SGLang Router / vLLM Production Stack / Mooncake**：SGLang 在单机 RadixAttention 基础上推出带近似前缀树与负载均衡熔断的分布式路由器 [[16]](https://arxiv.org/abs/2312.07104)；vLLM 以 PagedAttention 解决显存碎片并向 PD 分离与缓存感知路由演进 [[17]](https://arxiv.org/abs/2309.06180)；Mooncake 更进一步以分布式 RDMA KV-Cache 池为中心，通过全局调度器 Conductor 统一协管 Prefill 池、Decode 池、前缀路由与过载早拒绝（Early Rejection）[[18]](https://arxiv.org/abs/2407.00079)，防止过载请求触发全集群亚稳态崩塌（见 [DIST-23](./23-metastable-overload-control.md)）。
+- **NVIDIA NCCL（2.4+ / NVLS / SHARP）**：启动时穿透 sysfs 自发现 GPU、PCIe Switch、NUMA、NVLink 与 RDMA 网卡拓扑，编织多条互不干扰的并行 Channel [[2]](https://developer.nvidia.com/blog/massively-scale-deep-learning-training-nccl-2-4/) [[15]](https://github.com/NVIDIA/nccl)。运行期按 `(N, M)` 动态在 Ring、Double Binary Tree、CollNet（IB SHARP）与 NVLS（NVSwitch 在网归约）间切换；小消息走 LL/LL128 低延迟协议，大消息走 Simple 零拷贝协议。数据面刻意不引入任何共识或局部摘除逻辑，异常直接抛超时交由上层框架重建通信域。
+- **Meta Llama 3（16,384 张 H100 RoCEv2 集群）**：在 2024 年报告中把 4D 并行（TP/CP/PP/DP）严格映射到三级胖树（Clos）物理拓扑上——Pod 内无收敛比、跨 Pod 收敛比 1:7，强行把 TP=8 锁进单机 NVLink，CP/PP 留在同 Pod 内，仅让 FSDP/DP 跨越收敛层 [[6]](https://arxiv.org/abs/2407.21783)。网络层改造交换机 ECN 阈值与增强型 ECMP 路由消除 RoCEv2 微突发拥塞；容错层依靠 PyTorch Flight Recorder 快速定界 54 天内的 419 次中断、自动化剔除坏机并拉起热备，把有效训练时间稳在 90% 以上。
+- **Google DeepMind DiLoCo 与 Pathways**：在单园区多 Pod 编排层，Pathways（MLSys 2022）用集中式轻量数据流调度与 Gang Scheduling 取代刚性 SPMD，把跨 Pod TPU 切片编排成异步计算图 [[20]](https://arxiv.org/abs/2203.12533)；在跨地域广域网层，DiLoCo 用 $`H=500`$ 步内层 AdamW 叠加外层 Nesterov 动量聚合伪梯度 [[9]](https://arxiv.org/abs/2311.08105)，使跨数据中心训练摆脱百 Gbps 专线桎梏并获得孤岛级故障隔离。
+- **PyTorch FSDP / DeepSpeed ZeRO-3**：把 AllReduce 拆成前向 `AllGather` 与反向 `ReduceScatter` 并与计算流深度重叠 [[3]](https://arxiv.org/abs/1910.02054) [[4]](https://arxiv.org/abs/2304.11277)；通过 Hybrid Sharding（HSDP）在机内做全分片、跨机做常规复制平衡通信与显存；配合 TorchElastic Rendezvous 与可重分片 PyTorch DCP 异步快照 [[8]](https://pytorch.org/docs/stable/distributed.checkpoint.html)，打通大规模弹性续训完整链路。
+- **SGLang Router / vLLM Production Stack / Mooncake**：SGLang 在单机 RadixAttention 基础上推出带近似前缀树与负载均衡熔断的分布式路由器 [[10]](https://arxiv.org/abs/2312.07104)；vLLM 以 PagedAttention 解决显存碎片并向 PD 分离与缓存感知路由演进 [[18]](https://arxiv.org/abs/2309.06180)；Mooncake 更进一步以分布式 RDMA KV-Cache 池为中心，通过全局调度器 Conductor 统一协管 Prefill 池、Decode 池、前缀路由与过载早拒绝（Early Rejection）[[11]](https://arxiv.org/abs/2407.00079)，防止过载请求触发全集群亚稳态崩塌（见 [DIST-23](./23-metastable-overload-control.md)）。
 
 | 工业系统 / 框架 | 核心解决的分布式痛点 | 关键通信 / 路由算法魔改 | 一致性与容错边界 | 工程代价与适用盲区 |
 |---|---|---|---|---|
-| **NVIDIA NCCL (2.4+ / NVLS)** [[4]](https://developer.nvidia.com/blog/massively-scale-deep-learning-training-nccl-2-4/) [[5]](https://github.com/NVIDIA/nccl) | Ring 在千卡中小张量上 $`O(N)`$ 延迟爆炸；单树带宽减半 | 按 `(N, M)` 动态切 Ring / Double Binary Tree；多 Channel 并行；NVLS / IB SHARP 在网规约 | 数据面零共识、零局部摘除；链路或单卡异常即抛超时由上层整组重建 | 强绑定高速同构互联（NVLink / IB / 无损 RoCEv2）；遇灰度慢卡即全局卡顿 |
-| **Meta Llama 3（16K H100）** [[10]](https://arxiv.org/abs/2407.21783) | 万卡高频硬件故障（54 天 419 次中断）与以太网拥塞拖尾 | 4D 并行严格映射 Clos 物理拓扑；ECN 与流调度改造 RoCEv2；Flight Recorder 定位死锁 | 控制面自动隔离坏机 + 热备替换 + 高频异步快照，守住 90%+ 有效训练时间 | 需要深度调优网卡/交换机与全链路诊断探针，中小团队运维门槛极高 |
-| **DeepMind DiLoCo / Pathways** [[14]](https://arxiv.org/abs/2311.08105) [[15]](https://arxiv.org/abs/2203.12533) | 单机房供电封顶、跨地域 WAN 带宽比机内低 2–3 个数量级 | 岛内跑 $`H=500`$ 步 AdamW，跨城仅传伪梯度并做外层 Nesterov 动量；Pathways 异步数据流编排 | 孤岛级故障隔离，容忍跨地域短时断网与异构速度差异，无需跨洲硬屏障 | 单岛需装得下完整模型副本；岛数过多或 $`H`$ 过大时外层超参敏感且有轻微漂移 |
-| **PyTorch FSDP / DeepSpeed ZeRO-3** [[6]](https://arxiv.org/abs/1910.02054) [[7]](https://arxiv.org/abs/2304.11277) [[13]](https://pytorch.org/docs/stable/distributed.checkpoint.html) | 数据并行每卡全量冗余参数/优化器状态导致显存 OOM | 拆 AllReduce 为前向 `AllGather` + 反向 `ReduceScatter`；HSDP 机内分片/机间复制；异步 DCP 快照 | 借助 TorchElastic / etcd 管 Rendezvous 纪元与可重分片快照提交点 | 过细拆分粒度或小微批下高频小包通信反压计算，导致重叠收益缩水 |
-| **SGLang / vLLM / Mooncake** [[16]](https://arxiv.org/abs/2312.07104) [[17]](https://arxiv.org/abs/2309.06180) [[18]](https://arxiv.org/abs/2407.00079) | 无状态轮询浪费长前缀 KV-Cache；Prefill 阻塞同机 Decode | 近似全局 Radix 前缀路由表 + 负载阈值 P2C 回退；PD 分离 + 分布式 RDMA KV 池 + 准入早拒 | 路由表主动接受弱一致与缓存驱逐陈旧，换取亚毫秒转发吞吐与 95%+ 命中率 | 爆款前缀易触发热点队列倾斜，需精细调校过载阈值、副本扩散与早拒策略 |
+| **NVIDIA NCCL (2.4+ / NVLS)** [[2]](https://developer.nvidia.com/blog/massively-scale-deep-learning-training-nccl-2-4/) [[15]](https://github.com/NVIDIA/nccl) | Ring 在千卡中小张量上 $`O(N)`$ 延迟爆炸；单树带宽减半 | 按 `(N, M)` 动态切 Ring / Double Binary Tree；多 Channel 并行；NVLS / IB SHARP 在网规约 | 数据面零共识、零局部摘除；链路或单卡异常即抛超时由上层整组重建 | 强绑定高速同构互联（NVLink / IB / 无损 RoCEv2）；遇灰度慢卡即全局卡顿 |
+| **Meta Llama 3（16K H100）** [[6]](https://arxiv.org/abs/2407.21783) | 万卡高频硬件故障（54 天 419 次中断）与以太网拥塞拖尾 | 4D 并行严格映射 Clos 物理拓扑；ECN 与流调度改造 RoCEv2；Flight Recorder 定位死锁 | 控制面自动隔离坏机 + 热备替换 + 高频异步快照，守住 90%+ 有效训练时间 | 需要深度调优网卡/交换机与全链路诊断探针，中小团队运维门槛极高 |
+| **DeepMind DiLoCo / Pathways** [[9]](https://arxiv.org/abs/2311.08105) [[20]](https://arxiv.org/abs/2203.12533) | 单机房供电封顶、跨地域 WAN 带宽比机内低 2–3 个数量级 | 岛内跑 $`H=500`$ 步 AdamW，跨城仅传伪梯度并做外层 Nesterov 动量；Pathways 异步数据流编排 | 孤岛级故障隔离，容忍跨地域短时断网与异构速度差异，无需跨洲硬屏障 | 单岛需装得下完整模型副本；岛数过多或 $`H`$ 过大时外层超参敏感且有轻微漂移 |
+| **PyTorch FSDP / DeepSpeed ZeRO-3** [[3]](https://arxiv.org/abs/1910.02054) [[4]](https://arxiv.org/abs/2304.11277) [[8]](https://pytorch.org/docs/stable/distributed.checkpoint.html) | 数据并行每卡全量冗余参数/优化器状态导致显存 OOM | 拆 AllReduce 为前向 `AllGather` + 反向 `ReduceScatter`；HSDP 机内分片/机间复制；异步 DCP 快照 | 借助 TorchElastic / etcd 管 Rendezvous 纪元与可重分片快照提交点 | 过细拆分粒度或小微批下高频小包通信反压计算，导致重叠收益缩水 |
+| **SGLang / vLLM / Mooncake** [[10]](https://arxiv.org/abs/2312.07104) [[18]](https://arxiv.org/abs/2309.06180) [[11]](https://arxiv.org/abs/2407.00079) | 无状态轮询浪费长前缀 KV-Cache；Prefill 阻塞同机 Decode | 近似全局 Radix 前缀路由表 + 负载阈值 P2C 回退；PD 分离 + 分布式 RDMA KV 池 + 准入早拒 | 路由表主动接受弱一致与缓存驱逐陈旧，换取亚毫秒转发吞吐与 95%+ 命中率 | 爆款前缀易触发热点队列倾斜，需精细调校过载阈值、副本扩散与早拒策略 |
 
 ---
 
@@ -330,45 +330,45 @@ python3 tools/sim.py ai_cluster
 
 ## 参考文献
 
-[1] Mu Li et al., Scaling Distributed Machine Learning with the Parameter Server (USENIX OSDI 2014) [https://www.usenix.org/conference/osdi14/technical-sessions/presentation/li_mu](https://www.usenix.org/conference/osdi14/technical-sessions/presentation/li_mu)
+[1] Pitch Patarasuk, Xin Yuan, Bandwidth Optimal All-reduce Algorithms for Clusters of Workstations (JPDC Vol. 69, No. 2, 2009) [https://doi.org/10.1016/j.jpdc.2008.09.002](https://doi.org/10.1016/j.jpdc.2008.09.002)
 
-[2] Pitch Patarasuk, Xin Yuan, Bandwidth Optimal All-reduce Algorithms for Clusters of Workstations (JPDC Vol. 69, No. 2, 2009) [https://doi.org/10.1016/j.jpdc.2008.09.002](https://doi.org/10.1016/j.jpdc.2008.09.002)
+[2] NVIDIA Developer Blog, Massively Scale Your Deep Learning Training with NCCL 2.4 (Double Binary Trees, 2019) [https://developer.nvidia.com/blog/massively-scale-deep-learning-training-nccl-2-4/](https://developer.nvidia.com/blog/massively-scale-deep-learning-training-nccl-2-4/)
 
-[3] Alexander Sergeev, Mike Del Balso, Horovod: fast and easy distributed deep learning in TensorFlow (arXiv:1802.05799, 2018) [https://arxiv.org/abs/1802.05799](https://arxiv.org/abs/1802.05799)
+[3] Samyam Rajbhandari, Jeff Rasley, Olatunji Ruwase, Yuxiong He, ZeRO: Memory Optimizations Toward Training Trillion Parameter Models (SC 2020 / arXiv:1910.02054) [https://arxiv.org/abs/1910.02054](https://arxiv.org/abs/1910.02054)
 
-[4] NVIDIA Developer Blog, Massively Scale Your Deep Learning Training with NCCL 2.4 (Double Binary Trees, 2019) [https://developer.nvidia.com/blog/massively-scale-deep-learning-training-nccl-2-4/](https://developer.nvidia.com/blog/massively-scale-deep-learning-training-nccl-2-4/)
+[4] Yanli Zhao et al., PyTorch FSDP: Experiences on Scaling Fully Sharded Data Parallel (PVLDB Vol. 16, No. 12, 2023 / arXiv:2304.11277) [https://arxiv.org/abs/2304.11277](https://arxiv.org/abs/2304.11277)
 
-[5] NVIDIA, NVIDIA/nccl: Optimized primitives for collective multi-GPU communication [https://github.com/NVIDIA/nccl](https://github.com/NVIDIA/nccl)
+[5] Deepak Narayanan et al., Efficient Large-Scale Language Model Training on GPU Clusters Using Megatron-LM (SC 2021 / arXiv:2104.04473) [https://arxiv.org/abs/2104.04473](https://arxiv.org/abs/2104.04473)
 
-[6] Samyam Rajbhandari, Jeff Rasley, Olatunji Ruwase, Yuxiong He, ZeRO: Memory Optimizations Toward Training Trillion Parameter Models (SC 2020 / arXiv:1910.02054) [https://arxiv.org/abs/1910.02054](https://arxiv.org/abs/1910.02054)
+[6] Meta Llama Team (Aaron Grattafiori, Abhimanyu Dubey et al.), The Llama 3 Herd of Models (arXiv:2407.21783, 2024) [https://arxiv.org/abs/2407.21783](https://arxiv.org/abs/2407.21783)
 
-[7] Yanli Zhao et al., PyTorch FSDP: Experiences on Scaling Fully Sharded Data Parallel (PVLDB Vol. 16, No. 12, 2023 / arXiv:2304.11277) [https://arxiv.org/abs/2304.11277](https://arxiv.org/abs/2304.11277)
+[7] Borui Wan et al., ByteCheckpoint: A Unified Checkpointing System for LLM Development (USENIX NSDI 2025 / arXiv:2407.20143) [https://arxiv.org/abs/2407.20143](https://arxiv.org/abs/2407.20143)
 
-[8] Mohammad Shoeybi et al., Megatron-LM: Training Multi-Billion Parameter Language Models Using Model Parallelism (arXiv:1909.08053, 2019) [https://arxiv.org/abs/1909.08053](https://arxiv.org/abs/1909.08053)
+[8] PyTorch Documentation, Distributed Checkpoint (torch.distributed.checkpoint) [https://pytorch.org/docs/stable/distributed.checkpoint.html](https://pytorch.org/docs/stable/distributed.checkpoint.html)
 
-[9] Deepak Narayanan et al., Efficient Large-Scale Language Model Training on GPU Clusters Using Megatron-LM (SC 2021 / arXiv:2104.04473) [https://arxiv.org/abs/2104.04473](https://arxiv.org/abs/2104.04473)
+[9] Arthur Douillard et al., DiLoCo: Distributed Low-Communication Training of Language Models (arXiv:2311.08105, 2023) [https://arxiv.org/abs/2311.08105](https://arxiv.org/abs/2311.08105)
 
-[10] Meta Llama Team (Aaron Grattafiori, Abhimanyu Dubey et al.), The Llama 3 Herd of Models (arXiv:2407.21783, 2024) [https://arxiv.org/abs/2407.21783](https://arxiv.org/abs/2407.21783)
+[10] Lianmin Zheng et al., SGLang: Efficient Execution of Structured Language Model Programs (NeurIPS 2024 / arXiv:2312.07104) [https://arxiv.org/abs/2312.07104](https://arxiv.org/abs/2312.07104)
 
-[11] Ziheng Jiang et al., MegaScale: Scaling Large Language Model Training to More Than 10,000 GPUs (USENIX NSDI 2024 / arXiv:2402.15627) [https://arxiv.org/abs/2402.15627](https://arxiv.org/abs/2402.15627)
+[11] Ruoyu Qin et al., Mooncake: A KVCache-centric Disaggregated Architecture for LLM Serving (USENIX FAST 2025 / arXiv:2407.00079) [https://arxiv.org/abs/2407.00079](https://arxiv.org/abs/2407.00079)
 
-[12] Borui Wan et al., ByteCheckpoint: A Unified Checkpointing System for LLM Development (USENIX NSDI 2025 / arXiv:2407.20143) [https://arxiv.org/abs/2407.20143](https://arxiv.org/abs/2407.20143)
+[12] Michael Mitzenmacher, The Power of Two Choices in Randomized Load Balancing (IEEE TPDS Vol. 12, No. 10, 2001) [https://doi.org/10.1109/71.963420](https://doi.org/10.1109/71.963420)
 
-[13] PyTorch Documentation, Distributed Checkpoint (torch.distributed.checkpoint) [https://pytorch.org/docs/stable/distributed.checkpoint.html](https://pytorch.org/docs/stable/distributed.checkpoint.html)
+[13] Mu Li et al., Scaling Distributed Machine Learning with the Parameter Server (USENIX OSDI 2014) [https://www.usenix.org/conference/osdi14/technical-sessions/presentation/li_mu](https://www.usenix.org/conference/osdi14/technical-sessions/presentation/li_mu)
 
-[14] Arthur Douillard et al., DiLoCo: Distributed Low-Communication Training of Language Models (arXiv:2311.08105, 2023) [https://arxiv.org/abs/2311.08105](https://arxiv.org/abs/2311.08105)
+[14] Alexander Sergeev, Mike Del Balso, Horovod: fast and easy distributed deep learning in TensorFlow (arXiv:1802.05799, 2018) [https://arxiv.org/abs/1802.05799](https://arxiv.org/abs/1802.05799)
 
-[15] Paul Barham et al., Pathways: Asynchronous Distributed Dataflow for ML (MLSys 2022 / arXiv:2203.12533) [https://arxiv.org/abs/2203.12533](https://arxiv.org/abs/2203.12533)
+[15] NVIDIA, NVIDIA/nccl: Optimized primitives for collective multi-GPU communication [https://github.com/NVIDIA/nccl](https://github.com/NVIDIA/nccl)
 
-[16] Lianmin Zheng et al., SGLang: Efficient Execution of Structured Language Model Programs (NeurIPS 2024 / arXiv:2312.07104) [https://arxiv.org/abs/2312.07104](https://arxiv.org/abs/2312.07104)
+[16] Mohammad Shoeybi et al., Megatron-LM: Training Multi-Billion Parameter Language Models Using Model Parallelism (arXiv:1909.08053, 2019) [https://arxiv.org/abs/1909.08053](https://arxiv.org/abs/1909.08053)
 
-[17] Woosuk Kwon et al., Efficient Memory Management for Large Language Model Serving with PagedAttention (ACM SOSP 2023 / arXiv:2309.06180) [https://arxiv.org/abs/2309.06180](https://arxiv.org/abs/2309.06180)
+[17] Ziheng Jiang et al., MegaScale: Scaling Large Language Model Training to More Than 10,000 GPUs (USENIX NSDI 2024 / arXiv:2402.15627) [https://arxiv.org/abs/2402.15627](https://arxiv.org/abs/2402.15627)
 
-[18] Ruoyu Qin et al., Mooncake: A KVCache-centric Disaggregated Architecture for LLM Serving (USENIX FAST 2025 / arXiv:2407.00079) [https://arxiv.org/abs/2407.00079](https://arxiv.org/abs/2407.00079)
+[18] Woosuk Kwon et al., Efficient Memory Management for Large Language Model Serving with PagedAttention (ACM SOSP 2023 / arXiv:2309.06180) [https://arxiv.org/abs/2309.06180](https://arxiv.org/abs/2309.06180)
 
 [19] Yinmin Zhong et al., DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving (USENIX OSDI 2024 / arXiv:2401.09670) [https://arxiv.org/abs/2401.09670](https://arxiv.org/abs/2401.09670)
 
-[20] Michael Mitzenmacher, The Power of Two Choices in Randomized Load Balancing (IEEE TPDS Vol. 12, No. 10, 2001) [https://doi.org/10.1109/71.963420](https://doi.org/10.1109/71.963420)
+[20] Paul Barham et al., Pathways: Asynchronous Distributed Dataflow for ML (MLSys 2022 / arXiv:2203.12533) [https://arxiv.org/abs/2203.12533](https://arxiv.org/abs/2203.12533)
 
 ---
 
