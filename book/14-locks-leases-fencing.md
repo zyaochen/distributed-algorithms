@@ -86,7 +86,7 @@ $$T_{\text{client}} < \frac{T_{\text{lease}}}{1 + \rho} - R - \Delta_{\text{safe
 每当第一次看到这个反例，工程师们总会下意识抛出三个「看起来很聪明」的补丁，但它们在分布式异步模型下全都不堪一击：
 
 - **伪补丁一：「我不用 Java，我用 C++ 或 Rust 写客户端，没有 GC 停顿。」**
-  GC 只是进程停顿最出名的背锅侠，绝不是唯一原因。Linux 宿主机发生内存抖动触发 Swap 缺页中断、云厂商热迁移虚拟机（Live Migration）造成的秒级冻结、容器遭遇 CPU CFS 配额节流（Throttling）、甚至一台在磁盘队列里卡死的日志写入线程，都能让 C++ 或 Rust 进程原地停摆数秒到数十秒。更狠的是，就算客户端进程一微秒都没卡，数据包发出去后在网络交换机缓冲队列或内核 TCP 重传队列里晃荡了 12 秒才抵达存储服务，造成的结果与 GC 停顿完全等价[[11]](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)。
+  GC 只是进程停顿最出名的背锅侠，绝不是唯一原因。Linux 宿主机发生内存抖动触发 Swap 缺页中断、云厂商热迁移虚拟机（Live Migration）造成的秒级冻结、容器遭遇 CPU CFS 配额节流（Throttling）、甚至一台在磁盘队列里卡死的日志写入线程，都能让 C++ 或 Rust 进程原地停摆数秒到数十秒。更狠的是，就算客户端进程一微秒都没卡，数据包发出去后在网络交换机缓冲队列或内核 TCP 重传队列里晃荡了 12 秒才抵达存储服务，造成的结果与 GC 停顿完全等价[[3]](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)。
 - **伪补丁二：「那我在发 `Write` 的前一行代码，检查一下本地时钟看租约过期了没？」**
   这是最容易让人中计的幻觉。假设你在第 100 行检查完 `now() < lease_expire_at`，确认还有 5 秒余量，结果就在第 100 行和第 101 行 `socket.send()` 之间发生了 15 秒停顿，或者内核把包放进网卡缓冲后被交换机延迟了 15 秒。因为「检查租约有效」与「下游存储落盘生效」跨越了网络，两者不可能合并成一个原子操作——这是一个典型的跨节点 TOCTOU（Time-Of-Check to Time-Of-Use）竞态窗口。
 - **伪补丁三：「那我用后台守护线程（Watchdog）不停给锁自动续期，把租约拉长到永远不过期？」**
@@ -98,7 +98,7 @@ $$T_{\text{client}} < \frac{T_{\text{lease}}}{1 + \rho} - R - \Delta_{\text{safe
 
 既然拦不住僵尸客户端发包，也拦不住网络延迟送包，唯一能把门真正焊死的关卡，就只剩下数据包最终抵达的终点——存储服务本身。
 
-这就是 Martin Kleppmann 在 2016 年普及、而早在 2006 年 Google Chubby 论文里就以 `Sequencer` 之名落地的核心机制：栅栏令牌（Fencing Token）[[3]](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)[[11]](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)。
+这就是 Martin Kleppmann 在 2016 年普及、而早在 2006 年 Google Chubby 论文里就以 `Sequencer` 之名落地的核心机制：栅栏令牌（Fencing Token）[[4]](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)[[3]](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)。
 
 它的机制简单到只有三行规则，却具备数学级别的确定性：
 
@@ -116,11 +116,11 @@ $$T_{\text{client}} < \frac{T_{\text{lease}}}{1 + \rho} - R - \Delta_{\text{safe
 
 ### 2.4 如果下游存储改不动怎么办：Chubby 的 Lock-Delay 折中哲学
 
-现实工程总有骨感的一面。2006 年 Mike Burrows 写下 Chubby 论文时就坦白面对过一个棘手问题：如果受锁保护的下游是个老旧文件服务器或第三方硬件存储，你根本没法给它加上校验 64 位 Sequencer 的代码逻辑，怎么办[[3]](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)？
+现实工程总有骨感的一面。2006 年 Mike Burrows 写下 Chubby 论文时就坦白面对过一个棘手问题：如果受锁保护的下游是个老旧文件服务器或第三方硬件存储，你根本没法给它加上校验 64 位 Sequencer 的代码逻辑，怎么办[[4]](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)？
 
 Chubby 给出了一个充满工程智慧的次优妥协方案，叫 `Lock-Delay`（锁延迟 / 静默宽限期）。当一个客户端因为会话超时非正常丢失锁（未体面地主动调用 `Release`）时，Chubby 锁服务不会立刻把这把锁交给下一个排队者，而是强制把锁冻结一段宽限时间（默认上限约 60 s），等这段静默期熬过去了，才允许新客户端拿到锁。
 
-这套做法的盘算很务实：绝大多数网络抖动、重传队列残留包和常规进程停顿都会在几十秒内消散；强行拉出一段真空隔离带，虽说拖慢了故障切换的恢复速度（牺牲了一点活性），却能把绝大多数无栅栏旧存储上的脑裂概率压低好几个数量级。不过 Burrows 也在论文里讲得很明白——`Lock-Delay` 只是给历史遗留系统打的一针止痛剂，绝不是万无一失的数学证明；凡是能够改造协议的现代系统（如 Google 自家的 GFS 与 Bigtable），一律老老实实走 Sequencer 栅栏校验[[3]](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)。
+这套做法的盘算很务实：绝大多数网络抖动、重传队列残留包和常规进程停顿都会在几十秒内消散；强行拉出一段真空隔离带，虽说拖慢了故障切换的恢复速度（牺牲了一点活性），却能把绝大多数无栅栏旧存储上的脑裂概率压低好几个数量级。不过 Burrows 也在论文里讲得很明白——`Lock-Delay` 只是给历史遗留系统打的一针止痛剂，绝不是万无一失的数学证明；凡是能够改造协议的现代系统（如 Google 自家的 GFS 与 Bigtable），一律老老实实走 Sequencer 栅栏校验[[4]](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)。
 
 ---
 
@@ -132,7 +132,7 @@ Chubby 给出了一个充满工程智慧的次优妥协方案，叫 `Lock-Delay`
 
 ### 3.1 导火索：为什么 Redis 要发明 Redlock
 
-在单实例 Redis 上写一把轻量锁原本再简单不过：客户端发一条原子命令 `SET resource_name random_value NX PX 30000`（仅当键不存在时设置，并附带 30 秒毫秒级过期时间），解锁时跑一段 Lua 脚本，先校验当前值是否等于自己当初写的 `random_value`，相等再执行 `DEL`，防止锁过期后误删别人刚抢到的新锁[[13]](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/)。
+在单实例 Redis 上写一把轻量锁原本再简单不过：客户端发一条原子命令 `SET resource_name random_value NX PX 30000`（仅当键不存在时设置，并附带 30 秒毫秒级过期时间），解锁时跑一段 Lua 脚本，先校验当前值是否等于自己当初写的 `random_value`，相等再执行 `DEL`，防止锁过期后误删别人刚抢到的新锁[[5]](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/)。
 
 问题出在高可用上。如果单台 Redis 宕机了，整套锁服务就不可用。为了容错，工程团队自然会给 Redis 配主从复制（Master-Slave + Sentinel）。可 Redis 的主从复制默认是异步的：
 
@@ -142,9 +142,9 @@ Chubby 给出了一个充满工程智慧的次优妥协方案，叫 `Lock-Delay`
 4. Client 2 向新 Master 请求同一把锁，新 Master 肚子里空空如也，立刻批准。
 5. 结果 Client 1 和 Client 2 同时持有同一把锁。
 
-早在 2013 年，分布式系统「验钞机」Kyle Kingsbury（Aphyr）就在著名的【公开事故】与测试报告 *Jepsen: Redis*[[14]](https://aphyr.com/posts/283-jepsen-redis)里亲手复现过这类异步复制在分区切换下丢失已确认写入的问题。
+早在 2013 年，分布式系统「验钞机」Kyle Kingsbury（Aphyr）就在著名的【公开事故】与测试报告 *Jepsen: Redis*[[6]](https://aphyr.com/posts/283-jepsen-redis)里亲手复现过这类异步复制在分区切换下丢失已确认写入的问题。
 
-为了绕开主从异步复制丢锁的死穴，又不想把重量级 Raft/Paxos 共识塞进轻量级的 Redis 里，Antirez 设计了一套名为 Redlock 的多节点算法并写进了 Redis 官方文档[[13]](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/)。算法思路非常直观：部署 $`N = 5`$ 台彼此完全独立、不做任何主从复制的 Redis 实例；客户端要加锁时，记下当前时间戳 $`T_1`$，依次向这 5 台实例发送相同的 `SET resource random_val NX PX ttl`（每次设置很短的超时以防被死节点拖慢），等全部尝试完毕记下时间戳 $`T_2`$。只要同时满足两个条件，就宣布加锁成功：
+为了绕开主从异步复制丢锁的死穴，又不想把重量级 Raft/Paxos 共识塞进轻量级的 Redis 里，Antirez 设计了一套名为 Redlock 的多节点算法并写进了 Redis 官方文档[[5]](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/)。算法思路非常直观：部署 $`N = 5`$ 台彼此完全独立、不做任何主从复制的 Redis 实例；客户端要加锁时，记下当前时间戳 $`T_1`$，依次向这 5 台实例发送相同的 `SET resource random_val NX PX ttl`（每次设置很短的超时以防被死节点拖慢），等全部尝试完毕记下时间戳 $`T_2`$。只要同时满足两个条件，就宣布加锁成功：
 
 1. 至少在严格多数派（$`\ge 3`$ 台）实例上加锁成功；
 2. 整个加锁过程消耗的时间 $`(T_2 - T_1)`$ 严格小于锁的有效期 `ttl`，且最终可用的有效持有时间为 $`\text{ttl} - (T_2 - T_1) - \text{clock\_drift}`$。
@@ -153,14 +153,14 @@ Chubby 给出了一个充满工程智慧的次优妥协方案，叫 `Lock-Delay`
 
 ### 3.2 Kleppmann 的三记重拳：效率锁 vs 正确性锁、时钟反例与缺失的栅栏
 
-2016 年 2 月 8 日，Martin Kleppmann 在个人博客发表长文《How to do distributed locking》[[11]](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)，直接对 Redlock 发起了一场教科书级别的系统解剖。
+2016 年 2 月 8 日，Martin Kleppmann 在个人博客发表长文《How to do distributed locking》[[3]](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)，直接对 Redlock 发起了一场教科书级别的系统解剖。
 
 第一记重拳，是划清整个分布式锁领域的「第一性问题」：你到底为什么要加这把锁？Kleppmann 把所有加锁需求一刀切成两类：
 
 - **效率锁（Efficiency）**：加锁只是为了省钱、省算力，避免同一件事白做两遍（比如避免两个定时任务重复给同一个用户发一封推销邮件，或者避免缓存失效瞬间一百个线程同时回源查库）。在这类场景下，即便偶发故障导致两个节点同时进了临界区，最多多花一点 CPU 或多发一封重复提醒，不会造成不可逆的数据毁坏。既然如此，单台 Redis 实例就已经够快够省事了，花五倍机器成本去搭 5 节点 Redlock 纯属画蛇添足。
 - **正确性锁（Correctness）**：加锁是为了防止并发破坏关键状态（比如两个节点同时改写同一份资金余额、同一份对象存储文件或重复发放不可撤销的金融交易）。在这类场景下，任何一次双持锁都是严重事故，锁算法必须经受最严苛的安全性考验。
 
-第二记重拳，直指 Redlock 无法为正确性锁提供 Fencing Token[[11]](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)。前面第二章已经证明，只要客户端会发生 GC 停顿或网络延迟，不带单调递增 Fencing Token 的锁服务就保不住存储安全。而 Redlock 的 5 台 Redis 实例之间根本不通信、没有共识日志，每个客户端拿到的只是一串本地随机生成的 UUID（`random_value`），用来防止删错别人的锁，根本不是全局严格单调递增的整数。即使你强行给单台 Redis 加一个 `INCR` 计数器，这台机器一挂计数器就断层；若改在多台实例上分别 `INCR`，不同多数派吐出来的数字也无法保证全局单调递增。
+第二记重拳，直指 Redlock 无法为正确性锁提供 Fencing Token[[3]](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)。前面第二章已经证明，只要客户端会发生 GC 停顿或网络延迟，不带单调递增 Fencing Token 的锁服务就保不住存储安全。而 Redlock 的 5 台 Redis 实例之间根本不通信、没有共识日志，每个客户端拿到的只是一串本地随机生成的 UUID（`random_value`），用来防止删错别人的锁，根本不是全局严格单调递增的整数。即使你强行给单台 Redis 加一个 `INCR` 计数器，这台机器一挂计数器就断层；若改在多台实例上分别 `INCR`，不同多数派吐出来的数字也无法保证全局单调递增。
 
 第三记重拳最为致命：就算抛开客户端 GC 停顿不谈，Redlock 自身的互斥安全也完全寄托在脆弱的物理时钟假设上。Kleppmann 构造了一个干净利落的 5 节点反例（见下图）：
 
@@ -173,23 +173,23 @@ Chubby 给出了一个充满工程智慧的次优妥协方案，叫 `Lock-Delay`
 
 ![Redlock 安全性反例：时钟跳变与延迟 fsync 如何制造双客户端同时持锁](assets/14-locks-leases-fencing/fig-04.svg)
 
-Kleppmann 由此下了一个极具杀伤力的判词：Redlock 是一个「既不是为了效率（太重，要 5 台独立节点），又保不住正确性（依赖强同步时钟假设且无单调令牌）」的尴尬产物；若真追求正确性，应该老老实实用基于共识的协调服务（如 ZooKeeper、etcd 或 Chubby）配合存储侧 Fencing Token，或者直接利用数据库事务[[11]](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)。
+Kleppmann 由此下了一个极具杀伤力的判词：Redlock 是一个「既不是为了效率（太重，要 5 台独立节点），又保不住正确性（依赖强同步时钟假设且无单调令牌）」的尴尬产物；若真追求正确性，应该老老实实用基于共识的协调服务（如 ZooKeeper、etcd 或 Chubby）配合存储侧 Fencing Token，或者直接利用数据库事务[[3]](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)。
 
 ### 3.3 Antirez 的次日反击：工程现实主义的犀利回敬
 
-面对学术大牛的正面拆台，Antirez 的回应速度堪称惊人。仅仅过了一天，2016 年 2 月 9 日，他就在个人站点贴出了长篇反击文章《Is Redlock safe?》[[12]](https://antirez.com/news/101)，逐条接招，同样打得有声有色。
+面对学术大牛的正面拆台，Antirez 的回应速度堪称惊人。仅仅过了一天，2016 年 2 月 9 日，他就在个人站点贴出了长篇反击文章《Is Redlock safe?》[[7]](https://antirez.com/news/101)，逐条接招，同样打得有声有色。
 
 Antirez 的核心反驳集中在三个极具实战说服力的论点上：
 
-1. **「关于延迟重启（Delayed Restarts），我早就写在规范里了」**：针对节点 `C` 崩溃秒启丢失未刷盘锁的反例，Antirez 指出 Redis 官方文档明确提出过「延迟重启」条款——任何宕机恢复的 Redlock 节点，在重新对外提供服务前必须强制静默等待一个完整的最大锁 TTL 周期（或者开启 `fsync=always` 每次同步刷盘），确保它在崩溃前曾经颁发过的所有旧锁在重启接单时都已自然过期[[12]](https://antirez.com/news/101)[[13]](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/)。这样一来，未落盘重启制造双锁的漏洞就被堵住了。
-2. **「关于时钟跳变，系统工程师本来就不该拿墙钟算耗时」**：针对节点 `C` 时钟被 NTP 猛拽前跳的反例，Antirez 犀利指出，Redlock 并不要求 5 台节点的绝对墙钟对齐，它只需要每台机器各自以大致相同的速率走表即可；只要 Redis 内部与客户端计算耗时都采用操作系统提供的单调时钟（Linux 下的 `CLOCK_MONOTONIC`[[17]](https://man7.org/linux/man-pages/man2/clock_gettime.2.html)，不受 NTP 步进跳变和手动改日期影响），并把 NTP 配置成平滑微调（Slew）而非粗暴步进（Step），时钟前跳反例在规范运维的生产机群里就不会轻易发生。事实上，Redis 服务端在后续演进中也持续加强了单调时钟在内部超时逻辑中的使用。
-3. **「关于 GC 停顿，你在哪儿抢锁都一样，而且随机令牌也有用途」**：Antirez 提出了一个相当机敏的反问——如果在客户端与锁服务通信拿到 3/5 确认之后、进入临界区之前发生了长 GC 停顿，Redlock 算法要求客户端在拿到多数派响应后再次读取本地单调时钟，算一遍 `T2 - T1`；如果 GC 恰好发生在收集多数派响应的过程中，算法自己就能检测到耗时超时并主动放弃这把锁。当然，他也坦率承认，如果停顿发生在客户端已经认定加锁成功、正准备发包写下游存储的那一瞬间，没有任何锁算法能靠自己拦住僵尸写。但同时他反唇相讥：既然现实世界里大量外部系统（例如发一封不可撤回的邮件、调一个没有版本号校验的第三方支付网关）本来就不支持 Fencing Token，Redlock 的随机字符串至少能在加锁成功并校验剩余有效期后，配合客户端自身的唯一请求标识，在工程概率意义上提供比单节点 Redis 高得多的可用性与互斥保障[[12]](https://antirez.com/news/101)。
+1. **「关于延迟重启（Delayed Restarts），我早就写在规范里了」**：针对节点 `C` 崩溃秒启丢失未刷盘锁的反例，Antirez 指出 Redis 官方文档明确提出过「延迟重启」条款——任何宕机恢复的 Redlock 节点，在重新对外提供服务前必须强制静默等待一个完整的最大锁 TTL 周期（或者开启 `fsync=always` 每次同步刷盘），确保它在崩溃前曾经颁发过的所有旧锁在重启接单时都已自然过期[[7]](https://antirez.com/news/101)[[5]](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/)。这样一来，未落盘重启制造双锁的漏洞就被堵住了。
+2. **「关于时钟跳变，系统工程师本来就不该拿墙钟算耗时」**：针对节点 `C` 时钟被 NTP 猛拽前跳的反例，Antirez 犀利指出，Redlock 并不要求 5 台节点的绝对墙钟对齐，它只需要每台机器各自以大致相同的速率走表即可；只要 Redis 内部与客户端计算耗时都采用操作系统提供的单调时钟（Linux 下的 `CLOCK_MONOTONIC`[[8]](https://man7.org/linux/man-pages/man2/clock_gettime.2.html)，不受 NTP 步进跳变和手动改日期影响），并把 NTP 配置成平滑微调（Slew）而非粗暴步进（Step），时钟前跳反例在规范运维的生产机群里就不会轻易发生。事实上，Redis 服务端在后续演进中也持续加强了单调时钟在内部超时逻辑中的使用。
+3. **「关于 GC 停顿，你在哪儿抢锁都一样，而且随机令牌也有用途」**：Antirez 提出了一个相当机敏的反问——如果在客户端与锁服务通信拿到 3/5 确认之后、进入临界区之前发生了长 GC 停顿，Redlock 算法要求客户端在拿到多数派响应后再次读取本地单调时钟，算一遍 `T2 - T1`；如果 GC 恰好发生在收集多数派响应的过程中，算法自己就能检测到耗时超时并主动放弃这把锁。当然，他也坦率承认，如果停顿发生在客户端已经认定加锁成功、正准备发包写下游存储的那一瞬间，没有任何锁算法能靠自己拦住僵尸写。但同时他反唇相讥：既然现实世界里大量外部系统（例如发一封不可撤回的邮件、调一个没有版本号校验的第三方支付网关）本来就不支持 Fencing Token，Redlock 的随机字符串至少能在加锁成功并校验剩余有效期后，配合客户端自身的唯一请求标识，在工程概率意义上提供比单节点 Redis 高得多的可用性与互斥保障[[7]](https://antirez.com/news/101)。
 
 ### 3.4 十年后回望这场论战：谁赢了？
 
 这场论战没有裁判举手宣判，双方甚至没有在博客里骂过一句脏话，却成了分布式系统史上含金量最高的公开课。站在十年后的今天回头复盘，我们能非常清晰地看到双方究竟为什么各自说服了一半读者：
 
-- **从严格形式化安全（Safety）角度看，Kleppmann 完胜。** 任何在异步或部分同步模型里把安全性（而不只是活性）押注在「物理时钟不会大跳、网络延迟有硬上界、运维绝不会误操 `ntpdate`、虚拟机绝不会热迁移冻结、崩溃节点绝不会提前拉起」之上的算法，在分布式理论里都属于不安全协议。更关键的是，Redlock 无法签发全局单调递增的 Fencing Token，这就注定它在需要绝对不破坏数据的场景下，永远补不上最后一公里缺口。连 Redis 官方文档后来也在页面顶部加上了醒目提示，专门附上 Kleppmann 与 Antirez 两篇辩论文章的链接，明确提醒读者审慎评估自身对正确性的要求[[13]](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/)。
+- **从严格形式化安全（Safety）角度看，Kleppmann 完胜。** 任何在异步或部分同步模型里把安全性（而不只是活性）押注在「物理时钟不会大跳、网络延迟有硬上界、运维绝不会误操 `ntpdate`、虚拟机绝不会热迁移冻结、崩溃节点绝不会提前拉起」之上的算法，在分布式理论里都属于不安全协议。更关键的是，Redlock 无法签发全局单调递增的 Fencing Token，这就注定它在需要绝对不破坏数据的场景下，永远补不上最后一公里缺口。连 Redis 官方文档后来也在页面顶部加上了醒目提示，专门附上 Kleppmann 与 Antirez 两篇辩论文章的链接，明确提醒读者审慎评估自身对正确性的要求[[5]](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/)。
 - **从工程复杂度与场景分层角度看，Antirez 同样道出了朴素真相。** 现实世界并不只有「银行核心清算」这一种业务。很多系统只需要一个尽力而为的防重保护机制，而且运维团队已经把 Redis 集群养得滚瓜烂熟，不想为了几个定时任务的互斥去额外维护一套 ZooKeeper 或 etcd 集群。只是正如 Kleppmann 指出的那样，如果真属于这种可容忍极小概率失锁的场景，直接上单主 Redis 往往就够了，5 节点 Redlock 反而卡在了一个「比单机贵五倍、又比共识锁弱一截」的微妙中间地带。
 
 这场辩论最终沉淀成了一条写入无数架构评审清单的金科玉律：**锁服务的选型起点，永远先问「双持锁会不会造成不可逆的数据损坏」，再决定是走便宜的效率锁，还是走「共识发号 + 存储侧 Fencing Token」的正确性锁。**
@@ -202,27 +202,27 @@ Antirez 的核心反驳集中在三个极具实战说服力的论点上：
 
 ### 4.1 Google Chubby：粗粒度建议锁、Sequencer 与「为什么故意不做得太快」
 
-2006 年 Mike Burrows 在 OSDI 发表的 Chubby 论文[[3]](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)，几乎是现代分布式协调服务的总源头（也是 Google 内部第一个大规模跑通 Multi-Paxos 的生产系统，详见 [DIST-04｜Paxos 的九年漂流](./04-paxos-origins.md) 与 Chandra 等人的 PODC 2007 工程回顾[[4]](https://doi.org/10.1145/1281100.1281103)）。
+2006 年 Mike Burrows 在 OSDI 发表的 Chubby 论文[[4]](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)，几乎是现代分布式协调服务的总源头（也是 Google 内部第一个大规模跑通 Multi-Paxos 的生产系统，详见 [DIST-04｜Paxos 的九年漂流](./04-paxos-origins.md) 与 Chandra 等人的 PODC 2007 工程回顾[[9]](https://doi.org/10.1145/1281100.1281103)）。
 
 Chubby 最耐人寻味的设计决策，是它明确把自己定位成粗粒度（Coarse-Grained）锁服务，专为「拿一把锁一持就是几小时甚至几天」的场景服务——典型客户是 GFS 和 Bigtable 的主节点选举、以及极小规模的集群根元数据存储。为什么不做成微秒级细粒度锁？Burrows 做过一次冷静的架构权衡：细粒度锁要求极高吞吐与极低延迟，一旦锁服务成了数据面热路径，锁服务抖动就会直接拖垮所有业务；而粗粒度锁的请求频率低几个数量级，哪怕 Chubby 选主切换卡顿几秒钟，正在持锁干活的 GFS Master 根本感知不到。
 
-具体机制上，Chubby 把锁包装成了一套类 UNIX 文件系统接口（每个文件节点就是一个锁，支持排他写锁与共享读锁），并内置了三道极其老辣的防脑裂保护机制[[3]](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)：
+具体机制上，Chubby 把锁包装成了一套类 UNIX 文件系统接口（每个文件节点就是一个锁，支持排他写锁与共享读锁），并内置了三道极其老辣的防脑裂保护机制[[4]](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)：
 
 1. **KeepAlive 阻塞长连接租约**：客户端与 Chubby Master 之间并未采用每秒轮询探活的笨办法，客户端发起一条 KeepAlive RPC 后，Master 故意把这条 RPC 捏在手里一直不回，直到快接近当前租约超时阈值（例如 12 秒）或者有监听事件触发时才回复并顺手把租约往后续期。客户端收到回复后立刻再发下一条 KeepAlive。这种长挂起设计把正常稳态下的网络包数量压到了极低水平。
 2. **宽限期（Jeopardy 与 Grace Period）**：一旦客户端在本地租约快到期时还没收到 Master 回复，它不会马上自杀，而是进入约 45 秒的宽限期（Grace Period），先清空本地文件缓存、暂停所有依赖锁的业务动作，并疯狂尝试重连可能已经切换的新 Master；如果在宽限期内接上了新 Master，业务丝滑恢复；若宽限期耗尽仍失联，客户端才正式认定会话死亡。
 3. **建议锁 + Sequencer 凭证**：Chubby 的锁是建议锁（Advisory Lock）——不拿锁也能直接读写其他系统，全靠参与者自觉校验。持锁者可以向 Chubby 索取一份不透明字节串 `Sequencer`，里面编码了锁名、读/写模式以及一个 64 位单调递增的生成号（Lock Generation Number）。客户端把 `Sequencer` 附在发给 GFS 或 Bigtable 的 RPC 里，存储服务器既可以拿本地缓存的 Chubby 信息校验，也可以要求 Chubby 核验该生成号是否依然有效且大于历史值。
 
-有趣的历史花絮是，即便 Burrows 反复在内部警告「别把 Chubby 当数据库用，也别疯狂轮询」，当年仍有大批业务团队在 Chubby 里塞进成千上万个小文件、甚至把定时探测循环写成了死循环，逼得 Chubby 团队不得不给客户端库加上激进的本地缓存、事件通知机制，并硬性规定单文件大小上限（约 256 KB）才刹住这股滥用潮[[3]](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)。
+有趣的历史花絮是，即便 Burrows 反复在内部警告「别把 Chubby 当数据库用，也别疯狂轮询」，当年仍有大批业务团队在 Chubby 里塞进成千上万个小文件、甚至把定时探测循环写成了死循环，逼得 Chubby 团队不得不给客户端库加上激进的本地缓存、事件通知机制，并硬性规定单文件大小上限（约 256 KB）才刹住这股滥用潮[[4]](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)。
 
 ### 4.2 Apache ZooKeeper：临时顺序节点与化解「惊群效应」的排队艺术
 
-Chubby 虽然名震江湖，但 Google 从未开源过它的代码。四年后的 2010 年，Yahoo 团队在 USENIX ATC 发表了开源替代者 ZooKeeper 的论文[[5]](https://www.usenix.org/conference/usenix-atc-10/zookeeper-wait-free-coordination-internet-scale-systems)，底层基于 ZAB（ZooKeeper Atomic Broadcast）协议[[6]](https://doi.org/10.1109/DSN.2011.5958223)（其协议演进详见 [DIST-05｜跳出单主与重走主流](./05-vr-zab-epaxos.md)）。
+Chubby 虽然名震江湖，但 Google 从未开源过它的代码。四年后的 2010 年，Yahoo 团队在 USENIX ATC 发表了开源替代者 ZooKeeper 的论文[[10]](https://www.usenix.org/conference/usenix-atc-10/zookeeper-wait-free-coordination-internet-scale-systems)，底层基于 ZAB（ZooKeeper Atomic Broadcast）协议[[11]](https://doi.org/10.1109/DSN.2011.5958223)（其协议演进详见 [DIST-05｜跳出单主与重走主流](./05-vr-zab-epaxos.md)）。
 
-与 Chubby 直接提供 `Acquire()` / `Release()` 锁原语不同，ZooKeeper 走了一条「无等待协调原语（Wait-Free Coordination Primitives）」路线：服务端压根没有显式的锁 API，而是把类文件目录树上的节点（znode）切出两个关键属性——临时性（Ephemeral）与顺序性（Sequential），让客户端自己拼装出各式各样的协调配方（Recipes）[[7]](https://zookeeper.apache.org/doc/current/recipes.html)。
+与 Chubby 直接提供 `Acquire()` / `Release()` 锁原语不同，ZooKeeper 走了一条「无等待协调原语（Wait-Free Coordination Primitives）」路线：服务端压根没有显式的锁 API，而是把类文件目录树上的节点（znode）切出两个关键属性——临时性（Ephemeral）与顺序性（Sequential），让客户端自己拼装出各式各样的协调配方（Recipes）[[12]](https://zookeeper.apache.org/doc/current/recipes.html)。
 
 如果直接用单个普通临时节点抢锁（所有客户端同时尝试 `create /lock/leader`，谁创建成功谁当主，失败者全部对 `/lock/leader` 注册一个 Watch 监听删除事件），在十来台节点的小集群里风平浪静，可一旦并发争抢者涨到几百上千台，锁一释放就会引爆灾难性的惊群效应（Herd Effect）：ZooKeeper 服务端瞬间向 999 个等待者推送通知，999 个客户端同一毫秒蜂拥而至发起写请求，其中 998 个注定白跑一趟，硬生生把集群带宽和 CPU 打垮。
 
-ZooKeeper 官方锁配方的破局设计堪称队列教科书[[7]](https://zookeeper.apache.org/doc/current/recipes.html)：
+ZooKeeper 官方锁配方的破局设计堪称队列教科书[[12]](https://zookeeper.apache.org/doc/current/recipes.html)：
 
 1. 每个想抢锁的客户端，都在锁目录下创建一个临时顺序节点：`create -e -s /locks/job/lock-`。ZAB 共识保证服务端原子地给它挂上一个全局严格单调递增的 10 位十进制后缀，例如 `lock-0000000033`、`lock-0000000034`、`lock-0000000035`。
 2. 客户端调用 `getChildren(/locks/job)` 拿到当前所有子节点并按后缀排序。如果自己创建的节点序号最小，立刻宣布持锁成功。
@@ -231,7 +231,7 @@ ZooKeeper 官方锁配方的破局设计堪称队列教科书[[7]](https://zooke
 
 同时，这套机制天然白送了两份可用的 Fencing Token：既可以直接拿顺序节点的递增后缀号（如 33、34），也可以取创建该节点时 ZAB 日志分配的 64 位全局事务号 `zxid`（`cZxid`）。
 
-不过 ZooKeeper 也有两处令一线工程师掉过无数头发的经典暗礁[[8]](https://zookeeper.apache.org/doc/current/zookeeperProgrammers.html)：
+不过 ZooKeeper 也有两处令一线工程师掉过无数头发的经典暗礁[[13]](https://zookeeper.apache.org/doc/current/zookeeperProgrammers.html)：
 - **Session 超时与 JVM GC 的相爱相杀**：ZooKeeper 的客户端和服务端大多跑在 JVM 上。一旦持锁客户端触发长 GC，心跳断档超过 `sessionTimeout`，服务端就会判定会话失效并删掉它的临时节点把锁发给下家；客户端醒来后会收到 `SessionExpiredException`，可这句异常是在客户端下一次跟 ZooKeeper 说话时才抛出来的——在它没开口之前、刚好拿着旧内存去写下游数据库的那几百毫秒，如果没有传递 `cZxid` 做存储侧栅栏校验，照样发生僵尸覆盖。
 - **Watch 的一次性语义与重连空窗**：早期 ZooKeeper 的 Watch 触发一次即失效，如果在收到变更通知到重新注册 Watch 的微小缝隙里节点又变了一次，客户端就会漏掉中间事件，因此标准实践要求收到 Watch 后必须重新全量拉取最新状态，绝不能把 Watch 当成可靠事件流消费。
 
@@ -239,25 +239,25 @@ ZooKeeper 官方锁配方的破局设计堪称队列教科书[[7]](https://zooke
 
 到了云原生时代，Kubernetes 把控制面基础设施押在了 CoreOS 开发的 etcd 之上（关于 etcd 底层 Raft 工程实现，详见 [DIST-06｜Raft 的可理解性革命](./06-raft-design.md) 与 [DIST-07｜同一种 Raft，八种工业魔改](./07-raft-in-industry.md)）。
 
-早年 etcd v2 还是内存树结构，键自带 TTL，不仅写放大严重，而且在 2014 年的【公开事故】测试报告 *Jepsen: etcd and Consul*[[15]](https://aphyr.com/posts/316-jepsen-etcd-and-consul)中还暴露过旧版默认非强一致读在网络分区下返回陈旧值的问题。于是团队在 etcd v3 中彻底推倒重来，换上了基于 bbolt 的 MVCC（多版本并发控制）引擎、一等公民 `Lease` 对象，以及把 Fencing 理念原生融入数据模型的原子事务 `Txn`[[9]](https://etcd.io/docs/v3.5/learning/api/)。
+早年 etcd v2 还是内存树结构，键自带 TTL，不仅写放大严重，而且在 2014 年的【公开事故】测试报告 *Jepsen: etcd and Consul*[[14]](https://aphyr.com/posts/316-jepsen-etcd-and-consul)中还暴露过旧版默认非强一致读在网络分区下返回陈旧值的问题。于是团队在 etcd v3 中彻底推倒重来，换上了基于 bbolt 的 MVCC（多版本并发控制）引擎、一等公民 `Lease` 对象，以及把 Fencing 理念原生融入数据模型的原子事务 `Txn`[[15]](https://etcd.io/docs/v3.5/learning/api/)。
 
 ![etcd Lease 生命周期与基于 ModRevision 的 CAS 事务防脑裂状态机](assets/14-locks-leases-fencing/fig-05.svg)
 
 etcd v3 的分布式锁设计有三个极其精妙的工程升级：
 
-1. **多键复用同一条 Lease，砍掉心跳风暴**：如果一个节点要同时注册 500 个服务实例和 10 把锁，在 v2 时代得分别给 510 个键续期；在 v3 里，客户端只需调用一次 `LeaseGrant(TTL)` 拿到一个 64 位 `LeaseID`，然后把这 510 个键全部 `Attach` 到同一个 `LeaseID` 上，再用一条 gRPC 双向流 `LeaseKeepAlive` 维持心跳。一旦客户端宕机，Raft Leader 检测到租约过期后绝不偷偷在本地删内存，而是生成一条 `LeaseRevoke` 提案经由 Raft 日志复制到多数派，原子撤销该 `LeaseID` 下挂载的全部 Key，并精确触发 Watch 通知[[9]](https://etcd.io/docs/v3.5/learning/api/)。
-2. **用 `CreateRevision` 替代临时顺序号排队**：etcd 官方并发包 `go.etcd.io/etcd/client/v3/concurrency` 里的 `Mutex` 借鉴了 ZooKeeper 的防惊群思想，但写得更简洁[[10]](https://pkg.go.dev/go.etcd.io/etcd/client/v3/concurrency)。抢锁者在前缀 `/my-lock/` 下用自己的 `LeaseID` 拼接出唯一键 `/my-lock/<leaseID>`，通过原子 `Txn` 判断该键的 `CreateRevision == 0`（防止重试时重复创建）后写入。etcd 的 MVCC 引擎为每一次写操作都分配一个随 Raft 日志严格单调递增的全局 64 位 `Revision`；谁的 `CreateRevision` 在当前前缀里最小，谁就持锁，其余竞争者只 Watch 比自己 `CreateRevision` 略小的那个最大前驱键，彻底告别惊群。
+1. **多键复用同一条 Lease，砍掉心跳风暴**：如果一个节点要同时注册 500 个服务实例和 10 把锁，在 v2 时代得分别给 510 个键续期；在 v3 里，客户端只需调用一次 `LeaseGrant(TTL)` 拿到一个 64 位 `LeaseID`，然后把这 510 个键全部 `Attach` 到同一个 `LeaseID` 上，再用一条 gRPC 双向流 `LeaseKeepAlive` 维持心跳。一旦客户端宕机，Raft Leader 检测到租约过期后绝不偷偷在本地删内存，而是生成一条 `LeaseRevoke` 提案经由 Raft 日志复制到多数派，原子撤销该 `LeaseID` 下挂载的全部 Key，并精确触发 Watch 通知[[15]](https://etcd.io/docs/v3.5/learning/api/)。
+2. **用 `CreateRevision` 替代临时顺序号排队**：etcd 官方并发包 `go.etcd.io/etcd/client/v3/concurrency` 里的 `Mutex` 借鉴了 ZooKeeper 的防惊群思想，但写得更简洁[[16]](https://pkg.go.dev/go.etcd.io/etcd/client/v3/concurrency)。抢锁者在前缀 `/my-lock/` 下用自己的 `LeaseID` 拼接出唯一键 `/my-lock/<leaseID>`，通过原子 `Txn` 判断该键的 `CreateRevision == 0`（防止重试时重复创建）后写入。etcd 的 MVCC 引擎为每一次写操作都分配一个随 Raft 日志严格单调递增的全局 64 位 `Revision`；谁的 `CreateRevision` 在当前前缀里最小，谁就持锁，其余竞争者只 Watch 比自己 `CreateRevision` 略小的那个最大前驱键，彻底告别惊群。
 3. **原生完整链路栅栏：把 `Txn` 变成锁与存储的合体防线**：如果受锁保护的元数据就存在同一个 etcd 集群里，连额外的存储侧高水位都省了——客户端在修改业务键 `/config/primary` 时，直接发一条原生 Compare-And-Swap 事务：
    `If(CreateRevision("/my-lock/<leaseID>") == myRev) Then(Put("/config/primary", newVal))`
    这条 `If-Then` 在 Raft 状态机里作为单条日志原样原子执行。只要持锁者遭遇 GC 停顿导致租约过期、锁键被删，哪怕一微秒后它把 `Txn` 发了过去，`CreateRevision` 条件也会精准失败，僵尸写被当场拒之门外。而如果业务数据在外部存储（比如对象存储或下游数据库），只需把 `myRev` 作为 Fencing Token 透传给外部存储核验即可。
 
-顺带一提，Kubernetes 在自身 API 层还基于 etcd 封装了一层极其轻量的协调对象 `coordination.k8s.io/v1` 中的 `Lease`[[18]](https://kubernetes.io/docs/concepts/architecture/leases/)。早年 Kubernetes 节点每 10 秒要把整个几十 KB 的 `Node` 对象状态刷一遍 etcd 来汇报存活，大规模集群直接把 etcd 写爆；后来社区把心跳剥离成独立的极小 `Lease` 对象（仅含 `holderIdentity`、`leaseDurationSeconds`、`renewTime`、`leaseTransitions` 几个字段），既支撑上万节点的心跳续租，也驱动 `kube-controller-manager` 与 `kube-scheduler` 的主备选主（Leader Election）。其中 `leaseTransitions` 记录主权交接次数，配合客户端 `resourceVersion`（直接映射自 etcd `ModRevision`）乐观并发控制，把 etcd 的高吞吐续租与防脑裂特性发挥得淋漓尽致。
+顺带一提，Kubernetes 在自身 API 层还基于 etcd 封装了一层极其轻量的协调对象 `coordination.k8s.io/v1` 中的 `Lease`[[17]](https://kubernetes.io/docs/concepts/architecture/leases/)。早年 Kubernetes 节点每 10 秒要把整个几十 KB 的 `Node` 对象状态刷一遍 etcd 来汇报存活，大规模集群直接把 etcd 写爆；后来社区把心跳剥离成独立的极小 `Lease` 对象（仅含 `holderIdentity`、`leaseDurationSeconds`、`renewTime`、`leaseTransitions` 几个字段），既支撑上万节点的心跳续租，也驱动 `kube-controller-manager` 与 `kube-scheduler` 的主备选主（Leader Election）。其中 `leaseTransitions` 记录主权交接次数，配合客户端 `resourceVersion`（直接映射自 etcd `ModRevision`）乐观并发控制，把 etcd 的高吞吐续租与防脑裂特性发挥得淋漓尽致。
 
 ### 4.4 Redis 单机与 Redlock：极致低延迟的代价清单
 
 前面第三章已经完整拆解了 Redlock 论战，这里聚焦 Redis 锁在生产代码里的三个真实工程细节，也是最容易被业务团队写歪的地方：
 
-- **别用 `SETNX` + `EXPIRE` 两条分开的命令**：早期教程常教人先 `SETNX`，成功后再发 `EXPIRE`。只要客户端在两条命令之间崩溃，这把锁就成了永不过期的死锁。Redis 2.6.12 之后必须使用单条原子命令 `SET key uuid NX PX ttl_ms`[[13]](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/)。
+- **别用 `SETNX` + `EXPIRE` 两条分开的命令**：早期教程常教人先 `SETNX`，成功后再发 `EXPIRE`。只要客户端在两条命令之间崩溃，这把锁就成了永不过期的死锁。Redis 2.6.12 之后必须使用单条原子命令 `SET key uuid NX PX ttl_ms`[[5]](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/)。
 - **解锁必须走 Lua 原子脚本核对持锁身份**：直接发 `DEL key` 极其危险——如果 Client 1 卡顿超时、锁已被 Client 2 抢走，Client 1 醒来后一句 `DEL` 会把 Client 2 的锁直接撕掉。必须用原子 Lua 脚本先 `GET` 比对 `uuid` 再 `DEL`。
 - **Watchdog 续期救得了长耗时，救不了网络分区与异步切换**：像 Java 生态流行的 Redisson 客户端，默认加锁 30 秒并在后台开定时任务每 10 秒续期一次，只要业务线程没结束就不断延命。这能优雅解决「业务跑了 40 秒把 30 秒锁跑过期」的常见尴尬，却改变不了 Redis 主从异步复制故障切换丢锁的底层事实，也改变不了它没有全局单调 Fencing Token 的硬伤。
 
@@ -265,10 +265,10 @@ etcd v3 的分布式锁设计有三个极其精妙的工程升级：
 
 很多团队在架构评审时，只要一听到「分布式并发控制」，大脑就条件反射地要引入 Redis 或 etcd，却忘了自己手里本来就握着一座经过五十年锤炼的关系型数据库。
 
-如果受保护的业务状态本来就住在同一个 PostgreSQL（或 MySQL InnoDB）实例或同一分片里，引入外部锁服务反而是把一件单机事务能 100% 原子做完的事，硬生生拆成了跨两个系统的分布式竞态问题。PostgreSQL 原生提供了三把趁手的利器[[16]](https://www.postgresql.org/docs/current/explicit-locking.html)：
+如果受保护的业务状态本来就住在同一个 PostgreSQL（或 MySQL InnoDB）实例或同一分片里，引入外部锁服务反而是把一件单机事务能 100% 原子做完的事，硬生生拆成了跨两个系统的分布式竞态问题。PostgreSQL 原生提供了三把趁手的利器[[18]](https://www.postgresql.org/docs/current/explicit-locking.html)：
 
 1. **悲观行锁 `SELECT ... FOR UPDATE [NOWAIT | SKIP LOCKED]`**：在事务内直接锁住目标数据行，锁的生命周期与 ACID 事务完全绑定。事务提交或回滚、甚至客户端 TCP 连接突然断开，数据库内核自动释放行锁并回滚未提交修改，从根源上消灭了「锁释放了但写还在路上」的僵尸窗口。
-2. **咨询锁（Advisory Locks）**：对于没有现成数据行可锁的逻辑资源（比如按租户 ID 做批处理互斥），PostgreSQL 提供内存级轻量咨询锁 `pg_advisory_xact_lock(key)`（事务级，提交自动释放）和 `pg_advisory_lock(key)`（会话级，断连自动释放）[[16]](https://www.postgresql.org/docs/current/explicit-locking.html)。它不写表页、不触发 MVCC 行版本膨胀，且由数据库同一套死锁检测器备用保障。
+2. **咨询锁（Advisory Locks）**：对于没有现成数据行可锁的逻辑资源（比如按租户 ID 做批处理互斥），PostgreSQL 提供内存级轻量咨询锁 `pg_advisory_xact_lock(key)`（事务级，提交自动释放）和 `pg_advisory_lock(key)`（会话级，断连自动释放）[[18]](https://www.postgresql.org/docs/current/explicit-locking.html)。它不写表页、不触发 MVCC 行版本膨胀，且由数据库同一套死锁检测器备用保障。
 3. **无锁乐观 CAS 与唯一约束**：连长事务持锁都不需要——在业务表上放一列单调版本号 `version`（或状态机字段），更新时直接写 `UPDATE accounts SET balance = balance - 100, version = version + 1 WHERE id = 42 AND version = 7`；或者对幂等建单直接建唯一索引 `UNIQUE(order_no)`。数据库引擎靠单行原子修改充当了最完美的本地 Fencing Token，吞吐远超长事务行锁。
 
 数据库锁的真正边界在哪里？一是切忌在持锁事务里发跨网络外部 RPC（比如锁住订单行后去调第三方支付接口等 5 秒），那样会把宝贵的数据库连接池迅速耗干，并阻塞 PostgreSQL 的 `AUTOVACUUM` 清理旧版本元组引发膨胀；二是跨库、跨异构存储或无主选主协调时，单库锁管不到外部系统，这时才真正轮到 etcd 或 ZooKeeper 登场。
@@ -304,7 +304,7 @@ etcd v3 的分布式锁设计有三个极其精妙的工程升级：
 
 确定需要正确性锁之后，第二个问题决定你的系统会不会多长出一块多余的运维赘肉：受保护的资源是不是都在同一个数据库里？
 
-如果是，请直接利用数据库自身的原子能力。对于高并发热点记录（比如秒杀库存或余额扣减），优先用乐观条件更新 `UPDATE ... SET stock = stock - 1, version = version + 1 WHERE id = ? AND version = ? AND stock >= 1`，或者借助唯一索引把重复请求挡在门外；只有在多行复杂校验无法单句完成时，才退回 `SELECT ... FOR UPDATE` 短事务，或者在没有物理行时用 PostgreSQL 的事务级 `pg_advisory_xact_lock`[[16]](https://www.postgresql.org/docs/current/explicit-locking.html)。这套做法最大的美德在于「锁即数据，数据即锁」，不需要维护任何跨系统租约，也不怕客户端 GC 停顿后僵尸复活（连接超时断掉事务自动回滚，连接没断则别人根本拿不到行锁）。
+如果是，请直接利用数据库自身的原子能力。对于高并发热点记录（比如秒杀库存或余额扣减），优先用乐观条件更新 `UPDATE ... SET stock = stock - 1, version = version + 1 WHERE id = ? AND version = ? AND stock >= 1`，或者借助唯一索引把重复请求挡在门外；只有在多行复杂校验无法单句完成时，才退回 `SELECT ... FOR UPDATE` 短事务，或者在没有物理行时用 PostgreSQL 的事务级 `pg_advisory_xact_lock`[[18]](https://www.postgresql.org/docs/current/explicit-locking.html)。这套做法最大的美德在于「锁即数据，数据即锁」，不需要维护任何跨系统租约，也不怕客户端 GC 停顿后僵尸复活（连接超时断掉事务自动回滚，连接没断则别人根本拿不到行锁）。
 
 ### 5.3 第三步：跨系统强一致正确性锁，必须「共识发号 + 存储验栅栏」成对落地
 
@@ -321,7 +321,7 @@ etcd v3 的分布式锁设计有三个极其精妙的工程升级：
 即便选对了组件，以下四个工程坑仍经常让线上系统在深夜翻车：
 
 - **租约 TTL 不是越短越好，也不是越长越好**：TTL 设得太短（比如 1 秒），一次普通的网卡微突发或轻度 GC 就会触发频繁误切主，导致集群抖动雪崩；TTL 设得太长（比如 10 分钟），真遇持锁节点断电时业务就得干等 10 分钟无法自愈（低可用）。工程上通常将 TTL 设为「正常心跳 RTT 与 P99 停顿之和的 3–5 倍」（例如同城控制面常见 10–30 秒），并在续租周期上留足 3 次以上重试机会（如 TTL 15 秒、每 3–5 秒续约一次）。
-- **警惕单调时钟与墙钟混用**：自己写客户端超时检测或租约剩余有效期估算时，务必调用操作系统单调时钟（Linux `CLOCK_MONOTONIC`[[17]](https://man7.org/linux/man-pages/man2/clock_gettime.2.html)、Go `time.Now()` 内部自带的 monotonic 读数、Java `System.nanoTime()`），绝不能拿 `System.currentTimeMillis()` 或 `CLOCK_REALTIME` 做差值，否则一次闰秒或 NTP 回拨就会让客户端算出负数时长或无限延长的假租约。
+- **警惕单调时钟与墙钟混用**：自己写客户端超时检测或租约剩余有效期估算时，务必调用操作系统单调时钟（Linux `CLOCK_MONOTONIC`[[8]](https://man7.org/linux/man-pages/man2/clock_gettime.2.html)、Go `time.Now()` 内部自带的 monotonic 读数、Java `System.nanoTime()`），绝不能拿 `System.currentTimeMillis()` 或 `CLOCK_REALTIME` 做差值，否则一次闰秒或 NTP 回拨就会让客户端算出负数时长或无限延长的假租约。
 - **切忌把高 QPS 数据面流量灌进共识锁集群**：ZooKeeper 与 etcd 的每一次加锁、解锁与租约撤销都要走 ZAB/Raft 日志落盘 `fsync`。单组 Raft 集群在常规 SSD 上能稳定承受的写吞吐通常在每秒数千至数万次量级，若拿 etcd 给每秒几十万笔订单逐一加锁，磁盘写入延迟会瞬间飙升，反过来诱发大面积租约续期超时与连锁雪崩。高频细粒度互斥应该按数据分片下沉到分库分表数据库或无锁状态机，把 etcd/ZooKeeper 留给粗粒度选主与分片归属协调。
 - **不要混淆「锁服务自身高可用」与「业务临界区正确性」**：即便你的 etcd 集群跨三机房部署了 5 个节点、全年可用性 99.999%，只要客户端拿到锁后往外写数据时不带 `Revision` 校验，它和单机锁在防僵尸覆盖这件事上一样脆弱。
 
@@ -368,37 +368,37 @@ $$\Delta_{\text{drift}} = T_{\text{lease}} \times \rho = 10\,000 \times 2 \times
 
 [2] Butler W. Lampson, How to Build a Highly Available System Using Consensus, WDAG 1996 [https://doi.org/10.1007/3-540-61769-8_1](https://doi.org/10.1007/3-540-61769-8_1)
 
-[3] Mike Burrows, The Chubby lock service for loosely-coupled distributed systems, USENIX OSDI 2006 [https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)
+[3] Martin Kleppmann, How to do distributed locking, 2016-02-08 [https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)
 
-[4] Tushar D. Chandra, Robert Griesemer, Joshua Redstone, Paxos Made Live: An Engineering Perspective, ACM PODC 2007 [https://doi.org/10.1145/1281100.1281103](https://doi.org/10.1145/1281100.1281103)
+[4] Mike Burrows, The Chubby lock service for loosely-coupled distributed systems, USENIX OSDI 2006 [https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)
 
-[5] Patrick Hunt, Mahadev Konar, Flavio P. Junqueira, Benjamin Reed, ZooKeeper: Wait-free coordination for Internet-scale systems, USENIX ATC 2010 [https://www.usenix.org/conference/usenix-atc-10/zookeeper-wait-free-coordination-internet-scale-systems](https://www.usenix.org/conference/usenix-atc-10/zookeeper-wait-free-coordination-internet-scale-systems)
+[5] Redis Official Documentation, Distributed Locks with Redis (The Redlock Algorithm) [https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/)
 
-[6] Flavio P. Junqueira, Benjamin C. Reed, Marco Serafini, Zab: High-performance broadcast for primary-backup systems, IEEE/IFIP DSN 2011 [https://doi.org/10.1109/DSN.2011.5958223](https://doi.org/10.1109/DSN.2011.5958223)
+[6] Kyle Kingsbury (Aphyr), Jepsen: Redis, 2013-05-15 [https://aphyr.com/posts/283-jepsen-redis](https://aphyr.com/posts/283-jepsen-redis)
 
-[7] Apache ZooKeeper Documentation, ZooKeeper Recipes and Solutions (Locks) [https://zookeeper.apache.org/doc/current/recipes.html](https://zookeeper.apache.org/doc/current/recipes.html)
+[7] Salvatore Sanfilippo (antirez), Is Redlock safe?, 2016-02-09 [https://antirez.com/news/101](https://antirez.com/news/101)
 
-[8] Apache ZooKeeper Documentation, ZooKeeper Programmer's Guide: Sessions and Ephemeral Nodes [https://zookeeper.apache.org/doc/current/zookeeperProgrammers.html](https://zookeeper.apache.org/doc/current/zookeeperProgrammers.html)
+[8] Linux man-pages, clock_gettime(2) (CLOCK_MONOTONIC vs CLOCK_REALTIME) [https://man7.org/linux/man-pages/man2/clock_gettime.2.html](https://man7.org/linux/man-pages/man2/clock_gettime.2.html)
 
-[9] etcd Documentation, etcd v3 API Learning Guide (Lease, MVCC, Transactions) [https://etcd.io/docs/v3.5/learning/api/](https://etcd.io/docs/v3.5/learning/api/)
+[9] Tushar D. Chandra, Robert Griesemer, Joshua Redstone, Paxos Made Live: An Engineering Perspective, ACM PODC 2007 [https://doi.org/10.1145/1281100.1281103](https://doi.org/10.1145/1281100.1281103)
 
-[10] etcd Go Client, Package concurrency (Mutex, Session, Election) [https://pkg.go.dev/go.etcd.io/etcd/client/v3/concurrency](https://pkg.go.dev/go.etcd.io/etcd/client/v3/concurrency)
+[10] Patrick Hunt, Mahadev Konar, Flavio P. Junqueira, Benjamin Reed, ZooKeeper: Wait-free coordination for Internet-scale systems, USENIX ATC 2010 [https://www.usenix.org/conference/usenix-atc-10/zookeeper-wait-free-coordination-internet-scale-systems](https://www.usenix.org/conference/usenix-atc-10/zookeeper-wait-free-coordination-internet-scale-systems)
 
-[11] Martin Kleppmann, How to do distributed locking, 2016-02-08 [https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)
+[11] Flavio P. Junqueira, Benjamin C. Reed, Marco Serafini, Zab: High-performance broadcast for primary-backup systems, IEEE/IFIP DSN 2011 [https://doi.org/10.1109/DSN.2011.5958223](https://doi.org/10.1109/DSN.2011.5958223)
 
-[12] Salvatore Sanfilippo (antirez), Is Redlock safe?, 2016-02-09 [https://antirez.com/news/101](https://antirez.com/news/101)
+[12] Apache ZooKeeper Documentation, ZooKeeper Recipes and Solutions (Locks) [https://zookeeper.apache.org/doc/current/recipes.html](https://zookeeper.apache.org/doc/current/recipes.html)
 
-[13] Redis Official Documentation, Distributed Locks with Redis (The Redlock Algorithm) [https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/)
+[13] Apache ZooKeeper Documentation, ZooKeeper Programmer's Guide: Sessions and Ephemeral Nodes [https://zookeeper.apache.org/doc/current/zookeeperProgrammers.html](https://zookeeper.apache.org/doc/current/zookeeperProgrammers.html)
 
-[14] Kyle Kingsbury (Aphyr), Jepsen: Redis, 2013-05-15 [https://aphyr.com/posts/283-jepsen-redis](https://aphyr.com/posts/283-jepsen-redis)
+[14] Kyle Kingsbury (Aphyr), Jepsen: etcd and Consul, 2014-06-09 [https://aphyr.com/posts/316-jepsen-etcd-and-consul](https://aphyr.com/posts/316-jepsen-etcd-and-consul)
 
-[15] Kyle Kingsbury (Aphyr), Jepsen: etcd and Consul, 2014-06-09 [https://aphyr.com/posts/316-jepsen-etcd-and-consul](https://aphyr.com/posts/316-jepsen-etcd-and-consul)
+[15] etcd Documentation, etcd v3 API Learning Guide (Lease, MVCC, Transactions) [https://etcd.io/docs/v3.5/learning/api/](https://etcd.io/docs/v3.5/learning/api/)
 
-[16] PostgreSQL Official Documentation, Explicit Locking (Row-Level Locks and Advisory Locks) [https://www.postgresql.org/docs/current/explicit-locking.html](https://www.postgresql.org/docs/current/explicit-locking.html)
+[16] etcd Go Client, Package concurrency (Mutex, Session, Election) [https://pkg.go.dev/go.etcd.io/etcd/client/v3/concurrency](https://pkg.go.dev/go.etcd.io/etcd/client/v3/concurrency)
 
-[17] Linux man-pages, clock_gettime(2) (CLOCK_MONOTONIC vs CLOCK_REALTIME) [https://man7.org/linux/man-pages/man2/clock_gettime.2.html](https://man7.org/linux/man-pages/man2/clock_gettime.2.html)
+[17] Kubernetes Official Documentation, Leases (coordination.k8s.io/v1) [https://kubernetes.io/docs/concepts/architecture/leases/](https://kubernetes.io/docs/concepts/architecture/leases/)
 
-[18] Kubernetes Official Documentation, Leases (coordination.k8s.io/v1) [https://kubernetes.io/docs/concepts/architecture/leases/](https://kubernetes.io/docs/concepts/architecture/leases/)
+[18] PostgreSQL Official Documentation, Explicit Locking (Row-Level Locks and Advisory Locks) [https://www.postgresql.org/docs/current/explicit-locking.html](https://www.postgresql.org/docs/current/explicit-locking.html)
 
 ---
 

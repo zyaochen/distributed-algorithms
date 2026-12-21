@@ -22,7 +22,7 @@ Ousterhout 当时的判断非常直白：如果连斯坦福计算机系的研究
 
 为了证明「更好懂」不是作者自吹自擂，Ongaro 与 Ousterhout 在 2014 年发表于 USENIX ATC 的论文（并获当届最佳论文）里，做了一件分布式系统顶会史上极其罕见的事：把共识协议拉进课堂做双盲 A/B 测验[[1]](https://www.usenix.org/conference/atc14/technical-sessions/presentation/ongaro)。他们在斯坦福与加州大学伯克利分校找来 43 名学生，先分别看一段讲课视频学完 Paxos 和 Raft（一半人先学 Paxos 再学 Raft，另一半反过来消除顺序偏差），接着立刻闭卷做题，考察对核心机制与边界反例的掌握。成绩单非常直观：满分 60 分的试卷里，学生在 Raft 卷上的平均分比 Paxos 高出 4.9 分（25.7 分对 20.8 分）；在全部 33 名把两份考卷都考完的学生里，有 25 人在问卷里直言「如果让我下周写一个分布式系统，我肯定选 Raft，因为更容易写对和排查」。论文的扩展版[[2]](https://raft.github.io/raft.pdf)与 Ongaro 随后的博士毕业论文《Consensus: Bridging Theory and Practice》[[3]](https://purl.stanford.edu/qr033xr6097)甚至专门配了交互式动画网页，把枯燥的 RPC 状态跳变变成了肉眼可见的红蓝小圆圈。
 
-不过，把 Raft 捧上神坛同样会掩盖真相。一年后，剑桥大学的 Heidi Howard 团队在 *Raft Refloated* 中从零重写了一套 Raft 并在模拟网络里跑了一万多条状态轨迹，肯定了 Raft 的易读性，但也犀利指出：ATC 2014 论文为了保持精炼，把不少关键工程细节藏到了博士论文和代码注释里[[8]](https://doi.org/10.1145/2723872.2723876)。到了 2020 年，Howard 与 Richard Mortier 在 PaPoC 会议上干脆写了一篇《Paxos vs Raft: Have we reached consensus on distributed consensus?》[[9]](https://doi.org/10.1145/3380787.3393681)，直接用 Raft 的术语和抽象框架把 Multi-Paxos 重新翻译了一遍。对照之下，迷雾散去了一大半：两者在复制状态机骨架、多数派交集原理与稳态 1 RTT 写入上几乎同源，真正本质的算法分叉只剩两处——选主时谁有资格上位，以及新主怎么对待前朝留下的未提交日志。换句话说，Raft 并没有推翻 Paxos 的数学地基，而是用一场彻底的工程重构和教科书级的叙事拆解，把原本散落在十篇论文和口耳相传中的最佳实践拧成了一套拿来就能编码的规范。
+不过，把 Raft 捧上神坛同样会掩盖真相。一年后，剑桥大学的 Heidi Howard 团队在 *Raft Refloated* 中从零重写了一套 Raft 并在模拟网络里跑了一万多条状态轨迹，肯定了 Raft 的易读性，但也犀利指出：ATC 2014 论文为了保持精炼，把不少关键工程细节藏到了博士论文和代码注释里[[4]](https://doi.org/10.1145/2723872.2723876)。到了 2020 年，Howard 与 Richard Mortier 在 PaPoC 会议上干脆写了一篇《Paxos vs Raft: Have we reached consensus on distributed consensus?》[[5]](https://doi.org/10.1145/3380787.3393681)，直接用 Raft 的术语和抽象框架把 Multi-Paxos 重新翻译了一遍。对照之下，迷雾散去了一大半：两者在复制状态机骨架、多数派交集原理与稳态 1 RTT 写入上几乎同源，真正本质的算法分叉只剩两处——选主时谁有资格上位，以及新主怎么对待前朝留下的未提交日志。换句话说，Raft 并没有推翻 Paxos 的数学地基，而是用一场彻底的工程重构和教科书级的叙事拆解，把原本散落在十篇论文和口耳相传中的最佳实践拧成了一套拿来就能编码的规范。
 
 ![从 Paxos 晦涩迷宫到 Raft 可理解性革命的三级演进](assets/06-raft-design/fig-01.svg)
 
@@ -80,7 +80,7 @@ Multi-Paxos 的做法是「谁都能当主，上任后再问多数派要一遍�
 
 为什么这条两行代码的比较就够了？因为任何已提交的日志条目都必定存放在某个多数派 $`Q_{\text{commit}}`$ 里，而新当选的 Leader 必须拿到某个选票多数派 $`Q_{\text{vote}}`$。两个多数派至少有一个重叠证人 $`W \in Q_{\text{commit}} \cap Q_{\text{vote}}`$。既然 $`W`$ 肯投票给新主，新主的日志就至少和 $`W`$ 一样新——在没有旧任期提交漏洞的前提下，这恰好迫使新主天然携带着所有已提交条目。
 
-这套逻辑到底严不严密？纸面归纳证明毕竟是人写的，难免有盲区。Ongaro 本人先用 Lamport 发明的 TLA+ 写了完整的 Raft 形式化规约 `raft.tla` 进行模型检测[[7]](https://github.com/ongardie/raft.tla)；2015 年，华盛顿大学团队在 PLDI 会议上推出 Verdi 验证框架[[10]](https://doi.org/10.1145/2737924.2737958)，用 Coq 定理证明器完成了全球首个可机检的 Raft 线性一致性证明，证明了大约 90 条辅助不变量并直接抽取出可执行的 OCaml 代码。
+这套逻辑到底严不严密？纸面归纳证明毕竟是人写的，难免有盲区。Ongaro 本人先用 Lamport 发明的 TLA+ 写了完整的 Raft 形式化规约 `raft.tla` 进行模型检测[[6]](https://github.com/ongardie/raft.tla)；2015 年，华盛顿大学团队在 PLDI 会议上推出 Verdi 验证框架[[7]](https://doi.org/10.1145/2737924.2737958)，用 Coq 定理证明器完成了全球首个可机检的 Raft 线性一致性证明，证明了大约 90 条辅助不变量并直接抽取出可执行的 OCaml 代码。
 
 然而，形式化验证只保证「你写进模型里的那套规则自洽」。当工程团队把 15 页纸的 ATC 2014 论文翻译成跑在真实交换机、JVM 垃圾回收器与跨机房时钟上的代码时，四个教科书里或隐藏在角落、或被有意省略的暗礁，立刻挨个露出了獠牙。
 
@@ -120,7 +120,7 @@ Raft 给出的铁律简洁到令人发指：**Leader 永远只通过计算副本
 
 回头看刚才的局面，只要 `S1` 在 Term 4 上任后立刻追加一条当前任期的空操作条目 `(#3, T4, noop)` 并复制到 `S2`、`S3`，看看发生了什么变化：`S1`、`S2`、`S3` 的末尾任期瞬间抬升到了 Term 4。此刻即便 `S1` 立刻爆炸、`S5` 卷土重来，`S5` 拿着末尾 Term 3 去敲 `S2`、`S3` 的门，立刻吃闭门羹（`3 < 4`），全场只剩 `S4` 和 `S5` 自己共 2 票，彻底丧失当选资格。`(#2, T2, x=2)` 从此稳如泰山。
 
-顺便一提，这也是 Heidi Howard 在 PaPoC 2020 论文里点出的 Raft 与 Multi-Paxos 的第二大本质分叉[[9]](https://doi.org/10.1145/3380787.3393681)：Multi-Paxos 在新主上任后，会把前朝未提交的条目换上新任期编号重新提议一遍，所以它可以安全地按多数派直接提交；而 Raft 恪守「绝不篡改已有日志条目的 term 标签」的极简教条，换来的代价就是多写一条 `no-op` 并遵守 Figure 8 铁律。工业界几乎所有 Raft 实现都在新主当选的瞬间自动追加这条 `no-op`——它不仅锁死了旧任期日志，还顺便为后面的成员变更和线性读扫清了前置障碍。
+顺便一提，这也是 Heidi Howard 在 PaPoC 2020 论文里点出的 Raft 与 Multi-Paxos 的第二大本质分叉[[5]](https://doi.org/10.1145/3380787.3393681)：Multi-Paxos 在新主上任后，会把前朝未提交的条目换上新任期编号重新提议一遍，所以它可以安全地按多数派直接提交；而 Raft 恪守「绝不篡改已有日志条目的 term 标签」的极简教条，换来的代价就是多写一条 `no-op` 并遵守 Figure 8 铁律。工业界几乎所有 Raft 实现都在新主当选的瞬间自动追加这条 `no-op`——它不仅锁死了旧任期日志，还顺便为后面的成员变更和线性读扫清了前置障碍。
 
 ---
 
@@ -149,7 +149,7 @@ Ongaro 在 2014 年博士论文的第 9.6 节专门给这个痛点打上了补�
 
 这就引出了第二道保护机制：CheckQuorum（法定人数自检）。Leader 每隔一个选举超时周期自查一次，看看自己在这段时间内有没有收到超过半数节点的活跃回包（心跳 ACK 或日志 ACK）。如果没有，说明自己已经成了光杆司令，Leader 必须主动退位（Step Down）变成 Follower，停止发送无效心跳，好让其他节点顺利通过 Pre-Vote 选出真正连通的新主。
 
-在工程历史上，别小看这个「写在博士论文末尾」的小补丁。HashiCorp 的官方 `hashicorp/raft` 库早在 2015 年 1 月就有人开了 Issue #31 请求支持 Pre-Vote，但因为要兼容既有的 `Transport` 网络接口且担心引入微妙状态交互，这个特性硬是拖了整整九年，直到 2024 年 6 月的 PR #530（v1.7.0）才正式合并并默认开启[[16]](https://github.com/hashicorp/raft/pull/530)。而 `etcd/raft` 在同时开启 `PreVote` 与 `CheckQuorum` 后，还专门在测试集里维护了多组关于「Leader 失忆（forget leader）」的交互测试，确保两套机制在极端拓扑下不会互相卡死[[11]](https://github.com/etcd-io/raft)。
+在工程历史上，别小看这个「写在博士论文末尾」的小补丁。HashiCorp 的官方 `hashicorp/raft` 库早在 2015 年 1 月就有人开了 Issue #31 请求支持 Pre-Vote，但因为要兼容既有的 `Transport` 网络接口且担心引入微妙状态交互，这个特性硬是拖了整整九年，直到 2024 年 6 月的 PR #530（v1.7.0）才正式合并并默认开启[[8]](https://github.com/hashicorp/raft/pull/530)。而 `etcd/raft` 在同时开启 `PreVote` 与 `CheckQuorum` 后，还专门在测试集里维护了多组关于「Leader 失忆（forget leader）」的交互测试，确保两套机制在极端拓扑下不会互相卡死[[9]](https://github.com/etcd-io/raft)。
 
 ---
 
@@ -172,14 +172,14 @@ ATC 2014 论文第 6 节给出的原版解法叫联合共识（Joint Consensus�
 
 这套两阶段方案在数学上滴水不漏，但写起来颇为繁琐——需要同时维护两套多数派计票器、处理 Leader 本身不在 $`C_{\text{new}}`$ 里的自我退位等边界。于是 Ongaro 在 2014 年的博士论文第 4.1 节提出了一个大受欢迎的简化方案：单节点变更（Single-Server Membership Change）[[3]](https://purl.stanford.edu/qr033xr6097)。他的直觉很诱人：既然 3 变 5 会零交集，那我每次只加 1 台或删 1 台行不行？数学上容易验证，对任意整数 $`N`$，集合大小 $`N`$ 的任意多数派与 $`N \pm 1`$ 的任意多数派必定有交集（例如 3 节点的 2 票与 4 节点的 3 票，总和 $`2 + 3 = 5 > 4`$，必有重叠）。只要规定「上一条成员变更还没提交之前，绝不接受下一条变更」，就能把任意复杂扩缩容拆成一串单步增删，彻底绕开联合共识。
 
-【开源缺陷】反转来得比谁都快：2015 年 5 月，卡内基梅隆大学（CMU）的两名学生 Huanchen Zhang 和 Brandon Amos 在做课程形式化验证作业时，竟然在 Ongaro 博士论文的白纸黑字里抓出了一个会导致脑裂的反例，并立刻发邮件报告了作者。两个月后的 2015 年 7 月 10 日，Diego Ongaro 非常坦诚地在 `raft-dev` 邮件列表发出了一篇载入分布式史册的勘误帖《bug in single-server membership changes》[[5]](https://groups.google.com/g/raft-dev/c/t4xj6dJTP6E/m/d2D9LrWRza8J)，同时在博士论文 GitHub 仓库更新了勘误表[[4]](https://github.com/ongardie/dissertation)并补发了完整的安全性证明 Gist[[6]](https://gist.github.com/ongardie/a11f32b70581e20d6bcd)。
+【开源缺陷】反转来得比谁都快：2015 年 5 月，卡内基梅隆大学（CMU）的两名学生 Huanchen Zhang 和 Brandon Amos 在做课程形式化验证作业时，竟然在 Ongaro 博士论文的白纸黑字里抓出了一个会导致脑裂的反例，并立刻发邮件报告了作者。两个月后的 2015 年 7 月 10 日，Diego Ongaro 非常坦诚地在 `raft-dev` 邮件列表发出了一篇载入分布式史册的勘误帖《bug in single-server membership changes》[[10]](https://groups.google.com/g/raft-dev/c/t4xj6dJTP6E/m/d2D9LrWRza8J)，同时在博士论文 GitHub 仓库更新了勘误表[[11]](https://github.com/ongardie/dissertation)并补发了完整的安全性证明 Gist[[12]](https://gist.github.com/ongardie/a11f32b70581e20d6bcd)。
 
 这个 Bug 是怎么触发的？条件出乎意料地贴近现实：
 1. 集群从偶数规模起步，例如 4 节点 `{S1, S2, S3, S4}`（多数派 = 3）。
 2. Term 1 的 Leader `S1` 收到删除 `S4` 的请求，在本地写下未提交配置 $`C_1 = \{S1, S2, S3\}`$，只复制给了自己（或少量节点），还没提交就失联了。
 3. 随后 Term 2 选出新 Leader `S4`，它在尚未提交当前任期任何日志的情况下，立刻受理了另一笔单节点变更——比如删掉 `S1` 生成 $`C_2 = \{S2, S3, S4\}`$。如果此时恰好又发生切主，不同任期内各自未提交的单步配置叠加在一起，就会在跨任期边界上拼出超过 1 个节点的净差异，直接击穿单步变更的多数派交集假设，导致两个互不重叠的多数派同时提交日志。
 
-修复办法却只有一行铁律——而且恰好和 Figure 8 暗礁撞到了一起：**新当选的 Leader 在接受并追加任何成员变更条目之前，必须先提交至少一条当前任期的日志条目（也就是上任时的 `no-op` 空日志）**[[5]](https://groups.google.com/g/raft-dev/c/t4xj6dJTP6E/m/d2D9LrWRza8J)。一旦当前任期的 `no-op` 提交成功，之前所有未提交的竞争配置要么已经被历史锁定，要么永远不可能再被提交，单步变更的并发重叠窗口随之关闭。
+修复办法却只有一行铁律——而且恰好和 Figure 8 暗礁撞到了一起：**新当选的 Leader 在接受并追加任何成员变更条目之前，必须先提交至少一条当前任期的日志条目（也就是上任时的 `no-op` 空日志）**[[10]](https://groups.google.com/g/raft-dev/c/t4xj6dJTP6E/m/d2D9LrWRza8J)。一旦当前任期的 `no-op` 提交成功，之前所有未提交的竞争配置要么已经被历史锁定，要么永远不可能再被提交，单步变更的并发重叠窗口随之关闭。
 
 除此之外，成员变更还有一个极易被忽视的可用性暗礁：当你往一个运行了半年、攒了几十 GB 数据的 3 节点集群里直接加第 4 台空机器做投票成员时，新机器要从零拉快照、回放日志，在它追上之前集群的多数派门槛已经从 2/3 涨到了 3/4——原本能容忍 1 台宕机，现在只要剩下 3 台里挂 1 台，整个集群瞬间不可写。因此，Ongaro 博士论文第 4.2.1 节引入了非投票成员（Learner / Non-voter）机制[[3]](https://purl.stanford.edu/qr033xr6097)：新机器先以 Learner 身份入群，只默默接收 Leader 同步过来的快照与日志，既不参与投票也不计入多数派分母；等它追平进度，再由运维或控制面一键提升（Promote）为正式 Voter。
 
@@ -191,15 +191,15 @@ ATC 2014 论文第 6 节给出的原版解法叫联合共识（Joint Consensus�
 
 很多初学 Raft 的工程师会理直气壮地说：「写请求才要走共识，读请求直接发给 Leader 查它内存里的状态机不就行了吗？反正 Leader 拥有全部已提交日志。」
 
-【公开事故】这句看似顺理成章的话，曾让早期版本的 etcd（0.4.1）在 2014 年的 Jepsen 混沌测试里栽了大跟头，暴露出严重的陈旧读（Stale Read）违规[[20]](https://jepsen.io/analyses/etcd-3.4.3)。原因并不神秘：在异步网络里，一个被分区隔离的旧主 `S1` 根本不知道自己已经被废黜。在 `S1` 自我感觉良好的那几百毫秒乃至几秒钟里，另一侧的多数派 `{S2, S3}` 早已在 Term 2 选出了新主 `S3` 并提交了 `x=2` 返回给客户端 A。紧接着客户端 B 恰好连到了尚未退位的旧主 `S1` 读取 `x`，如果 `S1` 直接读自己本地内存，就会自信满满地吐出早已过时的 `x=1`——直接击穿线性一致性（Linearizability）的实时序约定。
+【公开事故】这句看似顺理成章的话，曾让早期版本的 etcd（0.4.1）在 2014 年的 Jepsen 混沌测试里栽了大跟头，暴露出严重的陈旧读（Stale Read）违规[[13]](https://jepsen.io/analyses/etcd-3.4.3)。原因并不神秘：在异步网络里，一个被分区隔离的旧主 `S1` 根本不知道自己已经被废黜。在 `S1` 自我感觉良好的那几百毫秒乃至几秒钟里，另一侧的多数派 `{S2, S3}` 早已在 Term 2 选出了新主 `S3` 并提交了 `x=2` 返回给客户端 A。紧接着客户端 B 恰好连到了尚未退位的旧主 `S1` 读取 `x`，如果 `S1` 直接读自己本地内存，就会自信满满地吐出早已过时的 `x=1`——直接击穿线性一致性（Linearizability）的实时序约定。
 
 ![暗礁二与四：脑裂读脏数据、Pre-Vote 拦截风暴与 ReadIndex 线性读](assets/06-raft-design/fig-04.svg)
 
 为了堵住脑裂旧主的嘴，工业界在十年间走出了四代线性读演进路径：
 
 1. **第一代：Raft Log Read（读走日志）**。最笨但最稳的办法——把每一个读请求也当成一条普通日志塞进 Raft，刷 WAL、发给多数派、等提交再回放。绝对满足线性一致，但每读一次就要落一次盘、占一条日志槽位，吞吐瞬间腰斩再腰斩，只适合玩具原型。
-2. **第二代：ReadIndex（心跳验身）**。Ongaro 在博士论文第 6.4 节给出的标准解法[[3]](https://purl.stanford.edu/qr033xr6097)，也是今天 `etcd` 默认启用的 `ReadOnlySafe` 模式[[11]](https://github.com/etcd-io/raft)。Leader 收到读请求时不写日志、不刷盘，只做三件事：
-   - 记录自己此刻的 `commitIndex` 作为本次读的基准水位 `readIndex`（前提是本任期已经提交过至少一条 `no-op` 日志，否则 `commitIndex` 可能还没反映前朝已提交数据，这也是 `etcd/raft` 把未就绪请求暂存在 `pendingReadIndexMessages` 的原因[[11]](https://github.com/etcd-io/raft)）；
+2. **第二代：ReadIndex（心跳验身）**。Ongaro 在博士论文第 6.4 节给出的标准解法[[3]](https://purl.stanford.edu/qr033xr6097)，也是今天 `etcd` 默认启用的 `ReadOnlySafe` 模式[[9]](https://github.com/etcd-io/raft)。Leader 收到读请求时不写日志、不刷盘，只做三件事：
+   - 记录自己此刻的 `commitIndex` 作为本次读的基准水位 `readIndex`（前提是本任期已经提交过至少一条 `no-op` 日志，否则 `commitIndex` 可能还没反映前朝已提交数据，这也是 `etcd/raft` 把未就绪请求暂存在 `pendingReadIndexMessages` 的原因[[9]](https://github.com/etcd-io/raft)）；
    - 向集群发一轮空心跳（并且可以把同一毫秒内涌进来的成百上千个读请求打包复用同一轮心跳），只要收到多数派 ACK，就证明在发出心跳的那一刻自己仍是合法 Leader，不存在另一个能提交新数据的平行宇宙；
    - 等待本地状态机的 `applyIndex >= readIndex`，直接查本地存储返回结果。
    ReadIndex 的最大美德是零物理时钟假设——哪怕机房 NTP 服务器集体发疯把时间拨回 1970 年，线性一致性依然纹丝不动。唯一的代价是每次（批）读多出 1 RTT 的局域网心跳延迟。
@@ -216,11 +216,11 @@ ATC 2014 论文第 6 节给出的原版解法叫联合共识（Joint Consensus�
 
 | 系统 / 基线 | 暗礁一：旧任期提交与启动 `no-op` | 暗礁二：Term 风暴防护 | 暗礁三：成员变更机制 | 暗礁四：线性读与读热点解法 |
 |---|---|---|---|---|
-| **教科书 Raft (ATC 2014)**[[1]](https://www.usenix.org/conference/atc14/technical-sessions/presentation/ongaro) | 确立 Figure 8 铁律，要求上任写 `no-op` | 原版论文未含 Pre-Vote；博士论文 §9.6 补齐[[3]](https://purl.stanford.edu/qr033xr6097) | 原版提 Joint Consensus；博士论文 §4.1 补单节点变更（2015 勘误）[[5]](https://groups.google.com/g/raft-dev/c/t4xj6dJTP6E/m/d2D9LrWRza8J) | 仅简述心跳验身思路，未展开批处理与 Follower 卸载 |
-| **etcd / `go.etcd.io/raft`**[[11]](https://github.com/etcd-io/raft) | 上任强制追加空日志，提交前把读请求压入 `pendingReadIndexMessages` 队列 | 提供 `Config.PreVote` + `Config.CheckQuorum`，配专门的失忆交互测试 | `ConfChangeV2` 原生完整实现 Joint Consensus（`EnterJoint` + `autoLeave`）[[12]](https://github.com/etcd-io/raft/blob/main/confchange/confchange.go) + 单 Learner 限流 | 默认 `ReadOnlySafe`（批量 ReadIndex，零时钟假设），提供 `serializable` 弱读与可选 `ReadOnlyLeaseBased`[[13]](https://etcd.io/docs/v3.5/learning/api_guarantees/) |
-| **HashiCorp Consul / `hashicorp/raft`**[[14]](https://developer.hashicorp.com/consul/docs/architecture/consensus) | 新主提交 barrier 空条目后才允许一致性读放行 | Issue #31 历时九年，于 v1.7.0（PR #530）合并 Pre-Vote 并默认开启[[16]](https://github.com/hashicorp/raft/pull/530) | 单节点变更（`AddVoter` / `RemovePeer`）+ `Nonvoter` 非投票成员与 Autopilot 自动晋升[[15]](https://github.com/hashicorp/raft/blob/main/membership.md) | 显式三档模式：`default`（Leader 租约）、`consistent`（`VerifyLeader()` 多数派验身）、`stale`（任意 Follower 本地读） |
-| **TiKV / `raft-rs`**[[17]](https://tikv.org/blog/lease-read) | 沿袭 etcd 状态机，本任期日志提交后解锁 Lease 与 ReadIndex | Multi-Raft 下默认开启 Pre-Vote + CheckQuorum，防万级 Region 抖动 | 支持 Joint Consensus（`ConfChangeV2`）与 Learner，由 PD 统一编排调度 | 默认 `LeaseRead`（写请求 propose→apply 顺带续约，10s 超时配 9s 租约上限，异步核验防写盘阻塞）+ `ReadIndex` 驱动 Follower Read |
-| **CockroachDB**[[18]](https://www.cockroachlabs.com/docs/stable/architecture/replication-layer.html) | 底层深度集成 `etcd/raft`，严守本任期提交与快照隔离边界 | Pre-Vote + CheckQuorum 叠加 v25.2+ 去中心化 Store Liveness 与 Leader Fortification 护主 | 原子副本变更 + 非投票 Learner 先追 MVCC 快照再提权 | 抽象独立 Range Leaseholder 零 RTT 读；`Closed Timestamp` 支撑精确/有界陈旧 Follower Read 与 Global Table 强一致 Follower Read[[19]](https://www.cockroachlabs.com/docs/stable/follower-reads.html) |
+| **教科书 Raft (ATC 2014)**[[1]](https://www.usenix.org/conference/atc14/technical-sessions/presentation/ongaro) | 确立 Figure 8 铁律，要求上任写 `no-op` | 原版论文未含 Pre-Vote；博士论文 §9.6 补齐[[3]](https://purl.stanford.edu/qr033xr6097) | 原版提 Joint Consensus；博士论文 §4.1 补单节点变更（2015 勘误）[[10]](https://groups.google.com/g/raft-dev/c/t4xj6dJTP6E/m/d2D9LrWRza8J) | 仅简述心跳验身思路，未展开批处理与 Follower 卸载 |
+| **etcd / `go.etcd.io/raft`**[[9]](https://github.com/etcd-io/raft) | 上任强制追加空日志，提交前把读请求压入 `pendingReadIndexMessages` 队列 | 提供 `Config.PreVote` + `Config.CheckQuorum`，配专门的失忆交互测试 | `ConfChangeV2` 原生完整实现 Joint Consensus（`EnterJoint` + `autoLeave`）[[14]](https://github.com/etcd-io/raft/blob/main/confchange/confchange.go) + 单 Learner 限流 | 默认 `ReadOnlySafe`（批量 ReadIndex，零时钟假设），提供 `serializable` 弱读与可选 `ReadOnlyLeaseBased`[[15]](https://etcd.io/docs/v3.5/learning/api_guarantees/) |
+| **HashiCorp Consul / `hashicorp/raft`**[[16]](https://developer.hashicorp.com/consul/docs/architecture/consensus) | 新主提交 barrier 空条目后才允许一致性读放行 | Issue #31 历时九年，于 v1.7.0（PR #530）合并 Pre-Vote 并默认开启[[8]](https://github.com/hashicorp/raft/pull/530) | 单节点变更（`AddVoter` / `RemovePeer`）+ `Nonvoter` 非投票成员与 Autopilot 自动晋升[[17]](https://github.com/hashicorp/raft/blob/main/membership.md) | 显式三档模式：`default`（Leader 租约）、`consistent`（`VerifyLeader()` 多数派验身）、`stale`（任意 Follower 本地读） |
+| **TiKV / `raft-rs`**[[18]](https://tikv.org/blog/lease-read) | 沿袭 etcd 状态机，本任期日志提交后解锁 Lease 与 ReadIndex | Multi-Raft 下默认开启 Pre-Vote + CheckQuorum，防万级 Region 抖动 | 支持 Joint Consensus（`ConfChangeV2`）与 Learner，由 PD 统一编排调度 | 默认 `LeaseRead`（写请求 propose→apply 顺带续约，10s 超时配 9s 租约上限，异步核验防写盘阻塞）+ `ReadIndex` 驱动 Follower Read |
+| **CockroachDB**[[19]](https://www.cockroachlabs.com/docs/stable/architecture/replication-layer.html) | 底层深度集成 `etcd/raft`，严守本任期提交与快照隔离边界 | Pre-Vote + CheckQuorum 叠加 v25.2+ 去中心化 Store Liveness 与 Leader Fortification 护主 | 原子副本变更 + 非投票 Learner 先追 MVCC 快照再提权 | 抽象独立 Range Leaseholder 零 RTT 读；`Closed Timestamp` 支撑精确/有界陈旧 Follower Read 与 Global Table 强一致 Follower Read[[20]](https://www.cockroachlabs.com/docs/stable/follower-reads.html) |
 
 ![教科书 Raft 的四个暗礁 vs 四大工业开源实现的工程修补](assets/06-raft-design/fig-06.svg)
 
@@ -230,34 +230,34 @@ ATC 2014 论文第 6 节给出的原版解法叫联合共识（Joint Consensus�
 
 作为 Kubernetes 等云原生编排系统的元数据基础设施，etcd 存储的不是海量业务明细，而是决定整片集群生死的调度状态。它的设计哲学就四个字：稳健守正。
 
-在读路径上，etcd 3.0 之后痛定思痛（吸取了 0.4.1 时代的教训），把所有 KV 读请求默认设为线性一致[[13]](https://etcd.io/docs/v3.5/learning/api_guarantees/)，底层默认选用 `ReadOnlySafe`（即 ReadIndex），哪怕把网络延迟和时钟偏差拉满也不破防——2020 年 Jepsen 对 etcd 3.4.3 的深度审计证实，在进程随机暂停、崩溃、时钟大幅偏移、网络分区与在线成员变更的组合拷打下，etcd 的 KV 读写与多键事务全量守住了严格可串行化[[20]](https://jepsen.io/analyses/etcd-3.4.3)。只有在业务明确愿意拿陈旧数据换吞吐时，才由调用方显式传 `serializable` 标志改读本地节点。
+在读路径上，etcd 3.0 之后痛定思痛（吸取了 0.4.1 时代的教训），把所有 KV 读请求默认设为线性一致[[15]](https://etcd.io/docs/v3.5/learning/api_guarantees/)，底层默认选用 `ReadOnlySafe`（即 ReadIndex），哪怕把网络延迟和时钟偏差拉满也不破防——2020 年 Jepsen 对 etcd 3.4.3 的深度审计证实，在进程随机暂停、崩溃、时钟大幅偏移、网络分区与在线成员变更的组合拷打下，etcd 的 KV 读写与多键事务全量守住了严格可串行化[[13]](https://jepsen.io/analyses/etcd-3.4.3)。只有在业务明确愿意拿陈旧数据换吞吐时，才由调用方显式传 `serializable` 标志改读本地节点。
 
-在成员变更上，etcd 是开源界少有的把 Joint Consensus 完整写进核心库的标杆。在 `confchange/confchange.go` 中，`Changer.EnterJoint(autoLeave, ...)` 会把旧多数派拷贝到 `outgoing`、把变更后的新多数派写入 `incoming`，形成标准的 $`C_{\text{old,new}}`$ 联合配置，并且贴心地提供了 `autoLeave` 自动退出开关，免去了调用方手工触发第二阶段的繁琐[[12]](https://github.com/etcd-io/raft/blob/main/confchange/confchange.go)。同时，etcd 严格限制整个集群同一时刻最多只允许挂 1 个 Learner，防止多个空节点并发拉快照把正在服务的 Leader 网卡和磁盘打爆。
+在成员变更上，etcd 是开源界少有的把 Joint Consensus 完整写进核心库的标杆。在 `confchange/confchange.go` 中，`Changer.EnterJoint(autoLeave, ...)` 会把旧多数派拷贝到 `outgoing`、把变更后的新多数派写入 `incoming`，形成标准的 $`C_{\text{old,new}}`$ 联合配置，并且贴心地提供了 `autoLeave` 自动退出开关，免去了调用方手工触发第二阶段的繁琐[[14]](https://github.com/etcd-io/raft/blob/main/confchange/confchange.go)。同时，etcd 严格限制整个集群同一时刻最多只允许挂 1 个 Learner，防止多个空节点并发拉快照把正在服务的 Leader 网卡和磁盘打爆。
 
 ### 4.2 HashiCorp Consul：把一致性当成可按请求拨动的旋钮
 
 Consul 的处境和 etcd 很不一样：它既要管强一致的分布式锁和配置 KV，又要接住微秒级、高并发、哪怕集群失联也希望尽量返回结果的 DNS 服务发现流量。死磕单一读模式肯定两头不讨好。
 
-于是 Consul 在 API 层干脆把 Raft 的读语义显式暴露成三档开关[[14]](https://developer.hashicorp.com/consul/docs/architecture/consensus)：
+于是 Consul 在 API 层干脆把 Raft 的读语义显式暴露成三档开关[[16]](https://developer.hashicorp.com/consul/docs/architecture/consensus)：
 - **`default` 档**（HTTP API 默认）：走 Leader 租约快读，不发额外多数派心跳。官方文档非常坦诚地写明边界——绝大多数时候强一致，但在旧主租约尚未过期的极罕见切主竞态窗口内，可能返回短暂陈旧值。
 - **`consistent` 档**：调用 `hashicorp/raft` 的 `VerifyLeader()` 立刻向多数派发起一轮实时心跳验证，确认领导权无误再读内存，用 1 RTT 换无条件的强一致。
 - **`stale` 档**（DNS 默认）：允许任意 Server（哪怕是普通 Follower 甚至非投票只读副本）直接本地应答，不仅水平扩展了读吞吐，连集群丢掉多数派陷入无主瘫痪时，服务发现依然能靠稍旧的目录顶住业务流量。
 
-而在成员管理上，`hashicorp/raft` 放弃了复杂的 Joint Consensus，坚定走单节点变更配合 `Nonvoter` 非投票成员（替代早期已废弃的 `Staging` 状态）的务实路线，再由上层 Autopilot 组件自动监控新节点日志落后量与心跳健康度，达标后才晋升为 Voter[[15]](https://github.com/hashicorp/raft/blob/main/membership.md)。
+而在成员管理上，`hashicorp/raft` 放弃了复杂的 Joint Consensus，坚定走单节点变更配合 `Nonvoter` 非投票成员（替代早期已废弃的 `Staging` 状态）的务实路线，再由上层 Autopilot 组件自动监控新节点日志落后量与心跳健康度，达标后才晋升为 Voter[[17]](https://github.com/hashicorp/raft/blob/main/membership.md)。
 
 ### 4.3 TiKV：把租约续约藏进写请求，用 26 行代码打通 Follower Read
 
 放到分布式事务 KV 数据库 TiKV 的语境里，单机要同时托管成千上万个 Raft 组（Multi-Raft），每秒面对数十万次点查与事务校验，如果每次读都跑一轮 `ReadIndex` 心跳，哪怕批量合并也会带来可观的 RPC 与延迟抖动。
 
-TiKV 团队因此默认把 `LeaseRead` 打磨到了极致[[17]](https://tikv.org/blog/lease-read)。它的第一个巧思是拿写请求顺带续约：不只靠空心跳刷新租约，每当 Leader 提议（Propose）一条写日志时就记下时间戳 `start`，等这条写日志走完多数派复制并进入 `apply` 阶段，直接用当初的 `start` 把租约往后顺延（默认选举超时 10 秒，最大租约上限卡死在 9 秒，留足 1 秒安全垫）。第二个巧思是异步核验解耦：早年 TiKV 把 LeaseRead 检查放在和写 RocksDB 日志相同的 Raft 线程里，结果一遇磁盘写抖动，本地只读请求也跟着排队；后来团队专门把租约状态异步同步给独立的读线程池，让读彻底摆脱写盘尾延迟。
+TiKV 团队因此默认把 `LeaseRead` 打磨到了极致[[18]](https://tikv.org/blog/lease-read)。它的第一个巧思是拿写请求顺带续约：不只靠空心跳刷新租约，每当 Leader 提议（Propose）一条写日志时就记下时间戳 `start`，等这条写日志走完多数派复制并进入 `apply` 阶段，直接用当初的 `start` 把租约往后顺延（默认选举超时 10 秒，最大租约上限卡死在 9 秒，留足 1 秒安全垫）。第二个巧思是异步核验解耦：早年 TiKV 把 LeaseRead 检查放在和写 RocksDB 日志相同的 Raft 线程里，结果一遇磁盘写抖动，本地只读请求也跟着排队；后来团队专门把租约状态异步同步给独立的读线程池，让读彻底摆脱写盘尾延迟。
 
 遇到单个热点 Region 读 QPS 把单台 Leader 网卡打满怎么办？TiKV 直接基于 ReadIndex 实现了 Follower Read：Follower 收到读请求后，只向 Leader 要一个轻量级的 `ReadIndex` 整数，本地等日志追平到该索引就直接从本机 RocksDB 读数据，不需要 Leader 搬运任何大块 Value，官方压测里仅仅核心路径几十行改造就让集群读吞吐直接翻倍。
 
 ### 4.4 CockroachDB：把租约升级成一等公民，用 Closed Timestamp 解耦跨洲读
 
-如果说 TiKV 是在标准 Raft 壳子里把 LeaseRead 优化到极致，CockroachDB 则更进一步，在 `etcd/raft` 之上把读租约（Range Lease）直接抽离成架构级的一等抽象[[18]](https://www.cockroachlabs.com/docs/stable/architecture/replication-layer.html)。每个分片（Range）都有一名持有租约的 Leaseholder，由它直接承接全部强一致读，完全绕过 Raft 日志与心跳。早期版本里 Leaseholder 与 Raft Leader 甚至可以分处不同节点，并依赖一个中心化的节点存活表续约；但生产实践发现一旦 Leaseholder 和 Follower 分区却还能连上中心存活表，就会造成漫长卡顿，于是在 v25.2+ 的 Leader Leases 架构里，CockroachDB 重新把 Leaseholder 与 Raft Leader 共址，并用去中心化的 Store Liveness 心跳网络配合 Leader Fortification 护主机制防止健康主节点被轻易踢下台。
+如果说 TiKV 是在标准 Raft 壳子里把 LeaseRead 优化到极致，CockroachDB 则更进一步，在 `etcd/raft` 之上把读租约（Range Lease）直接抽离成架构级的一等抽象[[19]](https://www.cockroachlabs.com/docs/stable/architecture/replication-layer.html)。每个分片（Range）都有一名持有租约的 Leaseholder，由它直接承接全部强一致读，完全绕过 Raft 日志与心跳。早期版本里 Leaseholder 与 Raft Leader 甚至可以分处不同节点，并依赖一个中心化的节点存活表续约；但生产实践发现一旦 Leaseholder 和 Follower 分区却还能连上中心存活表，就会造成漫长卡顿，于是在 v25.2+ 的 Leader Leases 架构里，CockroachDB 重新把 Leaseholder 与 Raft Leader 共址，并用去中心化的 Store Liveness 心跳网络配合 Leader Fortification 护主机制防止健康主节点被轻易踢下台。
 
-更亮眼的是它的 Follower Read 玩法[[19]](https://www.cockroachlabs.com/docs/stable/follower-reads.html)：Leaseholder 会不断推进一个叫 Closed Timestamp 的承诺时间戳（意思是「我保证此后绝不再受理小于等于该时间戳的新写入」），顺着 Raft 复制流捎带给所有 Follower。只要 Follower 把日志回放到该水位，就立刻获得了在本地独立回答历史一致性读的底气——既支持 `AS OF SYSTEM TIME follower_read_timestamp()` 这种相差几秒的精确陈旧读和 `with_max_staleness()` 有界陈旧读，甚至对 Global Table 把写入时间戳故意推向轻微未来（付出写延迟的 commit-wait 代价），换取全球任意机房的 Follower 都能零跨洲 RTT 完成强一致读。
+更亮眼的是它的 Follower Read 玩法[[20]](https://www.cockroachlabs.com/docs/stable/follower-reads.html)：Leaseholder 会不断推进一个叫 Closed Timestamp 的承诺时间戳（意思是「我保证此后绝不再受理小于等于该时间戳的新写入」），顺着 Raft 复制流捎带给所有 Follower。只要 Follower 把日志回放到该水位，就立刻获得了在本地独立回答历史一致性读的底气——既支持 `AS OF SYSTEM TIME follower_read_timestamp()` 这种相差几秒的精确陈旧读和 `with_max_staleness()` 有界陈旧读，甚至对 Global Table 把写入时间戳故意推向轻微未来（付出写延迟的 commit-wait 代价），换取全球任意机房的 Follower 都能零跨洲 RTT 完成强一致读。
 
 > 以上四家只是冰山一角。同样一块 Raft 基础设施，MongoDB 把主推日志魔改成了从节点反向 Pull 甚至多跳链式同步，Kafka KRaft 为了吞吐把日志本身改成了带 Fetch 偏移量的 Pull 模型，还有 LogCabin、SOFAJRaft 与百万 Region 休眠机制——完整的八大工业变种源码级深潜，留待下一篇 [DIST-07｜同一种 Raft，八种工业魔改](./07-raft-in-industry.md) 展开。
 
@@ -362,39 +362,39 @@ python3 tools/sim.py raft
 
 [3] Diego Ongaro, Consensus: Bridging Theory and Practice, Stanford University PhD Dissertation, 2014 [https://purl.stanford.edu/qr033xr6097](https://purl.stanford.edu/qr033xr6097)
 
-[4] Diego Ongaro, Dissertation Source, Pre-built PDFs and Errata [https://github.com/ongardie/dissertation](https://github.com/ongardie/dissertation)
+[4] Heidi Howard, Malte Schwarzkopf, Anil Madhavapeddy, Jon Crowcroft, Raft Refloated: Do We Have Consensus?, ACM SIGOPS Operating Systems Review 49(1), 2015 [https://doi.org/10.1145/2723872.2723876](https://doi.org/10.1145/2723872.2723876)
 
-[5] Diego Ongaro, Bug in single-server membership changes, raft-dev mailing list, 2015-07-10 [https://groups.google.com/g/raft-dev/c/t4xj6dJTP6E/m/d2D9LrWRza8J](https://groups.google.com/g/raft-dev/c/t4xj6dJTP6E/m/d2D9LrWRza8J)
+[5] Heidi Howard, Richard Mortier, Paxos vs Raft: Have we reached consensus on distributed consensus?, PaPoC 2020 [https://doi.org/10.1145/3380787.3393681](https://doi.org/10.1145/3380787.3393681)
 
-[6] Diego Ongaro, Safety of Raft single-server membership changes [https://gist.github.com/ongardie/a11f32b70581e20d6bcd](https://gist.github.com/ongardie/a11f32b70581e20d6bcd)
+[6] Diego Ongaro, TLA+ Specification for the Raft Consensus Algorithm [https://github.com/ongardie/raft.tla](https://github.com/ongardie/raft.tla)
 
-[7] Diego Ongaro, TLA+ Specification for the Raft Consensus Algorithm [https://github.com/ongardie/raft.tla](https://github.com/ongardie/raft.tla)
+[7] James R. Wilcox et al., Verdi: A Framework for Implementing and Formally Verifying Distributed Systems, ACM SIGPLAN PLDI 2015 [https://doi.org/10.1145/2737924.2737958](https://doi.org/10.1145/2737924.2737958)
 
-[8] Heidi Howard, Malte Schwarzkopf, Anil Madhavapeddy, Jon Crowcroft, Raft Refloated: Do We Have Consensus?, ACM SIGOPS Operating Systems Review 49(1), 2015 [https://doi.org/10.1145/2723872.2723876](https://doi.org/10.1145/2723872.2723876)
+[8] HashiCorp Raft, PR #530: Implement Pre-Vote Protocol [https://github.com/hashicorp/raft/pull/530](https://github.com/hashicorp/raft/pull/530)
 
-[9] Heidi Howard, Richard Mortier, Paxos vs Raft: Have we reached consensus on distributed consensus?, PaPoC 2020 [https://doi.org/10.1145/3380787.3393681](https://doi.org/10.1145/3380787.3393681)
+[9] etcd-io/raft, Go Raft Consensus Library (ReadIndex, CheckQuorum, PreVote) [https://github.com/etcd-io/raft](https://github.com/etcd-io/raft)
 
-[10] James R. Wilcox et al., Verdi: A Framework for Implementing and Formally Verifying Distributed Systems, ACM SIGPLAN PLDI 2015 [https://doi.org/10.1145/2737924.2737958](https://doi.org/10.1145/2737924.2737958)
+[10] Diego Ongaro, Bug in single-server membership changes, raft-dev mailing list, 2015-07-10 [https://groups.google.com/g/raft-dev/c/t4xj6dJTP6E/m/d2D9LrWRza8J](https://groups.google.com/g/raft-dev/c/t4xj6dJTP6E/m/d2D9LrWRza8J)
 
-[11] etcd-io/raft, Go Raft Consensus Library (ReadIndex, CheckQuorum, PreVote) [https://github.com/etcd-io/raft](https://github.com/etcd-io/raft)
+[11] Diego Ongaro, Dissertation Source, Pre-built PDFs and Errata [https://github.com/ongardie/dissertation](https://github.com/ongardie/dissertation)
 
-[12] etcd-io/raft, ConfChangeV2 and Joint Consensus Implementation [https://github.com/etcd-io/raft/blob/main/confchange/confchange.go](https://github.com/etcd-io/raft/blob/main/confchange/confchange.go)
+[12] Diego Ongaro, Safety of Raft single-server membership changes [https://gist.github.com/ongardie/a11f32b70581e20d6bcd](https://gist.github.com/ongardie/a11f32b70581e20d6bcd)
 
-[13] etcd Documentation, etcd API Guarantees (Linearizable vs Serializable Reads) [https://etcd.io/docs/v3.5/learning/api_guarantees/](https://etcd.io/docs/v3.5/learning/api_guarantees/)
+[13] Kyle Kingsbury (Jepsen), etcd 3.4.3 Analysis, 2020 [https://jepsen.io/analyses/etcd-3.4.3](https://jepsen.io/analyses/etcd-3.4.3)
 
-[14] HashiCorp Consul Documentation, Consensus Protocol [https://developer.hashicorp.com/consul/docs/architecture/consensus](https://developer.hashicorp.com/consul/docs/architecture/consensus)
+[14] etcd-io/raft, ConfChangeV2 and Joint Consensus Implementation [https://github.com/etcd-io/raft/blob/main/confchange/confchange.go](https://github.com/etcd-io/raft/blob/main/confchange/confchange.go)
 
-[15] HashiCorp Raft, Cluster Membership and Suffrage Design [https://github.com/hashicorp/raft/blob/main/membership.md](https://github.com/hashicorp/raft/blob/main/membership.md)
+[15] etcd Documentation, etcd API Guarantees (Linearizable vs Serializable Reads) [https://etcd.io/docs/v3.5/learning/api_guarantees/](https://etcd.io/docs/v3.5/learning/api_guarantees/)
 
-[16] HashiCorp Raft, PR #530: Implement Pre-Vote Protocol [https://github.com/hashicorp/raft/pull/530](https://github.com/hashicorp/raft/pull/530)
+[16] HashiCorp Consul Documentation, Consensus Protocol [https://developer.hashicorp.com/consul/docs/architecture/consensus](https://developer.hashicorp.com/consul/docs/architecture/consensus)
 
-[17] Siddon Tang (TiKV Blog), How TiKV Uses "Lease Read" to Guarantee High Performances, Strong Consistency and Linearizability, 2020 [https://tikv.org/blog/lease-read](https://tikv.org/blog/lease-read)
+[17] HashiCorp Raft, Cluster Membership and Suffrage Design [https://github.com/hashicorp/raft/blob/main/membership.md](https://github.com/hashicorp/raft/blob/main/membership.md)
 
-[18] CockroachDB Documentation, Architecture: Replication Layer [https://www.cockroachlabs.com/docs/stable/architecture/replication-layer.html](https://www.cockroachlabs.com/docs/stable/architecture/replication-layer.html)
+[18] Siddon Tang (TiKV Blog), How TiKV Uses "Lease Read" to Guarantee High Performances, Strong Consistency and Linearizability, 2020 [https://tikv.org/blog/lease-read](https://tikv.org/blog/lease-read)
 
-[19] CockroachDB Documentation, Follower Reads and Closed Timestamps [https://www.cockroachlabs.com/docs/stable/follower-reads.html](https://www.cockroachlabs.com/docs/stable/follower-reads.html)
+[19] CockroachDB Documentation, Architecture: Replication Layer [https://www.cockroachlabs.com/docs/stable/architecture/replication-layer.html](https://www.cockroachlabs.com/docs/stable/architecture/replication-layer.html)
 
-[20] Kyle Kingsbury (Jepsen), etcd 3.4.3 Analysis, 2020 [https://jepsen.io/analyses/etcd-3.4.3](https://jepsen.io/analyses/etcd-3.4.3)
+[20] CockroachDB Documentation, Follower Reads and Closed Timestamps [https://www.cockroachlabs.com/docs/stable/follower-reads.html](https://www.cockroachlabs.com/docs/stable/follower-reads.html)
 
 ---
 

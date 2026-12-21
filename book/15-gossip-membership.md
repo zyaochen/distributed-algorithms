@@ -31,7 +31,7 @@
 
 1. **Leader 单点写放大与 Quorum 瓶颈**：在强一致共识组里，每一次成员状态变更（乃至早年某些系统把心跳时间戳直接落 WAL 的粗糙做法）都要经过唯一 Leader 串行定序、复制给多数派并落盘 `fsync`。当数千台临时容器在发版或故障恢复时同时重连并刷新租约，惊群流量会瞬间把 Leader 的磁盘 IOPS 与 CPU 锁死，引发连锁心跳超时，连带把整个控制面拖进选主震荡。
 2. **可用性与分区容忍的倒挂**：你在 [DIST-03](./03-flp-cap-pacelc.md) 见过 CAP 定理的冷酷判决——强一致共识组要求多数派在线才能推进状态。如果机房核心交换机发生短暂分区，把 30% 的边缘工作节点和中心控制面切开，或者控制面自身因升级闪断 15 秒，强一致花名册会立刻拒绝写入甚至停止对外更新；可对无主缓存、服务发现或大规模计算网格来说，分区内的存活节点明明依然可以彼此通信、继续干活，实在没理由为了等远方那三台共识服务器点头就集体罢工。
-3. **异步网络下根本不存在「完美故障检测器」**：1996 年，Tushar Chandra 与 Sam Toueg 在 JACM 经典论文中系统刻画了不可靠故障检测器（Unreliable Failure Detectors）的理论边界 [[17]](https://dl.acm.org/doi/10.1145/226643.226647)。在异步网络里，没有任何算法能单靠等待时间区分「对端进程彻底崩溃」「对端正在经历 8 秒 Full GC」和「中间交换机把数据包丢进了黑洞」。因此任何工程级的故障检测器都只能在两项指标之间做权衡：完整性（Completeness，真宕机的节点终究会被发现）与准确性（Accuracy，不把活着的节点误判为死掉）。如果强行在千节点规模上追求零误判的强一致花名册，系统要么把超时设得长得离谱（几分钟都发现不了真故障），要么在一次微小的网络抖动后陷入全网误杀与频繁重选主的泥潭。
+3. **异步网络下根本不存在「完美故障检测器」**：1996 年，Tushar Chandra 与 Sam Toueg 在 JACM 经典论文中系统刻画了不可靠故障检测器（Unreliable Failure Detectors）的理论边界 [[1]](https://dl.acm.org/doi/10.1145/226643.226647)。在异步网络里，没有任何算法能单靠等待时间区分「对端进程彻底崩溃」「对端正在经历 8 秒 Full GC」和「中间交换机把数据包丢进了黑洞」。因此任何工程级的故障检测器都只能在两项指标之间做权衡：完整性（Completeness，真宕机的节点终究会被发现）与准确性（Accuracy，不把活着的节点误判为死掉）。如果强行在千节点规模上追求零误判的强一致花名册，系统要么把超时设得长得离谱（几分钟都发现不了真故障），要么在一次微小的网络抖动后陷入全网误杀与频繁重选主的泥潭。
 
 ![成员管理协议的六代演进：从全互联心跳风暴到混合控制面](assets/15-gossip-membership/fig-01.svg)
 
@@ -45,13 +45,13 @@
 
 1980 年代中期，Xerox PARC（施乐帕洛阿尔托研究中心）运行着一套叫 Clearinghouse 的全球分布式命名与目录服务，跨越欧美数十个园区、几百台服务器，用来记录员工邮箱、打印机地址和用户组信息。当时 Clearinghouse 采用的是「直邮（Direct Mail）」策略：某台服务器修改了一条目录项，就直接发 UDP 包通知名单里的其他所有副本。听起来很省事，可当时的广域网链路脆弱得像纸糊的一样——哪怕某台远端服务器恰好停机维护十分钟，或者跨洋链路丢了几个包，这条更新就永远从它的视野里人间蒸发了，久而久之全网目录碎成了一地鸡毛。
 
-1987 年，Alan Demers、Scott Shenker、Doug Terry 等九位研究者在 ACM PODC 上发表了一篇日后被引用数千次的传奇论文《Epidemic Algorithms for Replicated Database Maintenance》[[1]](https://dl.acm.org/doi/10.1145/41840.41841)。论文的破局灵感极其跨界：既然确定性广播在丢包网络里总是漏网，那大自然里的流感病毒是怎么在没有中央指挥部、也没有可靠投递保证的前提下，仅靠人群里稀松平常的随机接触就席卷整座城市的？他们直接翻开了数学流行病学的经典模型，把集群里的节点分成三类角色：
+1987 年，Alan Demers、Scott Shenker、Doug Terry 等九位研究者在 ACM PODC 上发表了一篇日后被引用数千次的传奇论文《Epidemic Algorithms for Replicated Database Maintenance》[[2]](https://dl.acm.org/doi/10.1145/41840.41841)。论文的破局灵感极其跨界：既然确定性广播在丢包网络里总是漏网，那大自然里的流感病毒是怎么在没有中央指挥部、也没有可靠投递保证的前提下，仅靠人群里稀松平常的随机接触就席卷整座城市的？他们直接翻开了数学流行病学的经典模型，把集群里的节点分成三类角色：
 
 - **易感者（Susceptible）**：还没听说某条新消息（或新成员状态）的节点。
 - **感染者（Infective）**：已经拿到新消息、且正热衷于到处找人聊八卦的节点。
 - **免疫者（Removed）**：已经拿到新消息、但觉得「全网大概都知道了」于是停止主动传播的节点。
 
-基于这三种状态，Demers 团队提出了两种互补的随机传播原语，至今仍是所有 Gossip 协议的骨架 [[1]](https://dl.acm.org/doi/10.1145/41840.41841)：
+基于这三种状态，Demers 团队提出了两种互补的随机传播原语，至今仍是所有 Gossip 协议的骨架 [[2]](https://dl.acm.org/doi/10.1145/41840.41841)：
 
 ### 原语一：反熵（Anti-Entropy）——慢热但绝对不漏网的备用保障对账
 
@@ -66,7 +66,7 @@ $$p_{t+1} = p_t \cdot p_t = p_t^2$$
 
 注意这个平方关系意味着什么：假设第 $`t`$ 轮还有 $`p_t = 0.5`$ 的节点未感染，那么第 $`t+1`$ 轮掉到 $`0.25`$，第 $`t+2`$ 轮掉到 $`0.0625`$，第 $`t+3`$ 轮直接跌到 $`0.0039`$，第 $`t+4`$ 轮就已经是 $`1.5 \times 10^{-5}`$——进入双指数收敛（Double-Exponential Convergence），几轮之内就把尾巴削得干干净净。
 
-- **Push-Pull（推拉结合）**：每轮随机挑一个同伴，双方同时把对方缺的数据推过去、把自己缺的数据拉回来。它完美继承了前期 Push 的指数爆发和后期 Pull 的双指数扫尾。2000 年，Richard Karp、Scott Shenker 等人在 IEEE FOCS 上严格证明了随机谣言传播的渐近边界：在 $`N`$ 个节点的完全图上，Push-Pull 协议以高概率在 $`\log_3 N + O(\ln \ln N)`$ 轮内覆盖全网，且全局总消息数可以压低到 $`O(N \ln \ln N)`$，比纯 Push 的 $`\Theta(N \ln N)`$ 省掉整整一个对数因子 [[2]](https://ieeexplore.ieee.org/document/892324)。
+- **Push-Pull（推拉结合）**：每轮随机挑一个同伴，双方同时把对方缺的数据推过去、把自己缺的数据拉回来。它完美继承了前期 Push 的指数爆发和后期 Pull 的双指数扫尾。2000 年，Richard Karp、Scott Shenker 等人在 IEEE FOCS 上严格证明了随机谣言传播的渐近边界：在 $`N`$ 个节点的完全图上，Push-Pull 协议以高概率在 $`\log_3 N + O(\ln \ln N)`$ 轮内覆盖全网，且全局总消息数可以压低到 $`O(N \ln \ln N)`$，比纯 Push 的 $`\Theta(N \ln N)`$ 省掉整整一个对数因子 [[3]](https://ieeexplore.ieee.org/document/892324)。
 
 ![指数级传染 vs 全互联风暴：Gossip 如何在 O(log N) 轮覆盖集群](assets/15-gossip-membership/fig-02.svg)
 
@@ -80,7 +80,7 @@ $$p_{t+1} = p_t \cdot p_t = p_t^2$$
 
 1987 年的 Demers 论文解决了「如何在丢包网络里把数据传遍全网」，但它没有回答成员管理的核心难题：怎么在不引爆 $`O(N^2)`$ 带宽的前提下检测节点崩溃？
 
-1998 年，康奈尔大学的 Robbert van Renesse 等人在 Middleware 会议上迈出了第一步，提出了经典的基于 Gossip 的故障检测服务 [[3]](https://link.springer.com/chapter/10.1007/978-1-4471-1283-9_4)。做法很直观：每个节点维护一张表，记录全网所有成员的「心跳计数器（Heartbeat Counter）」以及本地最后一次看到该计数器增长的物理时间戳；每秒钟，节点先把自己的心跳计数加 1，再随机挑一个同伴把整张表发过去，接收方按每个成员取较大值合并。如果某个成员的计数超过 $`T_{\text{fail}}`$ 秒纹丝不动，就标为疑似故障。
+1998 年，康奈尔大学的 Robbert van Renesse 等人在 Middleware 会议上迈出了第一步，提出了经典的基于 Gossip 的故障检测服务 [[4]](https://link.springer.com/chapter/10.1007/978-1-4471-1283-9_4)。做法很直观：每个节点维护一张表，记录全网所有成员的「心跳计数器（Heartbeat Counter）」以及本地最后一次看到该计数器增长的物理时间戳；每秒钟，节点先把自己的心跳计数加 1，再随机挑一个同伴把整张表发过去，接收方按每个成员取较大值合并。如果某个成员的计数超过 $`T_{\text{fail}}`$ 秒纹丝不动，就标为疑似故障。
 
 这套「心跳表 Gossip」虽然去掉了全互联广播，却藏着两个随着规模扩大必然发作的病根：
 
@@ -93,7 +93,7 @@ $$p_{t+1} = p_t \cdot p_t = p_t^2$$
 
 ## 拆开探活与广播：Das 2002 SWIM 如何把单节点负载压到 O(1)
 
-2002 年，Abhinandan Das、Indranil Gupta 与 Ashish Motivala 在 IEEE/IFIP DSN 会议上发表了 SWIM（Scalable Weakly-consistent Infection-style Process Group Membership Protocol）[[4]](https://www.cs.cornell.edu/projects/Quicksilver/public_pdfs/SWIM.pdf)。这篇只有十来页的论文之所以被 HashiCorp Memberlist、Serf、Consul、Uber Ringpop 等无数基础设施奉为圭臬，是因为它用一记极度漂亮的外科手术，把之前所有心跳协议混为一谈的两件事彻底切开：
+2002 年，Abhinandan Das、Indranil Gupta 与 Ashish Motivala 在 IEEE/IFIP DSN 会议上发表了 SWIM（Scalable Weakly-consistent Infection-style Process Group Membership Protocol）[[5]](https://www.cs.cornell.edu/projects/Quicksilver/public_pdfs/SWIM.pdf)。这篇只有十来页的论文之所以被 HashiCorp Memberlist、Serf、Consul、Uber Ringpop 等无数基础设施奉为圭臬，是因为它用一记极度漂亮的外科手术，把之前所有心跳协议混为一谈的两件事彻底切开：
 
 - **组件 A：故障检测器（Failure Detector）**——只负责查某个节点还活着没有。
 - **组件 B：成员变更扩散器（Dissemination Component）**——只负责把「谁加入了」「谁被怀疑了」「谁确认死了」这几条简短八卦传遍全网。
@@ -106,7 +106,7 @@ $$p_{t+1} = p_t \cdot p_t = p_t^2$$
 
 请注意这个数字：无论集群是 10 台、1,000 台还是 10,000 台，单节点在每个周期 $`T`$ 里主动发出的直接探测永远只有 1 个包。换算成带宽，每个节点的探活负载是严格的 $`O(1)`$ 常数，与集群规模 $`N`$ 彻底脱钩。
 
-你可能会立刻质疑：如果全网 10,000 台机器每轮随机抽签挑 1 个目标，那岂不是存在「倒霉蛋节点」一连 50 秒都没被任何人抽中，导致故障检测尾延迟大到没边？SWIM 论文早就堵上了这个漏洞——它不用无记忆的纯随机抽签，而是随机洗牌轮询（Round-Robin on Random Permutation）[[4]](https://www.cs.cornell.edu/projects/Quicksilver/public_pdfs/SWIM.pdf)：每个节点把本地成员列表随机打乱一次，按顺序逐个探测；新加入的成员随机插入当前队列中；等整张表扫完一遍，再重新洗牌开始下一轮。这样既避免了所有节点同步扎堆轰炸同一个目标，又在数学上给出了单个节点对任意目标探测间隔的严格上界，确保真宕机节点在期望常数时间内（与 $`N`$ 无关，仅由周期 $`T`$ 决定）必定被至少一个存活节点撞见。
+你可能会立刻质疑：如果全网 10,000 台机器每轮随机抽签挑 1 个目标，那岂不是存在「倒霉蛋节点」一连 50 秒都没被任何人抽中，导致故障检测尾延迟大到没边？SWIM 论文早就堵上了这个漏洞——它不用无记忆的纯随机抽签，而是随机洗牌轮询（Round-Robin on Random Permutation）[[5]](https://www.cs.cornell.edu/projects/Quicksilver/public_pdfs/SWIM.pdf)：每个节点把本地成员列表随机打乱一次，按顺序逐个探测；新加入的成员随机插入当前队列中；等整张表扫完一遍，再重新洗牌开始下一轮。这样既避免了所有节点同步扎堆轰炸同一个目标，又在数学上给出了单个节点对任意目标探测间隔的严格上界，确保真宕机节点在期望常数时间内（与 $`N`$ 无关，仅由周期 $`T`$ 决定）必定被至少一个存活节点撞见。
 
 ### 魔法二：间接探测 `ping-req` 拆穿不对称网络闪断
 
@@ -122,7 +122,7 @@ SWIM 的应对策略优雅得像谍战片里的交叉核实：当 $`A`$ 直探 $
 
 如果连直探加上 $`k`$ 个帮手都联络不上 $`D`$，$`A`$ 该怎么通知全网？如果 $`A`$ 像老式协议那样开一个独立广播线程满世界群发 `D 死了`，网络风暴又会卷土重来。
 
-SWIM 的第二件法宝叫做感染式捎带传播（Infection-Style Piggybacking）：根本不单独为成员变更发广播包，而是把「谁刚加入（Alive）」「谁被怀疑（Suspect）」「谁确认下线（Confirm）」这些微型事件放进一个本地优先队列，每当节点正常发送周期性的 `ping`、`ping-req` 或 `ack` 时，顺手把队列里最新的几条事件打包塞进同一个 UDP 报文的空闲字节里捎带出去 [[4]](https://www.cs.cornell.edu/projects/Quicksilver/public_pdfs/SWIM.pdf)。
+SWIM 的第二件法宝叫做感染式捎带传播（Infection-Style Piggybacking）：根本不单独为成员变更发广播包，而是把「谁刚加入（Alive）」「谁被怀疑（Suspect）」「谁确认下线（Confirm）」这些微型事件放进一个本地优先队列，每当节点正常发送周期性的 `ping`、`ping-req` 或 `ack` 时，顺手把队列里最新的几条事件打包塞进同一个 UDP 报文的空闲字节里捎带出去 [[5]](https://www.cs.cornell.edu/projects/Quicksilver/public_pdfs/SWIM.pdf)。
 
 为了让队列不至于无限膨胀，SWIM 给每条谣言设定了严格的传播次数上限：每条成员事件最多被当前节点捎带转发 $`\lambda \lceil \log_2 N \rceil`$ 次（$`\lambda`$ 为可调常数，如 3 或 4），且优先转发「转发次数最少」的新鲜八卦。借助我们在前一节看到的流行病扩散规律，全网成员仅靠日常探活顺便夹带的便签纸，就能在 $`O(\log N)`$ 个协议周期内完成全集群视图收敛，额外占用的网络包数量是精确的零。
 
@@ -139,7 +139,7 @@ SWIM 的第二件法宝叫做感染式捎带传播（Infection-Style Piggybackin
 
 ## 当健康的节点忙到没空回包：HashiCorp Lifeguard 的本地健康自省
 
-2014 至 2016 年间，HashiCorp 的工程师们在运行大规模 Consul 集群时反复撞见一种令人脊背发凉的线上幽灵【公开事故】[[5]](https://arxiv.org/abs/1707.00788)：集群里所有机器的网卡和交换机都好端端的，却因为其中一台宿主机突然 CPU 飙高 100%、或者某个容器触发了剧烈的内存回收或磁盘 I/O 阻塞，在短短几十秒内，竟然有一批完全健康的节点接二连三地被标记为 `Suspect` 甚至 `Dead` 踢出集群，有时甚至引发全局成员列表剧烈翻腾（Flapping）。
+2014 至 2016 年间，HashiCorp 的工程师们在运行大规模 Consul 集群时反复撞见一种令人脊背发凉的线上幽灵【公开事故】[[6]](https://arxiv.org/abs/1707.00788)：集群里所有机器的网卡和交换机都好端端的，却因为其中一台宿主机突然 CPU 飙高 100%、或者某个容器触发了剧烈的内存回收或磁盘 I/O 阻塞，在短短几十秒内，竟然有一批完全健康的节点接二连三地被标记为 `Suspect` 甚至 `Dead` 踢出集群，有时甚至引发全局成员列表剧烈翻腾（Flapping）。
 
 Armon Dadgar、James Phillips 与 Jon Currey 顺着日志把 `memberlist` 的状态机翻了个底朝天，终于揪出了原始 SWIM 论文里一个隐藏极深的隐含假设：
 
@@ -151,13 +151,13 @@ Armon Dadgar、James Phillips 与 Jon Currey 顺着日志把 `memberlist` 的状
 - **幻觉二（慢节点连自己被判死刑都不知道）**：更致命的镜像问题发生在被怀疑方身上。假设 $`D`$ 自己暂时卡顿了 2 秒，错过了 $`A`$ 的探测被标为 `Suspect(D)`。按 SWIM 的反驳机制，$`D`$ 需要先「听见」有人在怀疑自己，才能发 `Alive(inc + 1)` 自辩。可原始 SWIM 的捎带队列是平等轮播的，并没有优先把 `Suspect(D)` 送到 $`D`$ 面前；等八卦绕了三四个随机跳跃好不容易传到 $`D`$ 耳朵里时，宽限倒计时已经归零，$`D`$ 稀里糊涂就「被死亡」了。
 - **幻觉三（固定怀疑超时顾此失彼）**：原始 SWIM 对所有节点使用固定的怀疑超时（例如 $`5 \log N`$ 秒）。如果只有 1 台卡顿的节点错怪了 $`D`$，固定超时其实可以再耐心等一等，防止冤杀；可如果真宕机发生了，全网 5 个不同的独立邻居都探测 $`D`$ 失败并确认了怀疑，其实已经十拿九稳，却还要傻等完漫长的固定超时才能把死节点从负载均衡里摘除。
 
-2017 年，HashiCorp 团队发表了 Lifeguard 论文（后收录于 IEEE DSN-W 2018），用三处极其克制、不破坏 SWIM $`O(1)`$ 复杂度的局部改造，彻底驯服了大规模假阳性风暴 [[5]](https://arxiv.org/abs/1707.00788) [[6]](https://github.com/hashicorp/memberlist)：
+2017 年，HashiCorp 团队发表了 Lifeguard 论文（后收录于 IEEE DSN-W 2018），用三处极其克制、不破坏 SWIM $`O(1)`$ 复杂度的局部改造，彻底驯服了大规模假阳性风暴 [[6]](https://arxiv.org/abs/1707.00788) [[7]](https://github.com/hashicorp/memberlist)：
 
 ![SWIM 与 Lifeguard 成员状态机：本地健康自省如何刹住误杀雪崩](assets/15-gossip-membership/fig-04.svg)
 
 ### 改造一：本地健康意识（Local Health Awareness, LHA）——先照镜子，再判别人死刑
 
-Lifeguard 给每个节点加了一块极其诚实的「自省记分牌」——本地健康乘数 $`S \in [0, S_{\max}]`$（在 `hashicorp/memberlist` 中默认 $`S_{\max} = 8`$，初始值 $`S = 0`$ 表示极其健康）[[5]](https://arxiv.org/abs/1707.00788) [[6]](https://github.com/hashicorp/memberlist)。每当本机出现任何「可能是我自己反应太慢」的征兆时，$`S`$ 就加 1；每当本机顺利完成一次交互时，$`S`$ 就减 1：
+Lifeguard 给每个节点加了一块极其诚实的「自省记分牌」——本地健康乘数 $`S \in [0, S_{\max}]`$（在 `hashicorp/memberlist` 中默认 $`S_{\max} = 8`$，初始值 $`S = 0`$ 表示极其健康）[[6]](https://arxiv.org/abs/1707.00788) [[7]](https://github.com/hashicorp/memberlist)。每当本机出现任何「可能是我自己反应太慢」的征兆时，$`S`$ 就加 1；每当本机顺利完成一次交互时，$`S`$ 就减 1：
 
 - 触发 $`S + 1`$ 的自省事件：直探加间接探测全部超时、收到关于本机的 `Suspect` 消息被迫反驳、收到本机作为中继却没及时拿到 `nack` 的告警。
 - 触发 $`S - 1`$ 的恢复事件：一次探测周期顺利收到 `ack`。
@@ -170,13 +170,13 @@ $$T_{\text{effective}} = T_{\text{base}} \cdot (S + 1), \quad \tau_{\text{probe}
 
 ### 改造二：伙伴直通车（Buddy System）——把起诉书直接拍到当事人脸上
 
-既然慢节点最大的冤屈是「全网都在传我死了，唯独我最后一个知道」，Lifeguard 规定了一项极其人性化的消息调度原则——Buddy System [[5]](https://arxiv.org/abs/1707.00788)：每当任意节点 $`B`$ 需要向正处于 `Suspect` 状态的节点 $`D`$ 发送常规消息（例如轮询 `ping` 或推送）时，$`B`$ 必须优先把关于 $`D`$ 的那条 `Suspect(D, inc)` 事件塞进发往 $`D`$ 的数据包里。
+既然慢节点最大的冤屈是「全网都在传我死了，唯独我最后一个知道」，Lifeguard 规定了一项极其人性化的消息调度原则——Buddy System [[6]](https://arxiv.org/abs/1707.00788)：每当任意节点 $`B`$ 需要向正处于 `Suspect` 状态的节点 $`D`$ 发送常规消息（例如轮询 `ping` 或推送）时，$`B`$ 必须优先把关于 $`D`$ 的那条 `Suspect(D, inc)` 事件塞进发往 $`D`$ 的数据包里。
 
 这相当于跳过随机漫步，直接派快递把起诉书拍到当事人脸上。只要 $`D`$ 还有一口气能收到哪怕一个数据包，就能在单跳 RTT 内立刻自增世代号 `inc + 1` 反驳，把误杀概率砍掉一大截。
 
 ### 改造三：动态怀疑超时（Refutation-Aware Dynamic Suspicion Timeout）
 
-Lifeguard 把静态怀疑倒计时改造成了「随独立确认人数 $`K`$ 对数收缩」的动态函数 [[5]](https://arxiv.org/abs/1707.00788)：
+Lifeguard 把静态怀疑倒计时改造成了「随独立确认人数 $`K`$ 对数收缩」的动态函数 [[6]](https://arxiv.org/abs/1707.00788)：
 
 $$\text{Timeout}(C) = \max\left(T_{\min},\; T_{\max} - (T_{\max} - T_{\min}) \cdot \frac{\log(C + 1)}{\log(K + 1)}\right)$$
 
@@ -185,7 +185,7 @@ $$\text{Timeout}(C) = \max\left(T_{\min},\; T_{\max} - (T_{\max} - T_{\min}) \cd
 - 当只有 1 个孤零零的节点喊「$`D`$ 好像挂了」（$`C = 0`$）时，系统给足宽限时间 $`T_{\max}`$，耐心等 $`D`$ 反驳，不轻信孤证；
 - 当第 2 个、第 3 个互相独立的邻居也纷纷发来「我也连不上 $`D`$」（$`C`$ 增至 $`K`$）时，怀疑超时迅速收缩至 $`T_{\min}`$，果断宣判 $`D`$ 死亡并通知业务切流。
 
-HashiCorp 在 Lifeguard 论文中给出了真实的大规模对比实验数据：在 128 节点高负载和丢包注入场景下，引入 LHA、Buddy System 与动态怀疑超时后，误判率（假阳性）降低了超过 10 倍，而真实节点崩溃的检测中位时间反而比原始 SWIM 更快 [[5]](https://arxiv.org/abs/1707.00788)。
+HashiCorp 在 Lifeguard 论文中给出了真实的大规模对比实验数据：在 128 节点高负载和丢包注入场景下，引入 LHA、Buddy System 与动态怀疑超时后，误判率（假阳性）降低了超过 10 倍，而真实节点崩溃的检测中位时间反而比原始 SWIM 更快 [[6]](https://arxiv.org/abs/1707.00788)。
 
 ---
 
@@ -195,13 +195,13 @@ SWIM 与 Lifeguard 走的是「主动探测 + 交叉核实 + 本地自省」的�
 
 在这种环境里，任何写死的二元超时阈值（Binary Timeout）都像一把生锈的铡刀：假设某条链路平时心跳间隔均值 1,000 ms，标准差 100 ms，你把超时阈值设为 3,000 ms。某天云网络轻微拥塞，心跳拖到了 2,950 ms，系统认为对方「100% 活着，满血打流量」；下一秒心跳只是多晚了 100 ms 变成 3,050 ms，系统立刻翻脸宣布对方「100% 死了，马上踢出集群、启动跨机房副本迁移和 Hinted Handoff」。反过来，如果你为了避免误杀把固定阈值拍脑袋改成 30,000 ms，一旦某台机器真的电源炸了，整个集群就要眼睁睁对着一具尸体干等半分钟。
 
-2004 年，日本北陆先端科学技术大学院大学（JAIST）的 Naohiro Hayashibara、Xavier Défago 等人在 IEEE SRDS 会议上发表了一篇视角迥异的奠基之作：《The φ Accrual Failure Detector》[[9]](https://ieeexplore.ieee.org/document/1353004)。他们一针见血地指出，传统故障检测器之所以左右为难，是因为它越俎代庖地把两件不该绑死的事情焊在了一起：观测心跳到达规律（Monitoring）与决定何时采取何种容错动作（Interpretation）。
+2004 年，日本北陆先端科学技术大学院大学（JAIST）的 Naohiro Hayashibara、Xavier Défago 等人在 IEEE SRDS 会议上发表了一篇视角迥异的奠基之作：《The φ Accrual Failure Detector》[[8]](https://ieeexplore.ieee.org/document/1353004)。他们一针见血地指出，传统故障检测器之所以左右为难，是因为它越俎代庖地把两件不该绑死的事情焊在了一起：观测心跳到达规律（Monitoring）与决定何时采取何种容错动作（Interpretation）。
 
 同一个被监测节点，当它 2.5 秒没回心跳时，对于「只是想挑个最快副本读数据的查询路由」来说，已经完全值得把它临时降权避开；但对于「准备花两小时搬运 500 GB 数据重建分片」的副本修复调度器来说，2.5 秒连打个哈欠都不够，绝不能轻举妄动。既然不同子系统对误判成本的容忍度天差地别，故障检测器就不该只吐出一个粗暴的布尔值 `True/False`，而应该输出一个连续递增的实数——怀疑度 $`\phi`$（Phi）。
 
 ### 数学直觉：把心跳迟到翻译成「十的负几次方」的罕见度
 
-Phi Accrual 的数学定义优雅得令人拍案叫绝 [[9]](https://ieeexplore.ieee.org/document/1353004)。监测节点只需为每个被监测同伴维护一个定长滑动窗口（例如最近 1,000 次心跳的到达时间间隔 $`\{x_1, x_2, \dots, x_w\}`$），据此动态拟合出该同伴近期心跳间隔的概率分布（原论文使用正态分布 $`\mathcal{N}(\mu, \sigma^2)`$，后面我们会看到 Cassandra 源码里故意改成了指数分布）。
+Phi Accrual 的数学定义优雅得令人拍案叫绝 [[8]](https://ieeexplore.ieee.org/document/1353004)。监测节点只需为每个被监测同伴维护一个定长滑动窗口（例如最近 1,000 次心跳的到达时间间隔 $`\{x_1, x_2, \dots, x_w\}`$），据此动态拟合出该同伴近期心跳间隔的概率分布（原论文使用正态分布 $`\mathcal{N}(\mu, \sigma^2)`$，后面我们会看到 Cassandra 源码里故意改成了指数分布）。
 
 假设上一次收到心跳的时刻是 $`T_{\text{last}}`$，当前时刻是 $`t_{\text{now}}`$，距离上次心跳已经过去了 $`\Delta t = t_{\text{now}} - T_{\text{last}}`$。如果我们假定对端依然活着且遵循历史分布，那么「下一次心跳比此刻更晚才到达」的概率就是分布的右尾存活函数：
 
@@ -216,14 +216,14 @@ $$\phi(t_{\text{now}}) = -\log_{10} P_{\text{later}}(t_{\text{now}} - T_{\text{l
 - $`\phi = 1`$：$`P_{\text{later}} = 10^{-1} = 10\%`$，轻度抖动，很可能是普通网络排队或 Minor GC，记录监控指标即可；
 - $`\phi = 2`$：$`P_{\text{later}} = 10^{-2} = 1\%`$，中等可疑，读路由器可以把该节点降权，优先读其他健康副本；
 - $`\phi = 3`$：$`P_{\text{later}} = 10^{-3} = 0.1\%`$，高度可疑，可以暂停向它派发新的延迟敏感写入；
-- $`\phi = 8`$：$`P_{\text{later}} = 10^{-8}`$，按分布模型误判率已低于亿分之一，Apache Cassandra 与 Akka Cluster 将其设为默认判定宕机阈值（`phi_convict_threshold = 8`）[[11]](https://dl.acm.org/doi/10.1145/1773912.1773922) [[15]](https://doc.akka.io/docs/akka/current/typed/cluster-concepts.html)；
+- $`\phi = 8`$：$`P_{\text{later}} = 10^{-8}`$，按分布模型误判率已低于亿分之一，Apache Cassandra 与 Akka Cluster 将其设为默认判定宕机阈值（`phi_convict_threshold = 8`）[[9]](https://dl.acm.org/doi/10.1145/1773912.1773922) [[10]](https://doc.akka.io/docs/akka/current/typed/cluster-concepts.html)；
 - $`\phi = 10 \sim 12`$：在公有云（如 AWS EC2 跨可用区）抖动较重或大堆 JVM 频繁停顿的生产环境里，Cassandra 运维手册通常建议将阈值调高到 10 至 12，用多出几秒的检测延迟换取极低的误杀震荡。
 
 ![二元超时 vs Phi Accrual 怀疑度曲线：把非活即死改造成连续概率标尺](assets/15-gossip-membership/fig-05.svg)
 
 ### 论文正态分布 vs Cassandra 指数分布的源码魔改
 
-读论文和读源码之间往往藏着耐人寻味的工程细节。Hayashibara 等人的 2004 原论文假设心跳间隔服从正态分布，用误差函数计算尾概率，Akka Cluster 的 `PhiAccrualFailureDetector` 基本忠实遵循了这套正态模型（并引入 `min-std-deviation` 防止极其稳定的局域网把标准差压到接近零、导致一次微小的 50 ms 抖动就让 $`\phi`$ 瞬间飙破天际）[[15]](https://doc.akka.io/docs/akka/current/typed/cluster-concepts.html)。
+读论文和读源码之间往往藏着耐人寻味的工程细节。Hayashibara 等人的 2004 原论文假设心跳间隔服从正态分布，用误差函数计算尾概率，Akka Cluster 的 `PhiAccrualFailureDetector` 基本忠实遵循了这套正态模型（并引入 `min-std-deviation` 防止极其稳定的局域网把标准差压到接近零、导致一次微小的 50 ms 抖动就让 $`\phi`$ 瞬间飙破天际）[[10]](https://doc.akka.io/docs/akka/current/typed/cluster-concepts.html)。
 
 但如果你打开 Apache Cassandra 的 `FailureDetector.java`，会惊讶地发现它根本没用正态分布，而是把公式简化成了指数分布的尾概率 $`P_{\text{later}}(\Delta t) = e^{-\Delta t / \mu}`$，从而使怀疑度退化为一个极其轻量的线性除法：
 
@@ -243,18 +243,18 @@ $$\phi_{\text{Cassandra}}(\Delta t) = -\log_{10}\left(e^{-\Delta t / \mu}\right)
 
 ### 实现 1：HashiCorp Memberlist / Serf / Consul——教科书级的双层解耦标杆
 
-HashiCorp 把 SWIM 加上 Lifeguard 封装成了独立的 Go 语言库 `hashicorp/memberlist` [[6]](https://github.com/hashicorp/memberlist)，并在其上构建了去中心化集群编排工具 Serf [[7]](https://www.serf.io/docs/internals/gossip.html)，再把 Serf 作为底盘装进了服务网格与服务发现系统 Consul [[8]](https://developer.hashicorp.com/consul/docs/architecture)。
+HashiCorp 把 SWIM 加上 Lifeguard 封装成了独立的 Go 语言库 `hashicorp/memberlist` [[7]](https://github.com/hashicorp/memberlist)，并在其上构建了去中心化集群编排工具 Serf [[11]](https://www.serf.io/docs/internals/gossip.html)，再把 Serf 作为底盘装进了服务网格与服务发现系统 Consul [[12]](https://developer.hashicorp.com/consul/docs/architecture)。
 
 Consul 的架构最值得所有基础架构工程师抄作业的地方，在于它极其清醒地划开了两张完全不同的平面：
 
 - **Gossip 平面（LAN / WAN Serf 池）**：数据中心内所有成千上万台 Consul Client 和 Server 全部加入同一个 LAN Gossip 池，跑的是 SWIM + Lifeguard。它的 UDP 捎带报文被严格限制在单个以太网 MTU（默认约 1,400 字节）以内，绝不塞入业务大对象，只传播极度精炼的成员存活事件与小规模自定义事件；同时后台每 30 秒随机挑一个同伴建立一次 TCP Push-Pull 连接做全量状态反熵对账，确保新节点冷启动或网络分区愈合后能迅速拉齐全网名单。跨数据中心之间则另设一个仅包含各机房 Server 的 WAN Gossip 池，把跨城流量压到最低。
-- **共识平面（3–5 台 Server 的 Raft 组）**：强一致的 KV 存储、服务注册权威状态、ACL 权限和主选举，一丁点都不交给 Gossip，而是老老实实交给数据中心里那 3 台或 5 台 Consul Server 跑 Raft 共识。哪怕 Gossip 平面因为机房抖动出现短暂视图分歧，也不会破坏 Raft 的线性安全；反过来，哪怕上万台业务机器频繁上下线，也只需由 SWIM 消化海量的探活包，绝不会把那 3 台 Raft Server 的心跳线程压垮 [[8]](https://developer.hashicorp.com/consul/docs/architecture)。
+- **共识平面（3–5 台 Server 的 Raft 组）**：强一致的 KV 存储、服务注册权威状态、ACL 权限和主选举，一丁点都不交给 Gossip，而是老老实实交给数据中心里那 3 台或 5 台 Consul Server 跑 Raft 共识。哪怕 Gossip 平面因为机房抖动出现短暂视图分歧，也不会破坏 Raft 的线性安全；反过来，哪怕上万台业务机器频繁上下线，也只需由 SWIM 消化海量的探活包，绝不会把那 3 台 Raft Server 的心跳线程压垮 [[12]](https://developer.hashicorp.com/consul/docs/architecture)。
 
 ### 实现 2：Apache Cassandra——Scuttlebutt 三步握手与 CEP-21 挥泪告别 Gossip 元数据
 
-Apache Cassandra 继承了我们在 [DIST-09](./09-consistent-hashing-sharding.md) 和 [DIST-10](./10-dynamo-quorum-anti-entropy.md) 中剖析过的 Amazon Dynamo 无主环基因，没有独立的中心协调器，全靠内置的 `Gossiper` 维护全集群节点存活、Token 环分配与 Schema 版本 [[11]](https://dl.acm.org/doi/10.1145/1773912.1773922)。
+Apache Cassandra 继承了我们在 [DIST-09](./09-consistent-hashing-sharding.md) 和 [DIST-10](./10-dynamo-quorum-anti-entropy.md) 中剖析过的 Amazon Dynamo 无主环基因，没有独立的中心协调器，全靠内置的 `Gossiper` 维护全集群节点存活、Token 环分配与 Schema 版本 [[9]](https://dl.acm.org/doi/10.1145/1773912.1773922)。
 
-在协议细节上，Cassandra 采用了 Robbert van Renesse 等人 2008 年提出的 Scuttlebutt 反熵流控算法 [[10]](https://dl.acm.org/doi/10.1145/1529974.1529983)。每个节点维护一张 `EndpointState` 字典，包含 `HeartBeatState(generation, version)` 和多个键值型 `ApplicationState`（状态、负载、Token、Schema UUID）。每隔 1 秒，节点的 `Gossiper` 随机挑选 1 至 3 个同伴（优先照顾种子节点和当前不可达节点），执行一次紧凑的三步握手（SYN → ACK → ACK2）：
+在协议细节上，Cassandra 采用了 Robbert van Renesse 等人 2008 年提出的 Scuttlebutt 反熵流控算法 [[13]](https://dl.acm.org/doi/10.1145/1529974.1529983)。每个节点维护一张 `EndpointState` 字典，包含 `HeartBeatState(generation, version)` 和多个键值型 `ApplicationState`（状态、负载、Token、Schema UUID）。每隔 1 秒，节点的 `Gossiper` 随机挑选 1 至 3 个同伴（优先照顾种子节点和当前不可达节点），执行一次紧凑的三步握手（SYN → ACK → ACK2）：
 
 1. **GossipDigestSyn**：节点 $`A`$ 只把全网所有成员的轻量摘要 `(IP, generation, maxVersion)` 发给 $`B`$，不发具体值。
 2. **GossipDigestAck**：$`B`$ 把摘要和自己本地一对比，瞬间算出两份差集——把「$`B`$ 比 $`A`$ 新的具体键值」连同「$`A`$ 比 $`B`$ 新的摘要清单」一起打包发回给 $`A`$。
@@ -265,15 +265,15 @@ Scuttlebutt 配上前面讲过的指数分布 Phi Accrual，让 Cassandra 在几
 - **Schema 撕裂与数据丢失风险**：由于 Gossip 本质上是最终一致的，如果在集群两个角落并发修改了同一张表的 Schema，或者在网络分区期间增删了节点并移动了 Token 范围，全网节点会在不同时刻看到彼此矛盾的环拓扑，轻则触发漫长的 Schema 分歧报错，重则把数据路由到错误的副本上造成读写不一致。
 - **单线程 Gossiper 与大摘要瓶颈**：Cassandra 经典实现的 `Gossiper` 由单一调度线程串行处理状态合并，千节点以上每次 `SYN` 摘要和 `EndpointState` 序列化开销骤增，很容易拖慢心跳推进，反向抬高 Phi 值引发假阳性。
 
-这段长达十余年的血泪教训，最终催生了 Apache Cassandra 社区历史上最重磅的架构重构之一——CEP-21（Transactional Cluster Metadata, TCM）[[12]](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-21%3A+Transactional+Cluster+Metadata)。在 Cassandra 5.x 演进路线里，社区毅然把 Schema 变更、成员拓扑变更与 Token 环迁移全部从 Gossip 里剥离出来，交给一组由 Paxos/共识驱动的集群元数据服务（CMS）按严格单调 Epoch 线性提交；而 Gossip 则回归本职，只做轻量级故障检测与辅助状态通告。这等于从数据库工业史的正面再次盖章认证：Gossip 可以负责「探活」，但绝不该负责「强一致拓扑真相」。
+这段长达十余年的血泪教训，最终催生了 Apache Cassandra 社区历史上最重磅的架构重构之一——CEP-21（Transactional Cluster Metadata, TCM）[[14]](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-21%3A+Transactional+Cluster+Metadata)。在 Cassandra 5.x 演进路线里，社区毅然把 Schema 变更、成员拓扑变更与 Token 环迁移全部从 Gossip 里剥离出来，交给一组由 Paxos/共识驱动的集群元数据服务（CMS）按严格单调 Epoch 线性提交；而 Gossip 则回归本职，只做轻量级故障检测与辅助状态通告。这等于从数据库工业史的正面再次盖章认证：Gossip 可以负责「探活」，但绝不该负责「强一致拓扑真相」。
 
 ### 实现 3：Redis Cluster——藏在 16,384 个槽位位图里的千节点天花板
 
-如果说 Consul 和 Cassandra 是把 Gossip 当成独立控制平面来精雕细琢，那 Redis Cluster 的作者 Salvatore Sanfilippo（antirez）则选择把极简主义贯彻到底：不依赖 ZooKeeper，不依赖 etcd，每个 Redis 节点开启一个集群总线端口（数据端口 +10000），用纯 C 语言手写了一套内嵌在 `cluster.c` 里的 Gossip 协议，同时包办节点发现、槽位映射扩散和主观/客观下线判定 [[13]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)。
+如果说 Consul 和 Cassandra 是把 Gossip 当成独立控制平面来精雕细琢，那 Redis Cluster 的作者 Salvatore Sanfilippo（antirez）则选择把极简主义贯彻到底：不依赖 ZooKeeper，不依赖 etcd，每个 Redis 节点开启一个集群总线端口（数据端口 +10000），用纯 C 语言手写了一套内嵌在 `cluster.c` 里的 Gossip 协议，同时包办节点发现、槽位映射扩散和主观/客观下线判定 [[15]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)。
 
 Redis Cluster 的心跳机制很有意思：每个节点每秒随机挑几个节点检查，选出最久没联系的那个发一条 `PING`（若某节点超过 `cluster-node-timeout / 2` 还没收到过 `PONG`，也会主动给它补发 `PING`），对方回 `PONG`。一旦某个节点超过 `cluster-node-timeout` 没回音，发起方就给它打上 `PFAIL`（主观下线）标记，然后把这条标记塞进后续的 `PING/PONG` 八卦里传给全网；当超过半数主节点都通过 Gossip 报告该节点处于 `PFAIL` 时，才将其升格为 `FAIL`（客观下线）并触发从节点故障转移选举。
 
-看起来既轻巧又自洽，可为什么 Redis 官方文档白纸黑字地写着「推荐集群规模上限约 1,000 个节点」[[13]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)？这就要提到开源史上最著名的一条 GitHub Issue——`redis/redis#2576`，一位开发者发问：「CRC16 明明有 65,536 个值，为什么 Redis Cluster 偏偏只切了 16,384 个哈希槽（Hash Slots）？」antirez 亲自下场写下了一段教科书级的带宽算术回复 [[14]](https://github.com/redis/redis/issues/2576)：
+看起来既轻巧又自洽，可为什么 Redis 官方文档白纸黑字地写着「推荐集群规模上限约 1,000 个节点」[[15]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)？这就要提到开源史上最著名的一条 GitHub Issue——`redis/redis#2576`，一位开发者发问：「CRC16 明明有 65,536 个值，为什么 Redis Cluster 偏偏只切了 16,384 个哈希槽（Hash Slots）？」antirez 亲自下场写下了一段教科书级的带宽算术回复 [[16]](https://github.com/redis/redis/issues/2576)：
 
 - 在 Redis Cluster 的协议设计里，为了极速传递「我负责哪些槽位」，每个 `PING` 和 `PONG` 消息头里都硬编码塞入了一张本节点的槽位位图（`myslots` bitmap）。
 - 如果是 65,536 个槽位，位图大小就是 $`65{,}536 / 8 = 8{,}192\text{ B} = 8\text{ KiB}`$；改成 16,384 个槽位后，位图缩减为 $`16{,}384 / 8 = 2{,}048\text{ B} = 2\text{ KiB}`$。
@@ -288,16 +288,16 @@ Redis Cluster 的心跳机制很有意思：每个节点每秒随机挑几个节
 
 ### 实现 4：Akka / Pekko Cluster——向量时钟收敛与脑裂仲裁器（SBR）
 
-在 JVM 响应式编程生态里，Akka Cluster（及其 Apache 开源分支 Pekko Cluster）走出了一条极具学院派美感的路线 [[15]](https://doc.akka.io/docs/akka/current/typed/cluster-concepts.html)。它同样采用无主 Gossip 环和基于正态分布的 Phi Accrual 故障检测器，但有两个非常鲜明的设计抉择：
+在 JVM 响应式编程生态里，Akka Cluster（及其 Apache 开源分支 Pekko Cluster）走出了一条极具学院派美感的路线 [[10]](https://doc.akka.io/docs/akka/current/typed/cluster-concepts.html)。它同样采用无主 Gossip 环和基于正态分布的 Phi Accrual 故障检测器，但有两个非常鲜明的设计抉择：
 
 1. **用向量时钟（Vector Clock）严格判断成员视图是否收敛**：我们在 [DIST-01](./01-time-and-order.md) 拆解过向量时钟捕获因果偏序的能力。Akka 给每一份集群成员快照挂上一个向量时钟，每个节点把收到的 Gossip 状态合并后记下「已见过集合（Seen Set）」。只有当所有当前可达节点都见过了同一份最新状态（即视图达成收敛），节点才会按地址排序选出最老的成员担任临时 Leader，执行 `Joining → Up` 或 `Leaving → Exiting` 等状态跃迁。
-2. **绝不自动把 Unreachable 节点直接判死**：这是 Akka Cluster 最容易让新手踩坑、却也最诚实的设计。当 Phi Accrual 触发阈值（默认 8）时，节点只会被标记为 `Unreachable`（不可达），不会自动被踢出集群。因为 Akka 明白，网络分区时两边都会把对方看成 `Unreachable`，如果两边都擅自把对方踢掉并各自选出新 Leader，就会立刻酿成双活脑裂，导致全集群唯一单例 Actor（Cluster Singleton）同时跑出两个副本。在早年没有配置 Split Brain Resolver（SBR）的生产环境里，只要有一台节点宕机未人工介入 `Down`，整个集群的收敛就会永久卡死，新节点加不进来、旧节点退不出去；因此生产级 Akka 集群必须显式启用 SBR，用「保留多数派（Keep Majority）」或「保留含指定静态节点一侧（Keep Referee）」等确定性策略，主动杀掉少数派一侧的 JVM 进程来打破僵局 [[15]](https://doc.akka.io/docs/akka/current/typed/cluster-concepts.html)。
+2. **绝不自动把 Unreachable 节点直接判死**：这是 Akka Cluster 最容易让新手踩坑、却也最诚实的设计。当 Phi Accrual 触发阈值（默认 8）时，节点只会被标记为 `Unreachable`（不可达），不会自动被踢出集群。因为 Akka 明白，网络分区时两边都会把对方看成 `Unreachable`，如果两边都擅自把对方踢掉并各自选出新 Leader，就会立刻酿成双活脑裂，导致全集群唯一单例 Actor（Cluster Singleton）同时跑出两个副本。在早年没有配置 Split Brain Resolver（SBR）的生产环境里，只要有一台节点宕机未人工介入 `Down`，整个集群的收敛就会永久卡死，新节点加不进来、旧节点退不出去；因此生产级 Akka 集群必须显式启用 SBR，用「保留多数派（Keep Majority）」或「保留含指定静态节点一侧（Keep Referee）」等确定性策略，主动杀掉少数派一侧的 JVM 进程来打破僵局 [[10]](https://doc.akka.io/docs/akka/current/typed/cluster-concepts.html)。
 
 ### 实现 5：Kubernetes + etcd——中心化强一致控制面的「轻量租约」突围
 
-既然我们一开头说「把 5,000 台工作节点塞进 Raft 会压垮 Leader」，那为什么 Kubernetes 官方文档敢宣称单集群支持高达 5,000 个节点，而且底层核心恰恰就是基于 Raft 的 etcd [[16]](https://kubernetes.io/docs/setup/best-practices/cluster-large/)？
+既然我们一开头说「把 5,000 台工作节点塞进 Raft 会压垮 Leader」，那为什么 Kubernetes 官方文档敢宣称单集群支持高达 5,000 个节点，而且底层核心恰恰就是基于 Raft 的 etcd [[17]](https://kubernetes.io/docs/setup/best-practices/cluster-large/)？
 
-答案藏在 Kubernetes 1.14 引入的一记精彩优化里——Node Lease（KEP-0009）[[16]](https://kubernetes.io/docs/setup/best-practices/cluster-large/)。在早期的 Kubernetes 里，每台工作节点上的 `kubelet` 每 10 秒就会把整张庞大的 `NodeStatus` 对象（里面塞满了几十个容器镜像列表、卷挂载状态、内核参数，动辄 15–30 KiB）全量上报给 APIServer 并写入 etcd。5,000 台节点每 10 秒写一次，每秒就是 500 次十几 KB 的 Raft 日志落盘和全量 Watch 广播，很快把 etcd 的磁盘和 APIServer 的内存 GC 冲得七零八落。
+答案藏在 Kubernetes 1.14 引入的一记精彩优化里——Node Lease（KEP-0009）[[17]](https://kubernetes.io/docs/setup/best-practices/cluster-large/)。在早期的 Kubernetes 里，每台工作节点上的 `kubelet` 每 10 秒就会把整张庞大的 `NodeStatus` 对象（里面塞满了几十个容器镜像列表、卷挂载状态、内核参数，动辄 15–30 KiB）全量上报给 APIServer 并写入 etcd。5,000 台节点每 10 秒写一次，每秒就是 500 次十几 KB 的 Raft 日志落盘和全量 Watch 广播，很快把 etcd 的磁盘和 APIServer 的内存 GC 冲得七零八落。
 
 引入 Node Lease 后，Kubernetes 把「我活着」和「我的全量硬件状态」彻底解耦：
 
@@ -309,11 +309,11 @@ Redis Cluster 的心跳机制很有意思：每个节点每秒随机挑几个节
 
 | 系统 / 开源实现 | 底层成员协议与角色分层 | 故障检测算法与防误杀机制 | 单包 / 单次心跳载荷特征 | 强一致防脑裂边界 | 真实工程规模上限与核心瓶颈 |
 |---|---|---|---|---|---|
-| **HashiCorp Consul / Serf** (`memberlist`) [[6]](https://github.com/hashicorp/memberlist) [[8]](https://developer.hashicorp.com/consul/docs/architecture) | 双层：万级节点走 SWIM Gossip，3–5 台 Server 走 Raft | $`O(1)`$ 随机直探 + $`k=3`$ 间接 `ping-req` + Lifeguard LHA 与 Buddy System | UDP 包压在 ~1,400 B MTU 内捎带增量事件，辅以定时 TCP Push-Pull | Gossip 仅管发现与探活；KV / 锁 / 选主全部交 3–5 台 Raft 强一致平面 | 单数据中心实测可撑上万节点；瓶颈在跨平面一致性边界管理 |
-| **Apache Cassandra** (`Gossiper` + CEP-21) [[10]](https://dl.acm.org/doi/10.1145/1529974.1529983) [[12]](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-21%3A+Transactional+Cluster+Metadata) | 无主对等环 + Scuttlebutt 三步握手（5.x 起元数据迁出至 CMS 共识） | 指数分布近似 Phi Accrual（默认 `phi = 8`，云上常调至 10–12） | 每秒同步全网摘要 `(IP, gen, ver)` 与增量 `ApplicationState` | Gossip 无法防并发 Schema/环分裂，CEP-21 改用 Paxos/共识线性提交元数据 | 经典 Gossip 单线程在千节点以上收敛变慢、误判增多 |
-| **Redis Cluster** (`cluster.c`) [[13]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/) [[14]](https://github.com/redis/redis/issues/2576) | 无中心全节点 Gossip 总线（+10000 端口）+ 主节点多数投票故障转移 | 固定 `cluster-node-timeout` 判 PFAIL，多数 Master 共识升格 FAIL | 每包必带 2,048 B（16,384 槽）位图 + 约 $`N/10`$ 节点摘要，随 $`N`$ 膨胀 | 依赖半数以上 Master 投票选新主，但异步复制仍存在分区旧主丢写窗口 | 官方明确建议上限约 **1,000 节点**；超出后 Gossip 带宽与单线程 CPU 失控 |
-| **Akka / Pekko Cluster** (`ClusterCoreDaemon`) [[15]](https://doc.akka.io/docs/akka/current/typed/cluster-concepts.html) | 去中心化 Gossip 环 + 向量时钟（Vector Clock）判定视图收敛 | 正态分布 Phi Accrual（默认阈值 8）+ 仅标 `Unreachable` 不自动踢出 | 轻量成员状态、角色标签与向量时钟，单包体积小 | 必须配置 Split Brain Resolver（SBR）主动杀死少数派防双活脑裂 | 典型生产规模数百至两千节点；分区期间未触发 SBR 时视图冻结 |
-| **Kubernetes + etcd** (`Node Lease`) [[16]](https://kubernetes.io/docs/setup/best-practices/cluster-large/) | 中心化强一致：3–5 台 etcd 跑 Raft，数千 `kubelet` 作为普通客户端续约 | 固定 Lease 续约（默认 10 s 续约 / 40 s 宽限），Node Controller 集中裁决 | 极简 `Lease` 对象仅数百字节（将数十 KB `NodeStatus` 降频至 5 分钟） | 全控制面天然强一致，但 etcd 多数派不可用时无法更新任何成员状态 | 官方验证单集群上限 **5,000 节点**；瓶颈在 APIServer Watch 扇出与 etcd 写盘 |
+| **HashiCorp Consul / Serf** (`memberlist`) [[7]](https://github.com/hashicorp/memberlist) [[12]](https://developer.hashicorp.com/consul/docs/architecture) | 双层：万级节点走 SWIM Gossip，3–5 台 Server 走 Raft | $`O(1)`$ 随机直探 + $`k=3`$ 间接 `ping-req` + Lifeguard LHA 与 Buddy System | UDP 包压在 ~1,400 B MTU 内捎带增量事件，辅以定时 TCP Push-Pull | Gossip 仅管发现与探活；KV / 锁 / 选主全部交 3–5 台 Raft 强一致平面 | 单数据中心实测可撑上万节点；瓶颈在跨平面一致性边界管理 |
+| **Apache Cassandra** (`Gossiper` + CEP-21) [[13]](https://dl.acm.org/doi/10.1145/1529974.1529983) [[14]](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-21%3A+Transactional+Cluster+Metadata) | 无主对等环 + Scuttlebutt 三步握手（5.x 起元数据迁出至 CMS 共识） | 指数分布近似 Phi Accrual（默认 `phi = 8`，云上常调至 10–12） | 每秒同步全网摘要 `(IP, gen, ver)` 与增量 `ApplicationState` | Gossip 无法防并发 Schema/环分裂，CEP-21 改用 Paxos/共识线性提交元数据 | 经典 Gossip 单线程在千节点以上收敛变慢、误判增多 |
+| **Redis Cluster** (`cluster.c`) [[15]](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/) [[16]](https://github.com/redis/redis/issues/2576) | 无中心全节点 Gossip 总线（+10000 端口）+ 主节点多数投票故障转移 | 固定 `cluster-node-timeout` 判 PFAIL，多数 Master 共识升格 FAIL | 每包必带 2,048 B（16,384 槽）位图 + 约 $`N/10`$ 节点摘要，随 $`N`$ 膨胀 | 依赖半数以上 Master 投票选新主，但异步复制仍存在分区旧主丢写窗口 | 官方明确建议上限约 **1,000 节点**；超出后 Gossip 带宽与单线程 CPU 失控 |
+| **Akka / Pekko Cluster** (`ClusterCoreDaemon`) [[10]](https://doc.akka.io/docs/akka/current/typed/cluster-concepts.html) | 去中心化 Gossip 环 + 向量时钟（Vector Clock）判定视图收敛 | 正态分布 Phi Accrual（默认阈值 8）+ 仅标 `Unreachable` 不自动踢出 | 轻量成员状态、角色标签与向量时钟，单包体积小 | 必须配置 Split Brain Resolver（SBR）主动杀死少数派防双活脑裂 | 典型生产规模数百至两千节点；分区期间未触发 SBR 时视图冻结 |
+| **Kubernetes + etcd** (`Node Lease`) [[17]](https://kubernetes.io/docs/setup/best-practices/cluster-large/) | 中心化强一致：3–5 台 etcd 跑 Raft，数千 `kubelet` 作为普通客户端续约 | 固定 Lease 续约（默认 10 s 续约 / 40 s 宽限），Node Controller 集中裁决 | 极简 `Lease` 对象仅数百字节（将数十 KB `NodeStatus` 降频至 5 分钟） | 全控制面天然强一致，但 etcd 多数派不可用时无法更新任何成员状态 | 官方验证单集群上限 **5,000 节点**；瓶颈在 APIServer Watch 扇出与 etcd 写盘 |
 
 ---
 
@@ -352,7 +352,7 @@ python3 tools/sim.py gossip
 把这组实测数字摊开细看，藏着两个极有启发性的工程真相：
 
 1. **规模膨胀 20 倍，收敛只多 3.16 轮**：集群从 $`N = 50`$ 扩大 4 倍到 $`N = 200`$，全网 100% 感染平均只从 5.07 轮涨到 6.43 轮（增幅仅 1.36 轮）；再扩大 5 倍到 $`N = 1{,}000`$，平均收敛轮数也不过 8.23 轮（增幅 1.80 轮）。换算成现实时间，如果每轮协议周期是 200 ms，一条成员上下线消息在千节点集群里扩散到最后一台机器，只需不到 1.7 秒，而每台机器每轮依然只发了 3 个小包。这就是对数复杂度赋予去中心化系统的底气。
-2. **为什么实测值始终比 `theory_log_n` 多出 2.2 到 3.3 轮**：脚本里的理论基准 `theory_log_n` 按理想无碰撞的 $`\log_{f+1} N = \log_4 N`$ 计算（即假设每轮每个已感染节点发出的 3 条消息全部精准命中 3 台不同的未感染节点，于是每轮感染总数严格乘以 4：$`\log_4 50 \approx 2.82`$、$`\log_4 200 \approx 3.82`$、$`\log_4 1000 \approx 4.98`$）。可真实随机 Gossip 里，每条消息的目标都是独立均匀抽样的，在传播后半段（当 90% 节点都已感染时），绝大多数 Push 消息都会白白撞在已经感染的熟人身上，剩下的那几台孤零零的未感染节点要经历经典的「赠券收集者（Coupon Collector）」长尾等待才能全部被点到名。在 $`N = 1{,}000`$ 时，这额外的 3.25 轮几乎全消耗在最后 5% 节点的扫尾上——也正好直观印证了 Demers 1987 年的经典结论：在纯 Push 上叠加 Pull（或定时 TCP Push-Pull），就能利用 $`p_{t+1} = p_t^2`$ 的双指数收敛把这多出来的尾巴砍掉一大半 [[1]](https://dl.acm.org/doi/10.1145/41840.41841)。
+2. **为什么实测值始终比 `theory_log_n` 多出 2.2 到 3.3 轮**：脚本里的理论基准 `theory_log_n` 按理想无碰撞的 $`\log_{f+1} N = \log_4 N`$ 计算（即假设每轮每个已感染节点发出的 3 条消息全部精准命中 3 台不同的未感染节点，于是每轮感染总数严格乘以 4：$`\log_4 50 \approx 2.82`$、$`\log_4 200 \approx 3.82`$、$`\log_4 1000 \approx 4.98`$）。可真实随机 Gossip 里，每条消息的目标都是独立均匀抽样的，在传播后半段（当 90% 节点都已感染时），绝大多数 Push 消息都会白白撞在已经感染的熟人身上，剩下的那几台孤零零的未感染节点要经历经典的「赠券收集者（Coupon Collector）」长尾等待才能全部被点到名。在 $`N = 1{,}000`$ 时，这额外的 3.25 轮几乎全消耗在最后 5% 节点的扫尾上——也正好直观印证了 Demers 1987 年的经典结论：在纯 Push 上叠加 Pull（或定时 TCP Push-Pull），就能利用 $`p_{t+1} = p_t^2`$ 的双指数收敛把这多出来的尾巴砍掉一大半 [[2]](https://dl.acm.org/doi/10.1145/41840.41841)。
 
 顺便一提，当集群规模继续膨胀到数万乃至十万节点（例如大规模 P2P 流媒体或全球边缘计算网络）时，连每个节点在本地内存里维护全量 $`N`$ 个成员的列表都会变得吃力（即便 SWIM 每轮只探 1 个，新节点加入或全量反熵时拷贝万级列表依然很重）。这时学术界与工业界还会往前再跨半步，采用局部视图（Partial View）协议，其中最著名的代表是 2007 年 João Leitão 等人提出的 HyParView [[18]](https://ieeexplore.ieee.org/document/4272973)：每个节点只维护一张极小的活跃视图（Active View，约 $`\log N + c`$ 个长连接邻居，用于高效转发）和一张稍大的被动视图（Passive View，约 $`k \log N`$ 个备胎地址，靠低频 Shuffle 随机换血，在活跃邻居崩溃时秒级补位）。这说明成员管理的演化从未止步——从 $`O(N^2)`$ 消息降到 $`O(1)`$ 消息后，下一步自然就是把单机内存里的花名册本身也从 $`O(N)`$ 压到 $`O(\log N)`$。
 
@@ -399,39 +399,39 @@ python3 tools/sim.py gossip
 
 ## 参考文献
 
-[1] Alan Demers, Dan Greene, Carl Hauser, Wes Irish, John Larson, Scott Shenker, Howard Sturgis, Dan Swinehart, Doug Terry, Epidemic Algorithms for Replicated Database Maintenance, ACM PODC 1987 [https://dl.acm.org/doi/10.1145/41840.41841](https://dl.acm.org/doi/10.1145/41840.41841)
+[1] Tushar Deepak Chandra, Sam Toueg, Unreliable Failure Detectors for Reliable Distributed Systems, Journal of the ACM 1996 [https://dl.acm.org/doi/10.1145/226643.226647](https://dl.acm.org/doi/10.1145/226643.226647)
 
-[2] Richard Karp, Christian Schindelhauer, Scott Shenker, Berthold Vöcking, Randomized Rumor Spreading, IEEE FOCS 2000 [https://ieeexplore.ieee.org/document/892324](https://ieeexplore.ieee.org/document/892324)
+[2] Alan Demers, Dan Greene, Carl Hauser, Wes Irish, John Larson, Scott Shenker, Howard Sturgis, Dan Swinehart, Doug Terry, Epidemic Algorithms for Replicated Database Maintenance, ACM PODC 1987 [https://dl.acm.org/doi/10.1145/41840.41841](https://dl.acm.org/doi/10.1145/41840.41841)
 
-[3] Robbert van Renesse, Yaron Minsky, Mark Hayden, A Gossip-Style Failure Detection Service, IFIP/ACM Middleware 1998 [https://link.springer.com/chapter/10.1007/978-1-4471-1283-9_4](https://link.springer.com/chapter/10.1007/978-1-4471-1283-9_4)
+[3] Richard Karp, Christian Schindelhauer, Scott Shenker, Berthold Vöcking, Randomized Rumor Spreading, IEEE FOCS 2000 [https://ieeexplore.ieee.org/document/892324](https://ieeexplore.ieee.org/document/892324)
 
-[4] Abhinandan Das, Indranil Gupta, Ashish Motivala, SWIM: Scalable Weakly-consistent Infection-style Process Group Membership Protocol, IEEE/IFIP DSN 2002 [https://www.cs.cornell.edu/projects/Quicksilver/public_pdfs/SWIM.pdf](https://www.cs.cornell.edu/projects/Quicksilver/public_pdfs/SWIM.pdf)
+[4] Robbert van Renesse, Yaron Minsky, Mark Hayden, A Gossip-Style Failure Detection Service, IFIP/ACM Middleware 1998 [https://link.springer.com/chapter/10.1007/978-1-4471-1283-9_4](https://link.springer.com/chapter/10.1007/978-1-4471-1283-9_4)
 
-[5] Armon Dadgar, James Phillips, Jon Currey, Lifeguard: Local Health Awareness for More Accurate Failure Detection, arXiv:1707.00788 / IEEE DSN-W 2018 [https://arxiv.org/abs/1707.00788](https://arxiv.org/abs/1707.00788)
+[5] Abhinandan Das, Indranil Gupta, Ashish Motivala, SWIM: Scalable Weakly-consistent Infection-style Process Group Membership Protocol, IEEE/IFIP DSN 2002 [https://www.cs.cornell.edu/projects/Quicksilver/public_pdfs/SWIM.pdf](https://www.cs.cornell.edu/projects/Quicksilver/public_pdfs/SWIM.pdf)
 
-[6] HashiCorp, memberlist: Golang package for gossip based membership and failure detection [https://github.com/hashicorp/memberlist](https://github.com/hashicorp/memberlist)
+[6] Armon Dadgar, James Phillips, Jon Currey, Lifeguard: Local Health Awareness for More Accurate Failure Detection, arXiv:1707.00788 / IEEE DSN-W 2018 [https://arxiv.org/abs/1707.00788](https://arxiv.org/abs/1707.00788)
 
-[7] HashiCorp, Serf Internals — Gossip Protocol Architecture [https://www.serf.io/docs/internals/gossip.html](https://www.serf.io/docs/internals/gossip.html)
+[7] HashiCorp, memberlist: Golang package for gossip based membership and failure detection [https://github.com/hashicorp/memberlist](https://github.com/hashicorp/memberlist)
 
-[8] HashiCorp, Consul Architecture and Consensus Protocol Documentation [https://developer.hashicorp.com/consul/docs/architecture](https://developer.hashicorp.com/consul/docs/architecture)
+[8] Naohiro Hayashibara, Xavier Défago, Rami Yared, Takuya Katayama, The φ Accrual Failure Detector, IEEE SRDS 2004 [https://ieeexplore.ieee.org/document/1353004](https://ieeexplore.ieee.org/document/1353004)
 
-[9] Naohiro Hayashibara, Xavier Défago, Rami Yared, Takuya Katayama, The φ Accrual Failure Detector, IEEE SRDS 2004 [https://ieeexplore.ieee.org/document/1353004](https://ieeexplore.ieee.org/document/1353004)
+[9] Avinash Lakshman, Prashant Malik, Cassandra: A Decentralized Structured Storage System, ACM SIGOPS Operating Systems Review 2010 [https://dl.acm.org/doi/10.1145/1773912.1773922](https://dl.acm.org/doi/10.1145/1773912.1773922)
 
-[10] Robbert van Renesse, Dan Dumitriu, Valient Gough, Chris Thomas, Efficient Reconciliation and Flow Control for Anti-Entropy Protocols, ACM LADIS 2008 [https://dl.acm.org/doi/10.1145/1529974.1529983](https://dl.acm.org/doi/10.1145/1529974.1529983)
+[10] Lightbend / Akka, Akka Cluster Concepts, Phi Accrual and Split Brain Resolver Documentation [https://doc.akka.io/docs/akka/current/typed/cluster-concepts.html](https://doc.akka.io/docs/akka/current/typed/cluster-concepts.html)
 
-[11] Avinash Lakshman, Prashant Malik, Cassandra: A Decentralized Structured Storage System, ACM SIGOPS Operating Systems Review 2010 [https://dl.acm.org/doi/10.1145/1773912.1773922](https://dl.acm.org/doi/10.1145/1773912.1773922)
+[11] HashiCorp, Serf Internals — Gossip Protocol Architecture [https://www.serf.io/docs/internals/gossip.html](https://www.serf.io/docs/internals/gossip.html)
 
-[12] Apache Cassandra, CEP-21: Transactional Cluster Metadata [https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-21%3A+Transactional+Cluster+Metadata](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-21%3A+Transactional+Cluster+Metadata)
+[12] HashiCorp, Consul Architecture and Consensus Protocol Documentation [https://developer.hashicorp.com/consul/docs/architecture](https://developer.hashicorp.com/consul/docs/architecture)
 
-[13] Redis, Redis Cluster Specification [https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)
+[13] Robbert van Renesse, Dan Dumitriu, Valient Gough, Chris Thomas, Efficient Reconciliation and Flow Control for Anti-Entropy Protocols, ACM LADIS 2008 [https://dl.acm.org/doi/10.1145/1529974.1529983](https://dl.acm.org/doi/10.1145/1529974.1529983)
 
-[14] Salvatore Sanfilippo (antirez), Redis GitHub Issue #2576: Why Redis Cluster uses 16384 slots [https://github.com/redis/redis/issues/2576](https://github.com/redis/redis/issues/2576)
+[14] Apache Cassandra, CEP-21: Transactional Cluster Metadata [https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-21%3A+Transactional+Cluster+Metadata](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-21%3A+Transactional+Cluster+Metadata)
 
-[15] Lightbend / Akka, Akka Cluster Concepts, Phi Accrual and Split Brain Resolver Documentation [https://doc.akka.io/docs/akka/current/typed/cluster-concepts.html](https://doc.akka.io/docs/akka/current/typed/cluster-concepts.html)
+[15] Redis, Redis Cluster Specification [https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/)
 
-[16] Kubernetes, Building Large Clusters and Node Leases Best Practices [https://kubernetes.io/docs/setup/best-practices/cluster-large/](https://kubernetes.io/docs/setup/best-practices/cluster-large/)
+[16] Salvatore Sanfilippo (antirez), Redis GitHub Issue #2576: Why Redis Cluster uses 16384 slots [https://github.com/redis/redis/issues/2576](https://github.com/redis/redis/issues/2576)
 
-[17] Tushar Deepak Chandra, Sam Toueg, Unreliable Failure Detectors for Reliable Distributed Systems, Journal of the ACM 1996 [https://dl.acm.org/doi/10.1145/226643.226647](https://dl.acm.org/doi/10.1145/226643.226647)
+[17] Kubernetes, Building Large Clusters and Node Leases Best Practices [https://kubernetes.io/docs/setup/best-practices/cluster-large/](https://kubernetes.io/docs/setup/best-practices/cluster-large/)
 
 [18] João Leitão, José Pereira, Luís Rodrigues, HyParView: A Membership Protocol for Reliable Gossip-Based Broadcast, IEEE/IFIP DSN 2007 [https://ieeexplore.ieee.org/document/4272973](https://ieeexplore.ieee.org/document/4272973)
 

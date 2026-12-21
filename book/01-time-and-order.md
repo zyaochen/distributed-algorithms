@@ -35,13 +35,13 @@
 
 ## 狭义相对论照进机房：Lamport 1978 与 Happens-Before 偏序
 
-故事的导火索其实是一份鲜为人知的 ARPANET 备忘录。1975 年 1 月，Paul Johnson 和 Robert Thomas 发表了 RFC 677《重复数据库的维护》（*The Maintenance of Duplicate Databases*）[[3]](https://datatracker.ietf.org/doc/html/rfc677)。他们首次提出在分布式数据库复制算法里给每条更新消息盖上时间戳，再用时间戳大小决定多个副本上的更新顺序。这份笔记落到了当时还在 Massachusetts Computer Associates 工作的 Leslie Lamport 手里。
+故事的导火索其实是一份鲜为人知的 ARPANET 备忘录。1975 年 1 月，Paul Johnson 和 Robert Thomas 发表了 RFC 677《重复数据库的维护》（*The Maintenance of Duplicate Databases*）[[1]](https://datatracker.ietf.org/doc/html/rfc677)。他们首次提出在分布式数据库复制算法里给每条更新消息盖上时间戳，再用时间戳大小决定多个副本上的更新顺序。这份笔记落到了当时还在 Massachusetts Computer Associates 工作的 Leslie Lamport 手里。
 
 据 Lamport 后来在个人著作自传里回忆 [[2]](https://lamport.azurewebsites.net/pubs/pubs.html#time-clocks)，他年轻时对爱因斯坦的狭义相对论有着非常直观甚至「发自肺腑的（visceral）」理解。他只扫了一眼 Johnson 和 Thomas 的设计就立刻看出不对劲：两人的算法虽然想用时间戳维持副本一致，却没有严格定义「什么叫先发生」，结果允许出现明显违背因果关系的反常行为。
 
 狭义相对论里最打破牛顿直觉的结论是什么？空间中相隔遥远的两个事件，并没有全宇宙统一的「同时」概念——不同参考系的观察者完全可能对「A 先还是 B 先」得出相反结论；宇宙中真正具有绝对不变性的，只有光锥之内的因果先后：只有当事件 $`e_1`$ 发出的光信号（或任何信息）来得及在 $`e_2`$ 发生前抵达 $`e_2`$，我们才能斩钉截铁地说 $`e_1`$ 发生在 $`e_2`$ 之前。落在彼此光锥之外的两个事件，不存在任何物理因果关联，它们就是并发的。
 
-Lamport 把这套物理图景原封不动地搬进了分布式系统 [[1]](https://lamport.azurewebsites.net/pubs/time-clocks.pdf)。他彻底抛弃了物理墙钟，只把系统看成一组顺序执行事件的进程集合 $`\{P_1, P_2, \dots, P_n\}`$，进程间唯一能够互相施加影响的通道就是发送与接收消息。在此之上，他定义了一个流传半个世纪的二元关系——Happens-Before（先行发生），记作 $`\to`$，由三条朴素到令人发指的公理构成：
+Lamport 把这套物理图景原封不动地搬进了分布式系统 [[3]](https://lamport.azurewebsites.net/pubs/time-clocks.pdf)。他彻底抛弃了物理墙钟，只把系统看成一组顺序执行事件的进程集合 $`\{P_1, P_2, \dots, P_n\}`$，进程间唯一能够互相施加影响的通道就是发送与接收消息。在此之上，他定义了一个流传半个世纪的二元关系——Happens-Before（先行发生），记作 $`\to`$，由三条朴素到令人发指的公理构成：
 
 1. **同进程顺序**：如果事件 $`a`$ 和 $`b`$ 发生在同一个进程内部，且 $`a`$ 在 $`b`$ 之前执行，那么 $`a \to b`$。
 2. **发先于收**：如果 $`a`$ 是一条消息的发送事件，$`b`$ 是同一条消息在另一进程上的接收事件，那么 $`a \to b`$。
@@ -55,7 +55,7 @@ Lamport 把这套物理图景原封不动地搬进了分布式系统 [[1]](https
 
 ### Lamport 标量逻辑时钟与它的“单行道”缺陷
 
-有了抽象的偏序关系 $`\to`$，工程上怎么把它变成代码里可比较的数字？Lamport 给每个进程 $`P_i`$ 配了一个纯内存整数计数器 $`C_i`$（初始为 0），只需遵守两条时钟更新规则（论文中的 IR1 与 IR2）[[1]](https://lamport.azurewebsites.net/pubs/time-clocks.pdf)：
+有了抽象的偏序关系 $`\to`$，工程上怎么把它变成代码里可比较的数字？Lamport 给每个进程 $`P_i`$ 配了一个纯内存整数计数器 $`C_i`$（初始为 0），只需遵守两条时钟更新规则（论文中的 IR1 与 IR2）[[3]](https://lamport.azurewebsites.net/pubs/time-clocks.pdf)：
 
 - **本地推进（IR1）**：进程 $`P_i`$ 每执行一个本地事件或发送消息之前，先将本地计数器加 1：$`C_i \leftarrow C_i + 1`$；若是发送消息 $`m`$，则在消息头里捎带当前时间戳 $`t_m = C_i`$。
 - **接收校准（IR2）**：进程 $`P_j`$ 收到携有时间戳 $`t_m`$ 的消息 $`m`$ 时，先把本地计数器拨到两者较大值，再加 1 作为接收事件的时间戳：
@@ -72,13 +72,13 @@ $$\forall a, b:\quad a \to b \implies C(a) < C(b)$$
 
 $$a \Rightarrow b \iff \big(C(a) < C(b)\big) \lor \big(C(a) = C(b) \land \text{pid}(a) < \text{pid}(b)\big)$$
 
-凭借这个全序关系，Lamport 在 1978 年同一篇论文里给出了分布式互斥锁协议，并在文末顺势种下了整座分布式共识大厦的种子——复制状态机（State Machine Replication, SMR）：任何分布式服务都可以抽象成一个确定性状态机，只要所有副本按照相同的全序依次执行输入命令，它们就会步调一致地到达完全相同的状态 [[1]](https://lamport.azurewebsites.net/pubs/time-clocks.pdf)。不过当时他假设网络不丢包、节点不崩溃；把这套思路放进会宕机、会分区的真实机房里，就是后面 [DIST-04](./04-paxos-origins.md) 到 [DIST-07](./07-raft-in-industry.md) 的 Paxos 与 Raft 史诗了。
+凭借这个全序关系，Lamport 在 1978 年同一篇论文里给出了分布式互斥锁协议，并在文末顺势种下了整座分布式共识大厦的种子——复制状态机（State Machine Replication, SMR）：任何分布式服务都可以抽象成一个确定性状态机，只要所有副本按照相同的全序依次执行输入命令，它们就会步调一致地到达完全相同的状态 [[3]](https://lamport.azurewebsites.net/pubs/time-clocks.pdf)。不过当时他假设网络不丢包、节点不崩溃；把这套思路放进会宕机、会分区的真实机房里，就是后面 [DIST-04](./04-paxos-origins.md) 到 [DIST-07](./07-raft-in-industry.md) 的 Paxos 与 Raft 史诗了。
 
 听起来几乎完美无缺？别急，Lamport 标量时钟藏着两颗足以让粗心工程师踩爆的暗雷。
 
 第一颗暗雷是单向推导陷阱。时钟条件只是一条单行道：$`a \to b`$ 必然推出 $`C(a) < C(b)`$，但反过来，$`C(a) < C(b)`$ 根本推不出 $`a \to b`$。假设节点 C 闷头在本地连续做了两次毫无通信的内部计算，时钟一路跳到 1 和 2；与此同时节点 A 刚发了第一条消息，时钟是 1。你把两条日志摆在一起，看到 `C(A_send) = 1 < C(C_e2) = 2`，如果误以为 `A_send` 导致了 `C_e2` 或者覆盖了 `C_e2`，就犯了把「标量大小」当成「因果先后」的致命错误。在多副本无主键值存储里，这颗雷直接宣判了 Lamport 标量时钟的死刑：当两个客户端并发修改同一个购物车键，分别拿到标量时间戳 1 和 2 时，副本根本看不出它们是并发冲突，只会照着全序规则 `2 > 1` 把第一笔修改静默覆盖掉。
 
-第二颗暗雷叫「反常行为（Anomalous Behavior）」，而且是 Lamport 自己在 1978 年论文里诚实指出来的 [[1]](https://lamport.azurewebsites.net/pubs/time-clocks.pdf)。假如用户在华东节点 A 提交完订单（事件 $`a`$）后，没有通过系统内部消息通知华北，而是直接拿起手机打了一通语音电话告诉在华北的朋友去节点 B 查单（事件 $`b`$）。从现实世界的物理时间看，$`a`$ 铁定发生在 $`b`$ 之前，且存在真实因果；可系统内部根本不知道这通「带外通道（Out-of-Band Channel）」的存在，对逻辑时钟而言 $`a`$ 和 $`b`$ 之间没有任何消息箭头，完全可能算出 $`C(b) < C(a)`$，让系统理直气壮地把结果排在原因前面。要想连带外因果一起管住（即后世所谓的外部一致性 / 线性一致性），光靠逻辑计数已经无能为力，必须把物理时钟的误差界限重新拉回战场——那是 [DIST-02](./02-physical-clocks-hlc.md) 的主线故事。
+第二颗暗雷叫「反常行为（Anomalous Behavior）」，而且是 Lamport 自己在 1978 年论文里诚实指出来的 [[3]](https://lamport.azurewebsites.net/pubs/time-clocks.pdf)。假如用户在华东节点 A 提交完订单（事件 $`a`$）后，没有通过系统内部消息通知华北，而是直接拿起手机打了一通语音电话告诉在华北的朋友去节点 B 查单（事件 $`b`$）。从现实世界的物理时间看，$`a`$ 铁定发生在 $`b`$ 之前，且存在真实因果；可系统内部根本不知道这通「带外通道（Out-of-Band Channel）」的存在，对逻辑时钟而言 $`a`$ 和 $`b`$ 之间没有任何消息箭头，完全可能算出 $`C(b) < C(a)`$，让系统理直气壮地把结果排在原因前面。要想连带外因果一起管住（即后世所谓的外部一致性 / 线性一致性），光靠逻辑计数已经无能为力，必须把物理时钟的误差界限重新拉回战场——那是 [DIST-02](./02-physical-clocks-hlc.md) 的主线故事。
 
 ---
 
@@ -88,7 +88,7 @@ $$a \Rightarrow b \iff \big(C(a) < C(b)\big) \lor \big(C(a) = C(b) \land \text{p
 
 有意思的是，历史在这里出现了学术界与系统界两条几乎平行的发明线。早在 1983 年，UCLA 的 D. Stott Parker Jr. 等人在为 Locus 分布式文件系统解决网络分区后的文件冲突检测问题时，率先发表了版本向量（Version Vectors） [[4]](https://doi.org/10.1109/TSE.1983.236733)。他们为每个文件副本维护一个按站点编号索引的整数向量，每当某站点修改文件就把自己那一维加 1，分区恢复后比对两份副本的版本向量，就能一锤定音地判断是「一方严格领先另一方，直接覆盖」还是「双方独立改过，出现互不兼容的冲突」。
 
-五年后的 1988 年，澳大利亚学者 Colin Fidge（后续于 1991 年在 *IEEE Computer* 系统阐述）[[6]](https://doi.org/10.1109/2.84874) 与德国学者 Friedemann Mattern（论文定稿于 1988 年 10 月研讨会，1989 年正式结集出版）[[5]](https://vs.inf.ethz.ch/publ/papers/VirtTimeGlobStates.pdf) 各自独立提出了面向通用分布式计算的向量时钟（Vector Clocks）。虽然版本向量和向量时钟在数据结构上长得几乎一模一样，但语义上有一处细腻差别，工程文档里经常混为一谈：
+五年后的 1988 年，澳大利亚学者 Colin Fidge（后续于 1991 年在 *IEEE Computer* 系统阐述）[[5]](https://doi.org/10.1109/2.84874) 与德国学者 Friedemann Mattern（论文定稿于 1988 年 10 月研讨会，1989 年正式结集出版）[[6]](https://vs.inf.ethz.ch/publ/papers/VirtTimeGlobStates.pdf) 各自独立提出了面向通用分布式计算的向量时钟（Vector Clocks）。虽然版本向量和向量时钟在数据结构上长得几乎一模一样，但语义上有一处细腻差别，工程文档里经常混为一谈：
 
 - **向量时钟（Vector Clock）**面向通用事件流，进程每发生一次本地事件、发送消息或接收消息，都会推进自己对应的分量，目标是完整刻画分布式执行历史里任意两个事件之间的 Happens-Before 关系（常用于分布式调试、因果广播与全局快照一致切面，见 [DIST-16](./16-snapshots-streaming.md)）。
 - **版本向量（Version Vector）**面向复制数据对象，只有当某个副本真正修改了数据状态时才递增自己的分量，纯只读操作或无关本地计算不推进版本，目标是精准判断多副本状态之间是因果继承还是并发冲突（Sibling）。
@@ -106,7 +106,7 @@ $$\forall k \in \{0, \dots, N-1\}:\quad VC_j[k] \leftarrow \max(VC_j[k], V_m[k])
 - **严格小于（$`u < v`$）**：$`u \le v`$，且至少存在一个维度 $`k`$ 满足 $`u[k] < v[k]`$。
 - **并发（$`u \parallel v`$）**：既不满足 $`u \le v`$，也不满足 $`v \le u`$（即存在维度 $`i`$ 使 $`u[i] > v[i]`$，同时存在维度 $`j`$ 使 $`u[j] < v[j]`$）。
 
-这一升维直接把 Lamport 时钟的单向箭头变成了分布式系统里最漂亮的充要条件（Isomorphism，同构） [[5]](https://vs.inf.ethz.ch/publ/papers/VirtTimeGlobStates.pdf) [[8]](https://doi.org/10.1007/BF02277859)：
+这一升维直接把 Lamport 时钟的单向箭头变成了分布式系统里最漂亮的充要条件（Isomorphism，同构） [[6]](https://vs.inf.ethz.ch/publ/papers/VirtTimeGlobStates.pdf) [[7]](https://doi.org/10.1007/BF02277859)：
 
 $$a \to b \iff VC(a) < VC(b), \qquad a \parallel b \iff VC(a) \parallel VC(b)$$
 
@@ -185,7 +185,7 @@ python3 tools/sim.py lamport
 
 看到向量时钟如此锋利，工程师的第一个本能反应往往是优化：假如集群里有 10,000 个微服务实例或者 1,000 万个移动客户端，难道每发一个 100 字节的小包都要拖着一条 10,000 维甚至千万维的数组尾巴？能不能用布隆过滤器、哈希摘要或者某个巧妙的固定长度编码把向量压成常数大小 $`O(1)`$？
 
-早在 1991 年，法国学者 Bernadette Charron-Bost 就用一篇干脆利落的短论文泼了一盆冷水 [[7]](https://doi.org/10.1016/0020-0190%2891%2990055-M)。她借用偏序集理论里的「维度（Order Dimension）」证明：对于任意由 $`N`$ 个进程组成的分布式系统，总可以构造出一组合法的并发执行历史，其对应的 Happens-Before 偏序集的序维度恰好等于 $`N`$。这直接锁死了一个信息论下界：
+早在 1991 年，法国学者 Bernadette Charron-Bost 就用一篇干脆利落的短论文泼了一盆冷水 [[8]](https://doi.org/10.1016/0020-0190%2891%2990055-M)。她借用偏序集理论里的「维度（Order Dimension）」证明：对于任意由 $`N`$ 个进程组成的分布式系统，总可以构造出一组合法的并发执行历史，其对应的 Happens-Before 偏序集的序维度恰好等于 $`N`$。这直接锁死了一个信息论下界：
 
 $$\text{Dimension}(E, \to) = N \implies \text{无损向量时钟长度} \ge N$$
 
@@ -209,14 +209,14 @@ Dynamo 的业务诉求非常鲜明：在「黑色星期五」流量洪峰或者�
 
 Dynamo 论文里其实已经预见到了向量增长问题，于是引入了一个听起来很务实的补丁——向量时钟截断（Vector Clock Truncation / Pruning） [[9]](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)：给向量里的每一项额外附带一个物理更新时间戳，当列表长度超过阈值（论文给出的默认阈值是 10 项）时，直接把时间戳最老的那一项砍掉。作者在论文里乐观地写了一句：生产中从未观察到截断引发的合并异常，因为购物车总是由少数几个协调节点处理。
 
-然而，后来把 Dynamo 蓝图做成开源数据库 Riak KV 的 Basho 工程团队，以及专门研究因果存储的学术界（Preguiça、Almeida、Baquero 等人），用真实线上踩坑和反例狠狠打破了这个乐观假设 [[10]](https://arxiv.org/abs/1011.5808) [[18]](https://aphyr.com/posts/285-call-me-maybe-riak)。看一个极简反例（【示意】）就能明白截断有多危险：
+然而，后来把 Dynamo 蓝图做成开源数据库 Riak KV 的 Basho 工程团队，以及专门研究因果存储的学术界（Preguiça、Almeida、Baquero 等人），用真实线上踩坑和反例狠狠打破了这个乐观假设 [[10]](https://arxiv.org/abs/1011.5808) [[11]](https://aphyr.com/posts/285-call-me-maybe-riak)。看一个极简反例（【示意】）就能明白截断有多危险：
 
 1. 键 `k` 的历史版本经历了多个节点写入，当前最新值 `v_new` 的版本向量里有 11 项，包含 `(N1, 1)` 且已经因果覆盖了很早以前的旧版本 `v_old = [(N1, 1)]`。
 2. 触发截断阈值（10 项）后，系统把最老的 `(N1, 1)` 从 `v_new` 的向量里删掉了，于是 `v_new` 的向量里不再记录 `N1` 的进度（等价于 `N1` 维度退回 0）。
 3. 此时一台刚从网络分区或慢盘反熵里恢复的落后副本，把手里尘封已久的 `v_old = [(N1, 1)]` 同步了过来。
 4. 节点比对两个向量：`v_new` 的其他维度比 `v_old` 大，但 `N1` 维度 `0 < 1` 反倒比 `v_old` 小。向量时钟瞬间判定 `v_new || v_old`——一个早该入土为安的古老版本，就这么顶着「并发兄弟」的假身份死而复生了。
 
-这就是著名的伪冲突（False Conflict）与旧值复活。更糟的是，如果业务应用没做好兄弟收敛，或者高并发客户端不断在没读最新上下文的情况下重复盲写，同一个键下面会在几分钟内裂变出成百上千个 Sibling，单条 KV 体积膨胀到几十 MB，直接把读请求和序列化 CPU 打挂——业内给这种惨剧起了个形象的名字，叫兄妹爆炸（Sibling Explosion） [[14]](https://docs.riak.com/riak/kv/latest/developing/usage/conflict-resolution/index.html) [[18]](https://aphyr.com/posts/285-call-me-maybe-riak)。
+这就是著名的伪冲突（False Conflict）与旧值复活。更糟的是，如果业务应用没做好兄弟收敛，或者高并发客户端不断在没读最新上下文的情况下重复盲写，同一个键下面会在几分钟内裂变出成百上千个 Sibling，单条 KV 体积膨胀到几十 MB，直接把读请求和序列化 CPU 打挂——业内给这种惨剧起了个形象的名字，叫兄妹爆炸（Sibling Explosion） [[12]](https://docs.riak.com/riak/kv/latest/developing/usage/conflict-resolution/index.html) [[11]](https://aphyr.com/posts/285-call-me-maybe-riak)。
 
 ### 第二只怪兽：直接改成按服务器 ID 记账，竟然会静默吞掉并发写
 
@@ -238,9 +238,9 @@ Dynamo 论文里其实已经预见到了向量增长问题，于是引入了一�
 
 ### Riak DVV：把「看过的历史」与「本次写入身份」拆成两半
 
-DVV 的核心洞察其实非常朴素，看一眼就会拍案叫绝 [[10]](https://arxiv.org/abs/1011.5808) [[11]](https://doi.org/10.1007/978-3-662-43352-2_6)：传统版本向量之所以会在同副本并发写时撞车，是因为它把两件不同的事混在同一个向量里表达了——一件是「这次写入之前，客户端已经见过哪些历史版本（Causal Context）」，另一件是「这次写入自己在全球独一无二的出生编号（Dot）」。
+DVV 的核心洞察其实非常朴素，看一眼就会拍案叫绝 [[10]](https://arxiv.org/abs/1011.5808) [[13]](https://doi.org/10.1007/978-3-662-43352-2_6)：传统版本向量之所以会在同副本并发写时撞车，是因为它把两件不同的事混在同一个向量里表达了——一件是「这次写入之前，客户端已经见过哪些历史版本（Causal Context）」，另一件是「这次写入自己在全球独一无二的出生编号（Dot）」。
 
-DVV 干脆把它们彻底拆开。一个对象在存储副本上不再只存一条笼统的版本向量，而是存成一个 DVVSet，包含两部分 [[11]](https://doi.org/10.1007/978-3-662-43352-2_6) [[15]](https://github.com/ricardobcl/Dotted-Version-Vectors)：
+DVV 干脆把它们彻底拆开。一个对象在存储副本上不再只存一条笼统的版本向量，而是存成一个 DVVSet，包含两部分 [[13]](https://doi.org/10.1007/978-3-662-43352-2_6) [[14]](https://github.com/ricardobcl/Dotted-Version-Vectors)：
 
 - **因果上下文（Causal Context / Version Vector）**：记录当前已知的连续历史水位，键严格限定为存储副本 ID，例如 `[(S1, 2), (S2, 1)]` 表示该副本已经吸收了 `S1` 的第 1、2 号写入和 `S2` 的第 1 号写入。
 - **单点写入标识（Dot）**：每笔新写入抵达协调副本 $`S_i`$ 时，$`S_i`$ 查出当前关于自己维度的最大序号 $`n`$（取本地上下文与现有所有 Dot 中 $`S_i`$ 的最大值），为这笔写入签发一个唯一的单点事件对 $`(S_i, n + 1)`$，称之为 Dot；同时这笔写入还记着客户端提交时带回来的旧上下文 $`C_{\text{client}}`$，代表它究竟覆盖了哪些老版本，而没有覆盖哪些并发版本。
@@ -257,13 +257,13 @@ DVV 干脆把它们彻底拆开。一个对象在存储副本上不再只存一�
    - 共享因果上下文摘要：`[(S1, 4)]`（连续覆盖 1..4，不再存在空洞）。
 4. 下一次客户端读取 `cart` 时，Riak 返回两个 Sibling `{"Book", "Pen"}` 以及汇总上下文 `ctx = [(S1, 4)]`。应用层（或内置 CRDT）把它们合并成 `{"Book", "Pen"}`，带着 `ctx = [(S1, 4)]` 写回 `S1`。`S1` 签发 `(S1, 5)`，检查发现 `(S1, 3)` 和 `(S1, 4)` 都已落入 `[(S1, 4)]` 之中，于是同时淘汰两个旧兄弟，干净利落地收敛回单一版本。
 
-回头再看一眼空间复杂度：无论前端挂载了十万还是十亿个移动客户端，DVV 的向量键永远只有负责该键的那几个存储节点 ID（例如 3 到 5 个）[[13]](https://docs.riak.com/riak/kv/latest/learn/concepts/causal-context/index.html)。它既彻底消除了按客户端 ID 记账导致的元数据爆炸和截断伪冲突，又堵死了纯服务器 ID 版本向量在同协调者并发写下的静默覆盖漏洞。Riak KV 2.0 正式将 `dvv_enabled` 设为推荐默认值（配合开源 Erlang 库 `ricardobcl/Dotted-Version-Vectors`），成为教科书级理论反哺工业存储的典范 [[13]](https://docs.riak.com/riak/kv/latest/learn/concepts/causal-context/index.html) [[15]](https://github.com/ricardobcl/Dotted-Version-Vectors)。
+回头再看一眼空间复杂度：无论前端挂载了十万还是十亿个移动客户端，DVV 的向量键永远只有负责该键的那几个存储节点 ID（例如 3 到 5 个）[[15]](https://docs.riak.com/riak/kv/latest/learn/concepts/causal-context/index.html)。它既彻底消除了按客户端 ID 记账导致的元数据爆炸和截断伪冲突，又堵死了纯服务器 ID 版本向量在同协调者并发写下的静默覆盖漏洞。Riak KV 2.0 正式将 `dvv_enabled` 设为推荐默认值（配合开源 Erlang 库 `ricardobcl/Dotted-Version-Vectors`），成为教科书级理论反哺工业存储的典范 [[15]](https://docs.riak.com/riak/kv/latest/learn/concepts/causal-context/index.html) [[14]](https://github.com/ricardobcl/Dotted-Version-Vectors)。
 
 ### 区间树时钟（ITC）：没有中心 ID 分配器时怎么动态裂变？
 
 不过，DVV 依然隐含了一个前提：参与记账的存储节点集合虽然比客户端小得多，但每个存储节点需要有一个全局唯一的 `server_id`。如果你要构建的是一套彻底去中心化、节点随时可以离线分叉又随时可能合并销毁的 P2P 协作系统或边缘离线网络，谁来给每个新冒出来的参与者颁发全局唯一的 ID？
 
-2008 年，同一批葡萄牙学者（Almeida、Baquero、Fonte）在 OPODIS 上发表了极具数学美感的区间树时钟（Interval Tree Clocks, ITC） [[12]](https://doi.org/10.1007/978-3-540-92221-6_18)。ITC 彻底抛弃了全局唯一节点编号，改用定义在实数区间 $`[0, 1]`$ 上的一对二叉树 `Stamp = (id, event)` 来编码身份与因果进度：
+2008 年，同一批葡萄牙学者（Almeida、Baquero、Fonte）在 OPODIS 上发表了极具数学美感的区间树时钟（Interval Tree Clocks, ITC） [[16]](https://doi.org/10.1007/978-3-540-92221-6_18)。ITC 彻底抛弃了全局唯一节点编号，改用定义在实数区间 $`[0, 1]`$ 上的一对二叉树 `Stamp = (id, event)` 来编码身份与因果进度：
 
 - **身份树 `id`**：把单位区间 $`[0, 1]`$ 递归对半分，用 1 代表「本节点拥有这一段区间的所有权」，用 0 代表「不拥有」。初始创世节点拥有整段区间 `id = 1`。
 - **事件树 `event`**：记录整个区间上各个子区间已经推进到的逻辑高度（一个阶梯函数）。
@@ -289,33 +289,33 @@ ITC 在理论上非常惊艳：它没有违反 Charron-Bost 的 $`\Omega(N)`$ �
 | 系统 / 实现 | 定序元数据结构 | 并发冲突检测 | 元数据与通信开销 | 物理时钟敏感度 | 典型生产代价与公开缺陷 |
 |---|---|---|---|---|---|
 | **Amazon Dynamo (2007)** [[9]](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf) | `[(id, counter)]` 向量列表 + 物理淘汰时间戳 | 截断前可精确判别；截断后会出现伪冲突 | 随写入者线性增长，默认超 10 项触发 Pruning | 定序不依赖墙钟，但淘汰最旧项依赖墙钟 | 客户端 ID 写入导致向量膨胀；截断破坏传递性诱发旧值复活 |
-| **Riak KV (DVV / DVVSet)** [[13]](https://docs.riak.com/riak/kv/latest/learn/concepts/causal-context/index.html) [[15]](https://github.com/ricardobcl/Dotted-Version-Vectors) | 共享因果上下文向量 + 每值单点 `Dot(server_id, n)` | 100% 精准区分因果覆盖与真并发，支持同副本并发写 | $`O(\text{副本数})`$（典型 3–5 项），写前须携带读出上下文 | 完全免疫物理墙钟跳变与 NTP 漂移 | 需应用层或 CRDT 合并 Sibling；盲写不带上下文会触发兄妹爆炸 |
-| **Apache Cassandra** [[16]](https://cassandra.apache.org/doc/latest/cassandra/architecture/guarantees.html) | 单列 64 位微秒物理时间戳（客户端或协调者签发） | 无冲突检测，按时间戳取大值直接覆盖，相等按值字典序决胜 | $`O(1)`$（每列 8 字节），无需读出上下文即可盲写 | 极高：钟偏或回拨导致后发写被先发写静默吞噬 | Jepsen 实测复现 LWW 静默丢写；墓碑删除与写入时间戳相撞亦会丢失数据 |
-| **CockroachDB (HLC)** [[20]](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer) | 混合逻辑时钟 `(physical_ms, logical)` + `max_offset` | 配合 MVCC 与写意图表检测事务冲突，输出全局全序 | $`O(1)`$ 定长时间戳，RPC 捎带 HLC 自动推进 | 中等：须严控 NTP/PTP 偏差，超 `max_offset` 节点主动下线 | 读请求命中不确定窗口触发 Read Restart 重试，放大跨区尾延迟 |
+| **Riak KV (DVV / DVVSet)** [[15]](https://docs.riak.com/riak/kv/latest/learn/concepts/causal-context/index.html) [[14]](https://github.com/ricardobcl/Dotted-Version-Vectors) | 共享因果上下文向量 + 每值单点 `Dot(server_id, n)` | 100% 精准区分因果覆盖与真并发，支持同副本并发写 | $`O(\text{副本数})`$（典型 3–5 项），写前须携带读出上下文 | 完全免疫物理墙钟跳变与 NTP 漂移 | 需应用层或 CRDT 合并 Sibling；盲写不带上下文会触发兄妹爆炸 |
+| **Apache Cassandra** [[17]](https://cassandra.apache.org/doc/latest/cassandra/architecture/guarantees.html) | 单列 64 位微秒物理时间戳（客户端或协调者签发） | 无冲突检测，按时间戳取大值直接覆盖，相等按值字典序决胜 | $`O(1)`$（每列 8 字节），无需读出上下文即可盲写 | 极高：钟偏或回拨导致后发写被先发写静默吞噬 | Jepsen 实测复现 LWW 静默丢写；墓碑删除与写入时间戳相撞亦会丢失数据 |
+| **CockroachDB (HLC)** [[18]](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer) | 混合逻辑时钟 `(physical_ms, logical)` + `max_offset` | 配合 MVCC 与写意图表检测事务冲突，输出全局全序 | $`O(1)`$ 定长时间戳，RPC 捎带 HLC 自动推进 | 中等：须严控 NTP/PTP 偏差，超 `max_offset` 节点主动下线 | 读请求命中不确定窗口触发 Read Restart 重试，放大跨区尾延迟 |
 | **TiDB (PD TSO)** [[19]](https://docs.pingcap.com/tidb/stable/tso) | 64 位单调整数（高 46 bit 物理毫秒 + 低 18 bit 逻辑计数） | 配合 Percolator 2PC 与 MVCC 提供全局严格全序 | $`O(1)`$ 8 字节；每次事务开始/提交批量向 PD Leader 发 1 次 RPC | 极低：单 PD Leader 授时，切主靠 etcd 持久化时间窗口保单调 | 跨地域部署时远端事务申请全局 TSO 承受跨城 RTT（需 Local TSO 缓解） |
-| **Git (Merkle DAG)** [[21]](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects) | Commit 对象内嵌父提交 SHA-1/SHA-256 内容哈希 | 完整保留任意拓扑分叉与合并，100% 精准识别并发分支 | 历史线性增长，依赖 Packfile 增量压缩与浅克隆传输 | 完全免疫：Commit 时间仅作展示，不参与祖先拓扑计算 | 必须显式 Merge / Rebase 解决文本冲突，不适合高频毫秒自动覆盖 KV |
+| **Git (Merkle DAG)** [[20]](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects) | Commit 对象内嵌父提交 SHA-1/SHA-256 内容哈希 | 完整保留任意拓扑分叉与合并，100% 精准识别并发分支 | 历史线性增长，依赖 Packfile 增量压缩与浅克隆传输 | 完全免疫：Commit 时间仅作展示，不参与祖先拓扑计算 | 必须显式 Merge / Rebase 解决文本冲突，不适合高频毫秒自动覆盖 KV |
 
 ### 1. Riak KV 与 `dvvset`：忠实于偏序的代价与保护机制
 
-Riak KV 早期直接照搬了 Amazon Dynamo 的向量时钟设计，并且经历了几乎所有真实世界能想到的苦头。在 2013 年的 Jepsen 评测（【公开事故】/ 第三方形式化故障注入审计）中 [[18]](https://aphyr.com/posts/285-call-me-maybe-riak)，Kyle Kingsbury 对 Riak 在网络分区下的默认配置与冲突模式进行了高强度压测：如果用户贪图省事关闭了 `allow_mult`（实质退化为按时间戳 LWW 丢弃冲突），网络分区恢复后高达数成比例的已确认写入会悄无声息地人间蒸发；而开启 `allow_mult` 后，早期基于普通向量时钟与客户端 `X-Riak-ClientId` 的实现，一旦客户端忘记传上下文或遭遇高并发重复写，又很容易触发兄妹爆炸。
+Riak KV 早期直接照搬了 Amazon Dynamo 的向量时钟设计，并且经历了几乎所有真实世界能想到的苦头。在 2013 年的 Jepsen 评测（【公开事故】/ 第三方形式化故障注入审计）中 [[11]](https://aphyr.com/posts/285-call-me-maybe-riak)，Kyle Kingsbury 对 Riak 在网络分区下的默认配置与冲突模式进行了高强度压测：如果用户贪图省事关闭了 `allow_mult`（实质退化为按时间戳 LWW 丢弃冲突），网络分区恢复后高达数成比例的已确认写入会悄无声息地人间蒸发；而开启 `allow_mult` 后，早期基于普通向量时钟与客户端 `X-Riak-ClientId` 的实现，一旦客户端忘记传上下文或遭遇高并发重复写，又很容易触发兄妹爆炸。
 
-为了从根上治本，Riak 2.0 全面引入了基于 `ricardobcl/Dotted-Version-Vectors` 的 `dvvset` 引擎 [[13]](https://docs.riak.com/riak/kv/latest/learn/concepts/causal-context/index.html) [[15]](https://github.com/ricardobcl/Dotted-Version-Vectors)，并把配套工程约束写进了官方文档的铁律里 [[14]](https://docs.riak.com/riak/kv/latest/developing/usage/conflict-resolution/index.html)：
+为了从根上治本，Riak 2.0 全面引入了基于 `ricardobcl/Dotted-Version-Vectors` 的 `dvvset` 引擎 [[15]](https://docs.riak.com/riak/kv/latest/learn/concepts/causal-context/index.html) [[14]](https://github.com/ricardobcl/Dotted-Version-Vectors)，并把配套工程约束写进了官方文档的铁律里 [[12]](https://docs.riak.com/riak/kv/latest/developing/usage/conflict-resolution/index.html)：
 
 - 写前必读上下文（Read-before-Write）：客户端更新已有键时必须回传上次读到的 `vclock` / `causal_context` 令牌，否则协调节点只能视这次写入为「没见过任何历史」的全新并发分支，强行长出一个新 Sibling；
 - 强制收敛手段：要么在应用层实现确定性的合并函数（如购物车取并集），要么直接使用 Riak 2.0 内置的数据类型（Riak Data Types，本质是状态型 CRDT，如 Counter、Set、Map，见 [DIST-11](./11-consistency-models-crdt.md)），同时配置 `max_siblings` 告警和硬上限，防止失控的业务代码把单个键撑成几百 MB 的巨无霸。
 
 ### 2. Apache Cassandra 的 LWW：把赌注押在石英晶振上的极简美学
 
-与 Riak 的「宁可麻烦应用合并，绝不悄悄吞数据」截然相反，Apache Cassandra 从设计基因里就走上了另一条极端务实的道路：彻底放弃向量时钟与兄弟版本，每个单元格（Column Cell）只附带一个 64 位微秒级物理时间戳，副本合并和读修复（Read Repair）全部遵循最后写入胜出（Last-Write-Wins, LWW） [[16]](https://cassandra.apache.org/doc/latest/cassandra/architecture/guarantees.html)。如果两条并发写入不巧碰上了完全相同的微秒时间戳，Cassandra 甚至不做任何因果追问，直接按字节序（Lexicographical Order）挑出数值更大的那个字节串胜出——哪怕它是一条把数据抹掉的墓碑（Tombstone，在时间戳相同时墓碑优先胜出，防止已删数据复活）。
+与 Riak 的「宁可麻烦应用合并，绝不悄悄吞数据」截然相反，Apache Cassandra 从设计基因里就走上了另一条极端务实的道路：彻底放弃向量时钟与兄弟版本，每个单元格（Column Cell）只附带一个 64 位微秒级物理时间戳，副本合并和读修复（Read Repair）全部遵循最后写入胜出（Last-Write-Wins, LWW） [[17]](https://cassandra.apache.org/doc/latest/cassandra/architecture/guarantees.html)。如果两条并发写入不巧碰上了完全相同的微秒时间戳，Cassandra 甚至不做任何因果追问，直接按字节序（Lexicographical Order）挑出数值更大的那个字节串胜出——哪怕它是一条把数据抹掉的墓碑（Tombstone，在时间戳相同时墓碑优先胜出，防止已删数据复活）。
 
 这种设计给 Cassandra 换来了惊人的工程红利：写路径彻底不需要先读旧上下文（盲写即追加进 CommitLog 和 Memtable），单列元数据恒定只有 8 字节，客户端永远只拿到唯一结果，没有 Sibling 爆炸的烦恼。
 
-可代价同样血淋淋。在 Jepsen 对 Cassandra 的经典剖析（【公开事故】/ 第三方故障注入审计）中 [[17]](https://aphyr.com/posts/294-call-me-maybe-cassandra)，Kingsbury 直接戳破了 LWW 的软肋：
+可代价同样血淋淋。在 Jepsen 对 Cassandra 的经典剖析（【公开事故】/ 第三方故障注入审计）中 [[21]](https://aphyr.com/posts/294-call-me-maybe-cassandra)，Kingsbury 直接戳破了 LWW 的软肋：
 
 - **钟偏静默丢写**：哪怕所有写入都走 `QUORUM` 强读写，只要两个客户端（或两个协调节点）之间的物理时钟存在哪怕几毫秒的偏差，时钟较慢节点发出的「因果上更晚」的更新就会因为时间戳数值偏小而被静默丢弃，而且客户端收到的照样是 HTTP 200 / 成功 ACK；
 - **同微秒碰撞与删除陷阱**：高并发写入或批量导入撞在同一微秒时，按字典序决胜完全破坏业务语义；更隐蔽的是，如果客户端 A 删除了一行（写入墓碑，时间戳 `t`），客户端 B 随后在本地时钟偏慢的节点上重新插入同一行（时间戳 `t - 1`），新插入的数据会在后台 Compaction 时被老墓碑无声抹平。
 
-Cassandra 官方后来也坦诚承认了纯 LWW 的边界 [[16]](https://cassandra.apache.org/doc/latest/cassandra/architecture/guarantees.html)：如果你真的需要防并发覆盖（比如用户注册抢占唯一用户名），不要指望普通 LWW，而必须开启轻量级事务（Lightweight Transactions, LWT，底层走 Paxos 共识，见 [DIST-04](./04-paxos-origins.md)），用多轮网络往返换回强一致。
+Cassandra 官方后来也坦诚承认了纯 LWW 的边界 [[17]](https://cassandra.apache.org/doc/latest/cassandra/architecture/guarantees.html)：如果你真的需要防并发覆盖（比如用户注册抢占唯一用户名），不要指望普通 LWW，而必须开启轻量级事务（Lightweight Transactions, LWT，底层走 Paxos 共识，见 [DIST-04](./04-paxos-origins.md)），用多轮网络往返换回强一致。
 
 ### 3. TiDB PD TSO 与 CockroachDB HLC：分布式 SQL 为什么集体抛弃了向量时钟？
 
@@ -326,13 +326,13 @@ Cassandra 官方后来也坦诚承认了纯 LWW 的边界 [[16]](https://cassand
 为了拿到这把全局全序的尺子，TiDB 与 CockroachDB 各自走出了一条极具代表性的工业路线：
 
 - **TiDB 的中心化授时派（PD TSO）**：TiDB 干脆把授时权收拢到 Placement Driver（PD）集群的单一 Leader 手里 [[19]](https://docs.pingcap.com/tidb/stable/tso)。PD Leader 对外签发的每一个 TSO（Timestamp Oracle）都是一个紧凑的 64 位无符号整数：高 46 位是自 1970 年以来的物理毫秒数，低 18 位是单调递增的逻辑计数器。每毫秒内单台 PD Leader 可以无阻塞地批发出高达 $`2^{18} = 262{,}144`$ 个严格递增的逻辑时间戳，即便遇到宿主机 NTP 时钟倒退，PD 也会锁住高 46 位物理部分不变，只靠推进低 18 位逻辑计数守住绝对单调性；而在 PD 切主时，它通过提前向 etcd 持久化一个未来几秒的安全时间窗口（例如提前申请 3 秒的物理时间上限），确保新当选的 PD Leader 一定从旧主窗口之后继续发号，彻底杜绝切主时钟回退 [[19]](https://docs.pingcap.com/tidb/stable/tso)。TiDB 为此付出的代价是每个事务获取 `start_ts` 和 `commit_ts` 需要向 PD 发起局域网批处理 RPC（同机房往往低于 1 ms，但在跨洲多活场景下跨城 RTT 会成为显著开销，因此后续又演化出 Local TSO 供单地域事务使用）。
-- **CockroachDB 的去中心化混合时钟派（HLC）**：CockroachDB 不想在架构里放任何中心授时单点，于是采用物理时间与 Lamport 逻辑计数器融合的混合逻辑时钟（Hybrid Logical Clock, HLC） [[20]](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer)。每个节点维护 `(physical, logical)` 二元组，跨节点通信时像 Lamport 时钟一样捎带 HLC 并取最大推进，从而在去中心化前提下保住因果偏序；同时利用集群配置的最大容忍钟偏 `max_offset`（经典默认 500 ms，云上调优常压至 250 ms 或更低），在读事务遇到时间戳落在 `(read_ts, read_ts + max_offset]` 不确定区间内的并发版本时，触发一次 Read Restart 把读时间戳推高重试，从而保证外部一致的读视图。关于 HLC 的数学性质与不确定窗口重试率，我们将在下一章 [DIST-02](./02-physical-clocks-hlc.md) 用专门的仿真 `sim.py hlc` 做定量拆解。
+- **CockroachDB 的去中心化混合时钟派（HLC）**：CockroachDB 不想在架构里放任何中心授时单点，于是采用物理时间与 Lamport 逻辑计数器融合的混合逻辑时钟（Hybrid Logical Clock, HLC） [[18]](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer)。每个节点维护 `(physical, logical)` 二元组，跨节点通信时像 Lamport 时钟一样捎带 HLC 并取最大推进，从而在去中心化前提下保住因果偏序；同时利用集群配置的最大容忍钟偏 `max_offset`（经典默认 500 ms，云上调优常压至 250 ms 或更低），在读事务遇到时间戳落在 `(read_ts, read_ts + max_offset]` 不确定区间内的并发版本时，触发一次 Read Restart 把读时间戳推高重试，从而保证外部一致的读视图。关于 HLC 的数学性质与不确定窗口重试率，我们将在下一章 [DIST-02](./02-physical-clocks-hlc.md) 用专门的仿真 `sim.py hlc` 做定量拆解。
 
 ### 4. Git Merkle DAG：干脆不要时钟的终极因果结构
 
-最后看一个所有工程师天天都在敲、却很少意识到它就是一座活生生的分布式因果引擎的系统——Git [[21]](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects)。
+最后看一个所有工程师天天都在敲、却很少意识到它就是一座活生生的分布式因果引擎的系统——Git [[20]](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects)。
 
-Git 的每一个 Commit 对象在底层长什么样？里面除了指向文件树快照的 `tree` 哈希和作者信息之外，最关键的字段是零个、一个或多个 `parent` 指针，直接填着父提交的 SHA-1（或 SHA-256）内容哈希 [[21]](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects)。这意味着 Git 根本不靠任何物理时钟，也不靠固定维度的整数向量去猜测因果关系——它直接用不可篡改的内容哈希指针，把整部代码演进史织成了一张显式的有向无环图（Merkle DAG）。
+Git 的每一个 Commit 对象在底层长什么样？里面除了指向文件树快照的 `tree` 哈希和作者信息之外，最关键的字段是零个、一个或多个 `parent` 指针，直接填着父提交的 SHA-1（或 SHA-256）内容哈希 [[20]](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects)。这意味着 Git 根本不靠任何物理时钟，也不靠固定维度的整数向量去猜测因果关系——它直接用不可篡改的内容哈希指针，把整部代码演进史织成了一张显式的有向无环图（Merkle DAG）。
 
 在这个图里，Happens-Before 关系变成了一个纯图论判断：提交 $`a \to b`$ 当且仅当在有向图里从 $`b`$ 沿着 `parent` 指针逆向追溯能够走到 $`a`$。哪怕某位同事把笔记本电脑的系统日期错调到了 1999 年并敲下了 `git commit`，他推送的提交依然因为明确指向了共同祖先 `c1` 而与另一位同事的提交 `c3` 构成精确的并发分叉；执行 `git merge` 时生成的新提交 `c4` 同时写下两个父哈希 `[c2, c3]`，在因果图里亲手把两条平行宇宙重新拧成一股。
 
@@ -369,47 +369,47 @@ Git 的每一个 Commit 对象在底层长什么样？里面除了指向文件�
 
 ## 参考文献
 
-[1] Leslie Lamport, Time, Clocks, and the Ordering of Events in a Distributed System, Communications of the ACM 21(7):558–565, 1978 [https://lamport.azurewebsites.net/pubs/time-clocks.pdf](https://lamport.azurewebsites.net/pubs/time-clocks.pdf)
+[1] Paul R. Johnson, Robert H. Thomas, The Maintenance of Duplicate Databases, RFC 677, January 1975 [https://datatracker.ietf.org/doc/html/rfc677](https://datatracker.ietf.org/doc/html/rfc677)
 
 [2] Leslie Lamport, The Writings of Leslie Lamport — Historical Commentary on Time, Clocks, and the Ordering of Events [https://lamport.azurewebsites.net/pubs/pubs.html#time-clocks](https://lamport.azurewebsites.net/pubs/pubs.html#time-clocks)
 
-[3] Paul R. Johnson, Robert H. Thomas, The Maintenance of Duplicate Databases, RFC 677, January 1975 [https://datatracker.ietf.org/doc/html/rfc677](https://datatracker.ietf.org/doc/html/rfc677)
+[3] Leslie Lamport, Time, Clocks, and the Ordering of Events in a Distributed System, Communications of the ACM 21(7):558–565, 1978 [https://lamport.azurewebsites.net/pubs/time-clocks.pdf](https://lamport.azurewebsites.net/pubs/time-clocks.pdf)
 
 [4] D. Stott Parker Jr., Gerald J. Popek, Gerard Rudisin, Allen Stoughton, Bruce J. Walker, Evelyn Walton, Johanna M. Chow, David Edwards, Stephen Kiser, Charles Kline, Detection of Mutual Inconsistency in Distributed Systems, IEEE Transactions on Software Engineering SE-9(3):240–247, 1983 [https://doi.org/10.1109/TSE.1983.236733](https://doi.org/10.1109/TSE.1983.236733)
 
-[5] Friedemann Mattern, Virtual Time and Global States of Distributed Systems, Parallel and Distributed Algorithms, 1989 [https://vs.inf.ethz.ch/publ/papers/VirtTimeGlobStates.pdf](https://vs.inf.ethz.ch/publ/papers/VirtTimeGlobStates.pdf)
+[5] Colin J. Fidge, Logical Time in Distributed Computing Systems, IEEE Computer 24(8):28–33, 1991 [https://doi.org/10.1109/2.84874](https://doi.org/10.1109/2.84874)
 
-[6] Colin J. Fidge, Logical Time in Distributed Computing Systems, IEEE Computer 24(8):28–33, 1991 [https://doi.org/10.1109/2.84874](https://doi.org/10.1109/2.84874)
+[6] Friedemann Mattern, Virtual Time and Global States of Distributed Systems, Parallel and Distributed Algorithms, 1989 [https://vs.inf.ethz.ch/publ/papers/VirtTimeGlobStates.pdf](https://vs.inf.ethz.ch/publ/papers/VirtTimeGlobStates.pdf)
 
-[7] Bernadette Charron-Bost, Concerning the Size of Logical Clocks in Distributed Systems, Information Processing Letters 39(1):11–16, 1991 [https://doi.org/10.1016/0020-0190%2891%2990055-M](https://doi.org/10.1016/0020-0190%2891%2990055-M)
+[7] Reinhard Schwarz, Friedemann Mattern, Detecting Causal Relationships in Distributed Computations: In Search of the Holy Grail, Distributed Computing 7(3):149–174, 1994 [https://doi.org/10.1007/BF02277859](https://doi.org/10.1007/BF02277859)
 
-[8] Reinhard Schwarz, Friedemann Mattern, Detecting Causal Relationships in Distributed Computations: In Search of the Holy Grail, Distributed Computing 7(3):149–174, 1994 [https://doi.org/10.1007/BF02277859](https://doi.org/10.1007/BF02277859)
+[8] Bernadette Charron-Bost, Concerning the Size of Logical Clocks in Distributed Systems, Information Processing Letters 39(1):11–16, 1991 [https://doi.org/10.1016/0020-0190%2891%2990055-M](https://doi.org/10.1016/0020-0190%2891%2990055-M)
 
 [9] Giuseppe DeCandia, Deniz Hastorun, Madan Jampani, Gunavardhan Kakulapati, Avinash Lakshman, Alex Pilchin, Swaminathan Sivasubramanian, Peter Vosshall, Werner Vogels, Dynamo: Amazon's Highly Available Key-value Store, SOSP 2007 [https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)
 
 [10] Nuno Preguiça, Carlos Baquero, Paulo Sérgio Almeida, Victor Fonte, Ricardo Gonçalves, Dotted Version Vectors: Logical Clocks for Optimistic Replication, arXiv:1011.5808, 2010 [https://arxiv.org/abs/1011.5808](https://arxiv.org/abs/1011.5808)
 
-[11] Ricardo Gonçalves, Paulo Sérgio Almeida, Carlos Baquero, Victor Fonte, Scalable and Accurate Causality Tracking for Eventually Consistent Stores, DAIS 2014 [https://doi.org/10.1007/978-3-662-43352-2_6](https://doi.org/10.1007/978-3-662-43352-2_6)
+[11] Kyle Kingsbury (Jepsen), Call me maybe: Riak [https://aphyr.com/posts/285-call-me-maybe-riak](https://aphyr.com/posts/285-call-me-maybe-riak)
 
-[12] Paulo Sérgio Almeida, Carlos Baquero, Victor Fonte, Interval Tree Clocks: A Logical Clock for Dynamic Systems, OPODIS 2008 [https://doi.org/10.1007/978-3-540-92221-6_18](https://doi.org/10.1007/978-3-540-92221-6_18)
+[12] Riak KV Documentation, Conflict Resolution and Siblings [https://docs.riak.com/riak/kv/latest/developing/usage/conflict-resolution/index.html](https://docs.riak.com/riak/kv/latest/developing/usage/conflict-resolution/index.html)
 
-[13] Riak KV Documentation, Causal Context: Vector Clocks and Dotted Version Vectors [https://docs.riak.com/riak/kv/latest/learn/concepts/causal-context/index.html](https://docs.riak.com/riak/kv/latest/learn/concepts/causal-context/index.html)
+[13] Ricardo Gonçalves, Paulo Sérgio Almeida, Carlos Baquero, Victor Fonte, Scalable and Accurate Causality Tracking for Eventually Consistent Stores, DAIS 2014 [https://doi.org/10.1007/978-3-662-43352-2_6](https://doi.org/10.1007/978-3-662-43352-2_6)
 
-[14] Riak KV Documentation, Conflict Resolution and Siblings [https://docs.riak.com/riak/kv/latest/developing/usage/conflict-resolution/index.html](https://docs.riak.com/riak/kv/latest/developing/usage/conflict-resolution/index.html)
+[14] Ricardo Gonçalves, ricardobcl/Dotted-Version-Vectors: Erlang Implementation of Dotted Version Vector Sets [https://github.com/ricardobcl/Dotted-Version-Vectors](https://github.com/ricardobcl/Dotted-Version-Vectors)
 
-[15] Ricardo Gonçalves, ricardobcl/Dotted-Version-Vectors: Erlang Implementation of Dotted Version Vector Sets [https://github.com/ricardobcl/Dotted-Version-Vectors](https://github.com/ricardobcl/Dotted-Version-Vectors)
+[15] Riak KV Documentation, Causal Context: Vector Clocks and Dotted Version Vectors [https://docs.riak.com/riak/kv/latest/learn/concepts/causal-context/index.html](https://docs.riak.com/riak/kv/latest/learn/concepts/causal-context/index.html)
 
-[16] Apache Cassandra Documentation, Guarantees and Last-Write-Wins Semantics [https://cassandra.apache.org/doc/latest/cassandra/architecture/guarantees.html](https://cassandra.apache.org/doc/latest/cassandra/architecture/guarantees.html)
+[16] Paulo Sérgio Almeida, Carlos Baquero, Victor Fonte, Interval Tree Clocks: A Logical Clock for Dynamic Systems, OPODIS 2008 [https://doi.org/10.1007/978-3-540-92221-6_18](https://doi.org/10.1007/978-3-540-92221-6_18)
 
-[17] Kyle Kingsbury (Jepsen), Call me maybe: Cassandra [https://aphyr.com/posts/294-call-me-maybe-cassandra](https://aphyr.com/posts/294-call-me-maybe-cassandra)
+[17] Apache Cassandra Documentation, Guarantees and Last-Write-Wins Semantics [https://cassandra.apache.org/doc/latest/cassandra/architecture/guarantees.html](https://cassandra.apache.org/doc/latest/cassandra/architecture/guarantees.html)
 
-[18] Kyle Kingsbury (Jepsen), Call me maybe: Riak [https://aphyr.com/posts/285-call-me-maybe-riak](https://aphyr.com/posts/285-call-me-maybe-riak)
+[18] CockroachDB Documentation, Architecture: Transaction Layer [https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer)
 
 [19] PingCAP Documentation, TimeStamp Oracle (TSO) in TiDB [https://docs.pingcap.com/tidb/stable/tso](https://docs.pingcap.com/tidb/stable/tso)
 
-[20] CockroachDB Documentation, Architecture: Transaction Layer [https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer)
+[20] Scott Chacon, Ben Straub, Pro Git — Git Internals: Git Objects [https://git-scm.com/book/en/v2/Git-Internals-Git-Objects](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects)
 
-[21] Scott Chacon, Ben Straub, Pro Git — Git Internals: Git Objects [https://git-scm.com/book/en/v2/Git-Internals-Git-Objects](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects)
+[21] Kyle Kingsbury (Jepsen), Call me maybe: Cassandra [https://aphyr.com/posts/294-call-me-maybe-cassandra](https://aphyr.com/posts/294-call-me-maybe-cassandra)
 
 ---
 

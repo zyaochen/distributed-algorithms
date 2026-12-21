@@ -233,19 +233,19 @@ $$(N - f) + (N - f) - N \ge f + 1 \implies N \ge 3f + 1$$
 
 etcd（Kubernetes 的大脑）与 Google Chubby（GFS、Bigtable 的锁服务鼻祖）是整个分布式世界里对「一致性绝不妥协」执行得最彻底的物种。它们服务的对象绝非丢几条也无伤大雅的日志流，而直接关乎分布式锁、主节点选举租约与集群路由表——只要出现哪怕一秒钟的脑裂双主，下游成百上千个存储节点就会同时往同一块磁盘扇区覆写数据，造成灾难性的数据损坏。
 
-因此，两者在 PACELC 坐标上死死钉在 PC/EC。在 etcd 里，每一次写操作与默认线性读（`Serializable=false`）都必须经过 Raft 多数派确认：写入必须将日志持久化到超过半数节点的 WAL；线性读则通过 `ReadIndex` 走一轮 1 RTT 多数派心跳核验（不依赖任何物理时钟假设，详见 DIST-06），只要节点落入少数派分区，读写立刻拒绝超时，绝不吐出一字节陈旧状态[[20]](https://etcd.io/docs/v3.5/learning/api_guarantees/)。不过即便严守 PC/EC，etcd 依然留了一道显式的逃生阀——客户端可以在读请求里显式传参 `Serializable=true`，主动把读路径降级成 EL（直读本地状态机，换取极低延迟，代价是可能读到滞后视图），把决定权透明地交还给调用方。
+因此，两者在 PACELC 坐标上死死钉在 PC/EC。在 etcd 里，每一次写操作与默认线性读（`Serializable=false`）都必须经过 Raft 多数派确认：写入必须将日志持久化到超过半数节点的 WAL；线性读则通过 `ReadIndex` 走一轮 1 RTT 多数派心跳核验（不依赖任何物理时钟假设，详见 DIST-06），只要节点落入少数派分区，读写立刻拒绝超时，绝不吐出一字节陈旧状态[[14]](https://etcd.io/docs/v3.5/learning/api_guarantees/)。不过即便严守 PC/EC，etcd 依然留了一道显式的逃生阀——客户端可以在读请求里显式传参 `Serializable=true`，主动把读路径降级成 EL（直读本地状态机，换取极低延迟，代价是可能读到滞后视图），把决定权透明地交还给调用方。
 
 ### 5.2 Google Spanner：「看起来像 CA」的全球 PC/EC 范本
 
-2012 年 Google 在 USENIX OSDI 发表 Spanner 论文[[14]](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)后，业界一度冒出一种神奇的传言：「Spanner 靠原子钟和 GPS 打破了 CAP 定理，实现了全球分布式的 CA」。
+2012 年 Google 在 USENIX OSDI 发表 Spanner 论文[[15]](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)后，业界一度冒出一种神奇的传言：「Spanner 靠原子钟和 GPS 打破了 CAP 定理，实现了全球分布式的 CA」。
 
-为了纠正这个误解，CAP 的提出者本人 Eric Brewer（此时已加入 Google 任职）在 2017 年亲自执笔写了一篇白皮书《Spanner, TrueTime and the CAP Theorem》[[15]](https://research.google/pubs/spanner-truetime-and-the-cap-theorem/)。Brewer 说得极其坦诚：从严格的数学定理看，Spanner 百分之百是一个 PC/EC 系统——底层每个分片都是一个跨机房 Multi-Paxos 组，一旦发生极端分区导致少数派孤立，少数派立刻停止接受写请求，绝不会为了可用性牺牲外部一致性（External Consistency，比线性一致更强的全局事务级可串行化）。
+为了纠正这个误解，CAP 的提出者本人 Eric Brewer（此时已加入 Google 任职）在 2017 年亲自执笔写了一篇白皮书《Spanner, TrueTime and the CAP Theorem》[[16]](https://research.google/pubs/spanner-truetime-and-the-cap-theorem/)。Brewer 说得极其坦诚：从严格的数学定理看，Spanner 百分之百是一个 PC/EC 系统——底层每个分片都是一个跨机房 Multi-Paxos 组，一旦发生极端分区导致少数派孤立，少数派立刻停止接受写请求，绝不会为了可用性牺牲外部一致性（External Consistency，比线性一致更强的全局事务级可串行化）。
 
 那为什么用户直观感受上觉得 Spanner「几乎从不不可用，像个 CA 系统」？靠的是两记砸钱砸出来的组合拳：第一，Google 砸重金铺设了独立的全球私有光纤骨干网（B4），把真实广域网发生分区的概率压低到了数个九以外，用基础设施的工程可靠性让「触发 P」这件事在现实里极其罕见（Brewer 称之为「Effective CA」）；第二，在正常期的 ELC 权衡里，Spanner 用 GPS 接收机和铷原子钟打造了 TrueTime API，把全球时钟误差 $`\varepsilon`$ 压进几毫秒以内，写入提交时只需短暂等待 $`2\varepsilon`$ 的 `commit-wait` 就能锁定全局时间戳，而绝大多数只读事务则直接按安全历史时间戳在就近副本零锁执行（无需跨洲协调，详见 DIST-02 与 DIST-13），在不打破 EC 语义的前提下把读延迟压到了本地级。
 
 ### 5.3 Dynamo 与 Cassandra：默认 PA/EL，但把旋钮交给你
 
-如果说 Spanner 代表了「靠重资产网络硬扛强一致」的路线，那么 Amazon 在 SOSP 2007 发布的 Dynamo 论文[[16]](https://doi.org/10.1145/1294261.1294281)以及受其启发诞生的 Apache Cassandra，则走向了光谱的另一端：永远可以写入（Always-Writable）。对当时的电商购物车而言，哪怕网络发生分区导致用户结算时发现多出一条已经删掉的商品（可以由用户随手再点一下删除），也绝对不能在黑色星期五的流量高峰直接弹出一张报错页面把掏钱的买家拒之门外。
+如果说 Spanner 代表了「靠重资产网络硬扛强一致」的路线，那么 Amazon 在 SOSP 2007 发布的 Dynamo 论文[[17]](https://doi.org/10.1145/1294261.1294281)以及受其启发诞生的 Apache Cassandra，则走向了光谱的另一端：永远可以写入（Always-Writable）。对当时的电商购物车而言，哪怕网络发生分区导致用户结算时发现多出一条已经删掉的商品（可以由用户随手再点一下删除），也绝对不能在黑色星期五的流量高峰直接弹出一张报错页面把掏钱的买家拒之门外。
 
 于是 Dynamo 与 Cassandra 在默认档位上稳稳落在 PA/EL：无主（Leaderless）架构下，任何节点都能作为协调者接收读写；遇到节点失联或分区时，通过 Sloppy Quorum（草率法定人数，把本该写给宕机节点的数据临时借存在环上下一个活着的邻居节点上）与 Hinted Handoff（提示移交）硬是保住了写入可用性，网通后再由后台 Merkle Tree 反熵同步与向量时钟（或 Cassandra 的 LWW 最后写入获胜）修复分叉（详见 DIST-10）。
 
@@ -255,21 +255,21 @@ etcd（Kubernetes 的大脑）与 Google Chubby（GFS、Bigtable 的锁服务鼻
 
 MongoDB 的演进史，是工业界吃透 CAP 与故障模型教训的一部活教材。MongoDB 副本集采用单主多从架构，底层协议在 3.2 版本后演进为类 Raft 的 PV1 选举协议。从选主结构看，只要主节点与多数派失联，它就会在心跳租约过期后主动降级（Step Down），防止长期双主——这听上去非常像个典型的 PC 系统。
 
-然而在真实生产与 Kyle Kingsbury（Jepsen）长达数年的连环测试里，问题恰好出在「默认参数偷偷把一致性降了级」上。在 2020 年发布的【公开事故】与独立审计报告《MongoDB 4.2.6 Analysis》中[[19]](https://jepsen.io/analyses/mongodb-4.2.6)，Jepsen 团队揭示：在 MongoDB 4.2 时代，默认的写关注是 `writeConcern: {w: 1}`（主节点本地写完内存/日志就向客户端报成功，不等多数派复制），默认的读关注是 `readConcern: "local"`（不检查数据是否已获多数派确认）。一旦发生网络分区，孤立的旧主在意识到自己失联并自降之前的短短几秒窗口里，依然会以 `w: 1` 受理写入并返回成功；等分区恢复、新主凭借多数派上位后，旧主上那批已经告诉客户端「写好了」的记录会被直接回滚（Rollback）丢进旁路文件。也就是说，尽管选主是 PC，默认写入却滑向了既丢数据又读脏值的危险区；Jepsen 甚至还发现，即便当时同时开启了 `w: "majority"` 与 `readConcern: "majority"`，在 4.2.6 版本跨文档事务的特定边界下仍存在快照隔离违例（随后在 4.2.8 中修复）。
+然而在真实生产与 Kyle Kingsbury（Jepsen）长达数年的连环测试里，问题恰好出在「默认参数偷偷把一致性降了级」上。在 2020 年发布的【公开事故】与独立审计报告《MongoDB 4.2.6 Analysis》中[[18]](https://jepsen.io/analyses/mongodb-4.2.6)，Jepsen 团队揭示：在 MongoDB 4.2 时代，默认的写关注是 `writeConcern: {w: 1}`（主节点本地写完内存/日志就向客户端报成功，不等多数派复制），默认的读关注是 `readConcern: "local"`（不检查数据是否已获多数派确认）。一旦发生网络分区，孤立的旧主在意识到自己失联并自降之前的短短几秒窗口里，依然会以 `w: 1` 受理写入并返回成功；等分区恢复、新主凭借多数派上位后，旧主上那批已经告诉客户端「写好了」的记录会被直接回滚（Rollback）丢进旁路文件。也就是说，尽管选主是 PC，默认写入却滑向了既丢数据又读脏值的危险区；Jepsen 甚至还发现，即便当时同时开启了 `w: "majority"` 与 `readConcern: "majority"`，在 4.2.6 版本跨文档事务的特定边界下仍存在快照隔离违例（随后在 4.2.8 中修复）。
 
 也正是吃一堑长一智，从 MongoDB 5.0 起，官方终于把默认写关注切成了 `w: "majority"`，把安全保护前移到开箱即用状态；同时保留 `readPreference: secondaryPreferred` 让对延迟极度敏感、可容忍短暂陈旧数据的查询能够显式走向 PC/EL。
 
 ### 5.5 Apache ZooKeeper：写走 PC/EC、默认读走 EL 的混合体
 
-Apache ZooKeeper（USENIX ATC 2010[[17]](https://www.usenix.org/conference/atc10/technical-sessions/presentation/hunt)）是让「CAP 三选二」标签彻底失灵的经典反例。如果你问一位工程师「ZooKeeper 是 CP 还是 AP」，十个人里有九个会脱口而出「CP」。这个回答只对了一半。
+Apache ZooKeeper（USENIX ATC 2010[[19]](https://www.usenix.org/conference/atc10/technical-sessions/presentation/hunt)）是让「CAP 三选二」标签彻底失灵的经典反例。如果你问一位工程师「ZooKeeper 是 CP 还是 AP」，十个人里有九个会脱口而出「CP」。这个回答只对了一半。
 
 在写路径上，ZooKeeper 确实是铁打的 PC/EC：所有写请求必须转发给唯一的 Leader，经由 ZAB 协议（ZooKeeper Atomic Broadcast，详见 DIST-05）拿到严格多数派持久化确认后才按全局 FIFO 顺序提交，分区中的少数派直接断开客户端会话并停止服务，绝不产生脑裂。
 
-可一旦切到读路径，ZooKeeper 为了撑起极高的读吞吐与亚毫秒级本地响应，做了一个极具特色的 EL 妥协：客户端可以连向任意一个 Follower，普通的 `getData()` 请求直接读该 Follower 本地内存里的状态树，完全不和 Leader 通信确认自己是不是落后了[[17]](https://www.usenix.org/conference/atc10/technical-sessions/presentation/hunt)。这就意味着，ZooKeeper 默认提供的其实是弱一档的顺序一致性（Sequential Consistency），而非线性一致性（Linearizability）——你在节点 A 刚刚写完一个新配置并收到成功回复，下一毫秒连到节点 B 去读，完全可能读到旧值（虽然你绝不会看到时间倒流）。如果你真的需要类似 etcd `ReadIndex` 那样的强线性读，必须先在客户端显式发一条 `sync()` 指令，强制该 Follower 去和 Leader 对齐最新进度后再读——用 1 次跨节点同步延迟换回 EC。
+可一旦切到读路径，ZooKeeper 为了撑起极高的读吞吐与亚毫秒级本地响应，做了一个极具特色的 EL 妥协：客户端可以连向任意一个 Follower，普通的 `getData()` 请求直接读该 Follower 本地内存里的状态树，完全不和 Leader 通信确认自己是不是落后了[[19]](https://www.usenix.org/conference/atc10/technical-sessions/presentation/hunt)。这就意味着，ZooKeeper 默认提供的其实是弱一档的顺序一致性（Sequential Consistency），而非线性一致性（Linearizability）——你在节点 A 刚刚写完一个新配置并收到成功回复，下一毫秒连到节点 B 去读，完全可能读到旧值（虽然你绝不会看到时间倒流）。如果你真的需要类似 etcd `ReadIndex` 那样的强线性读，必须先在客户端显式发一条 `sync()` 指令，强制该 Follower 去和 Leader 对齐最新进度后再读——用 1 次跨节点同步延迟换回 EC。
 
 ### 5.6 Azure Cosmos DB：把 PACELC 做成五档可编程滑块
 
-如果说前面五个系统还只是在某几个参数上微调，那么微软云的全球多模数据库 Azure Cosmos DB 则干脆把学术界的一致性谱系和 PACELC 理论直接搬上了控制台下拉菜单[[18]](https://learn.microsoft.com/en-us/azure/cosmos-db/consistency-levels)。
+如果说前面五个系统还只是在某几个参数上微调，那么微软云的全球多模数据库 Azure Cosmos DB 则干脆把学术界的一致性谱系和 PACELC 理论直接搬上了控制台下拉菜单[[20]](https://learn.microsoft.com/en-us/azure/cosmos-db/consistency-levels)。
 
 Cosmos DB 在同一套底层复制引擎上，向租户显式暴露了从强到弱整整五个档位：Strong（强线性一致）、Bounded Staleness（有界陈旧）、Session（会话一致）、Consistent Prefix（一致前缀）与 Eventual（最终一致）。选 Strong 时，跨区域写入必须同步等待多数派区确认，是标准的 PC/EC，但写延迟随跨洲距离飙升，且不支持多区同时写入；选 Bounded Staleness 时，允许读副本最多落后 $`K`$ 个版本或 $`T`$ 秒时间，用清晰可量化的陈旧上界换取跨区低延迟读；而最受欢迎的默认甜点档 Session 一致性，靠在客户端 SDK 里自动透传会话令牌（Session Token），保证了「同一个用户永远能读到自己刚刚写进去的数据（Read-Your-Writes）与单调读」，既彻底消除了发完帖子刷新页面却看不见的糟糕体验，又完全避开了昂贵的全球同步写入延迟，在真实业务里把 ELC 的性价比榨到了极致。
 
@@ -371,19 +371,19 @@ python3 tools/sim.py flp
 
 [13] Peng Huang, Chuanxiong Guo, Lidong Zhou, Jacob R. Lorch, Yingnong Dang, Murali Chintalapati, Randolph Yao, Gray Failure: The Achilles' Heel of Cloud-Scale Systems, ACM HotOS XVI, 2017 [https://doi.org/10.1145/3102980.3103005](https://doi.org/10.1145/3102980.3103005)
 
-[14] James C. Corbett et al., Spanner: Google's Globally-Distributed Database, USENIX OSDI 2012 [https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)
+[14] etcd Documentation, etcd API Guarantees [https://etcd.io/docs/v3.5/learning/api_guarantees/](https://etcd.io/docs/v3.5/learning/api_guarantees/)
 
-[15] Eric Brewer, Spanner, TrueTime and the CAP Theorem, Google Research Whitepaper, 2017 [https://research.google/pubs/spanner-truetime-and-the-cap-theorem/](https://research.google/pubs/spanner-truetime-and-the-cap-theorem/)
+[15] James C. Corbett et al., Spanner: Google's Globally-Distributed Database, USENIX OSDI 2012 [https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)
 
-[16] Giuseppe DeCandia et al., Dynamo: Amazon's Highly Available Key-value Store, ACM SOSP 2007 [https://doi.org/10.1145/1294261.1294281](https://doi.org/10.1145/1294261.1294281)
+[16] Eric Brewer, Spanner, TrueTime and the CAP Theorem, Google Research Whitepaper, 2017 [https://research.google/pubs/spanner-truetime-and-the-cap-theorem/](https://research.google/pubs/spanner-truetime-and-the-cap-theorem/)
 
-[17] Patrick Hunt, Mahadev Konar, Flavio P. Junqueira, Benjamin Reed, ZooKeeper: Wait-free Coordination for Internet-scale Systems, USENIX ATC 2010 [https://www.usenix.org/conference/atc10/technical-sessions/presentation/hunt](https://www.usenix.org/conference/atc10/technical-sessions/presentation/hunt)
+[17] Giuseppe DeCandia et al., Dynamo: Amazon's Highly Available Key-value Store, ACM SOSP 2007 [https://doi.org/10.1145/1294261.1294281](https://doi.org/10.1145/1294261.1294281)
 
-[18] Microsoft Azure Documentation, Consistency levels in Azure Cosmos DB [https://learn.microsoft.com/en-us/azure/cosmos-db/consistency-levels](https://learn.microsoft.com/en-us/azure/cosmos-db/consistency-levels)
+[18] Kyle Kingsbury (Jepsen), MongoDB 4.2.6 Analysis, 2020 [https://jepsen.io/analyses/mongodb-4.2.6](https://jepsen.io/analyses/mongodb-4.2.6)
 
-[19] Kyle Kingsbury (Jepsen), MongoDB 4.2.6 Analysis, 2020 [https://jepsen.io/analyses/mongodb-4.2.6](https://jepsen.io/analyses/mongodb-4.2.6)
+[19] Patrick Hunt, Mahadev Konar, Flavio P. Junqueira, Benjamin Reed, ZooKeeper: Wait-free Coordination for Internet-scale Systems, USENIX ATC 2010 [https://www.usenix.org/conference/atc10/technical-sessions/presentation/hunt](https://www.usenix.org/conference/atc10/technical-sessions/presentation/hunt)
 
-[20] etcd Documentation, etcd API Guarantees [https://etcd.io/docs/v3.5/learning/api_guarantees/](https://etcd.io/docs/v3.5/learning/api_guarantees/)
+[20] Microsoft Azure Documentation, Consistency levels in Azure Cosmos DB [https://learn.microsoft.com/en-us/azure/cosmos-db/consistency-levels](https://learn.microsoft.com/en-us/azure/cosmos-db/consistency-levels)
 
 ---
 

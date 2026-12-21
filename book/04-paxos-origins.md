@@ -16,21 +16,21 @@
 
 分布式系统历史上，恐怕再也找不到第二篇像 Paxos 这样命运充满喜剧色彩的奠基论文。
 
-时间拨回 1989 年夏天。当时 Leslie Lamport 正在 Digital Equipment Corporation（DEC）旗下的系统研究中心（SRC）工作。一年前，MIT 的 Brian Oki 与 Barbara Liskov 刚刚发表了 Viewstamped Replication（VR）协议，而整个分布式理论界还笼罩在 1985 年 FLP 不可能定理的阴影之下（参见 [DIST-03｜不可能三角与现实边界](./03-flp-cap-pacelc.md)）[[6]](https://doi.org/10.1145/3149.214121)——人们已经知道在纯异步网络里不存在同时满足安全性与活性的确定性容错共识算法，但工业界迫切需要一套「哪怕网络再烂也绝不出脏数据，网络一旦稳下来就能自动收敛」的通用复制状态机协议[[20]](https://doi.org/10.1145/98163.98167)。
+时间拨回 1989 年夏天。当时 Leslie Lamport 正在 Digital Equipment Corporation（DEC）旗下的系统研究中心（SRC）工作。一年前，MIT 的 Brian Oki 与 Barbara Liskov 刚刚发表了 Viewstamped Replication（VR）协议，而整个分布式理论界还笼罩在 1985 年 FLP 不可能定理的阴影之下（参见 [DIST-03｜不可能三角与现实边界](./03-flp-cap-pacelc.md)）[[1]](https://doi.org/10.1145/3149.214121)——人们已经知道在纯异步网络里不存在同时满足安全性与活性的确定性容错共识算法，但工业界迫切需要一套「哪怕网络再烂也绝不出脏数据，网络一旦稳下来就能自动收敛」的通用复制状态机协议[[2]](https://doi.org/10.1145/98163.98167)。
 
-Lamport 很快就推导出了那套如今闻名遐迩的两阶段法定人数算法。按学术界的惯例，他本可以像写其他形式化论文一样，甩出三十页希腊字母、谓词逻辑和归纳引理。但 Lamport 当时刚吃过另一篇论文的亏——此前他写过一篇非常严谨的拜占庭协议论文，结果几乎没人耐心从头读到尾。为了这次能让读者微笑着把定理看完，他干脆脑洞大开，编了一个虚构的考古故事：在爱琴海上一座名叫 Paxos 的古希腊小岛上，有一群整天忙着经商的「兼职议员」，他们随时可能中途离开议事厅、随时可能失忆重返，而议会雇来的信使不仅送信奇慢，还经常把同一封信送两遍甚至半路弄丢。为了在这种一团糟的环境里依然能把法律条文准确一致地抄录进每个人的议事簿，古希腊贤哲发明了一套投票规矩——甚至连故事里各位议员和考古学家的希腊文名字，都是 Lamport 拿同期计算机科学家的姓氏硬拼出来的谐音梗[[1]](https://doi.org/10.1145/279227.279229)。
+Lamport 很快就推导出了那套如今闻名遐迩的两阶段法定人数算法。按学术界的惯例，他本可以像写其他形式化论文一样，甩出三十页希腊字母、谓词逻辑和归纳引理。但 Lamport 当时刚吃过另一篇论文的亏——此前他写过一篇非常严谨的拜占庭协议论文，结果几乎没人耐心从头读到尾。为了这次能让读者微笑着把定理看完，他干脆脑洞大开，编了一个虚构的考古故事：在爱琴海上一座名叫 Paxos 的古希腊小岛上，有一群整天忙着经商的「兼职议员」，他们随时可能中途离开议事厅、随时可能失忆重返，而议会雇来的信使不仅送信奇慢，还经常把同一封信送两遍甚至半路弄丢。为了在这种一团糟的环境里依然能把法律条文准确一致地抄录进每个人的议事簿，古希腊贤哲发明了一套投票规矩——甚至连故事里各位议员和考古学家的希腊文名字，都是 Lamport 拿同期计算机科学家的姓氏硬拼出来的谐音梗[[3]](https://doi.org/10.1145/279227.279229)。
 
 1990 年初，Lamport 兴冲冲地把这篇题为《The Part-Time Parliament》（兼职议会）的手稿投给了计算机系统顶级期刊 ACM Transactions on Computer Systems（TOCS）。结果几个月后审稿意见回来，三位审稿人给出的反馈让 Lamport 哭笑不得：他们一致承认论文里的算法和证明颇有价值，但异口同声地嫌弃那个希腊小岛故事「轻浮多余、影响严肃学术阅读」，要求 Lamport 把所有考古学家和兼职议员删得一干二净，改成标准的计算机术语重写一遍再给录用。
 
-Lamport 后来在自己的论文手记里毫不客气地吐槽：他实在受不了这些审稿人身上那股「彻底缺失幽默感」的死板劲头[[2]](https://lamport.azurewebsites.net/pubs/pubs.html#lamport-paxos)。既然对方听不懂冷笑话，他也懒得伺候，干脆拒绝修改、直接撤稿，把原稿印成了一份编号为 SRC Research Report 49 的内部技术报告，随手塞进了办公桌抽屉里。
+Lamport 后来在自己的论文手记里毫不客气地吐槽：他实在受不了这些审稿人身上那股「彻底缺失幽默感」的死板劲头[[4]](https://lamport.azurewebsites.net/pubs/pubs.html#lamport-paxos)。既然对方听不懂冷笑话，他也懒得伺候，干脆拒绝修改、直接撤稿，把原稿印成了一份编号为 SRC Research Report 49 的内部技术报告，随手塞进了办公桌抽屉里。
 
 这一塞，就是整整八年。
 
-如果不是两位重量级学者的「考古发掘」，Paxos 很可能就会在技术报告的故纸堆里默默无闻地老去。到了 1990 年代中期，图灵奖得主 Butler Lampson 在研究高可用系统架构时重新翻出了这份报告，惊为天人。1996 年，Lampson 在 WDAG 国际会议上发表了那篇极具影响力的主题演讲《How to Build a Highly Available System Using Consensus》，用清晰的工程语言替 Paxos 站台背书[[4]](https://doi.org/10.1007/3-540-61769-8_1)。紧接着，MIT 的 Nancy Lynch 带着学生 Roberto De Prisco 与 Butler Lampson 联手，专门写了一篇论文《Revisiting the Paxos Algorithm》，用严谨的 I/O 自动机模型把协议的安全性与活性重新证明了一遍[[5]](https://doi.org/10.1007/BFb0030676)。学术界这才如梦初醒：原来 Lamport 八年前锁进抽屉里的那个希腊笑话，竟然藏着异步容错共识的圣杯。
+如果不是两位重量级学者的「考古发掘」，Paxos 很可能就会在技术报告的故纸堆里默默无闻地老去。到了 1990 年代中期，图灵奖得主 Butler Lampson 在研究高可用系统架构时重新翻出了这份报告，惊为天人。1996 年，Lampson 在 WDAG 国际会议上发表了那篇极具影响力的主题演讲《How to Build a Highly Available System Using Consensus》，用清晰的工程语言替 Paxos 站台背书[[5]](https://doi.org/10.1007/3-540-61769-8_1)。紧接着，MIT 的 Nancy Lynch 带着学生 Roberto De Prisco 与 Butler Lampson 联手，专门写了一篇论文《Revisiting the Paxos Algorithm》，用严谨的 I/O 自动机模型把协议的安全性与活性重新证明了一遍[[6]](https://doi.org/10.1007/BFb0030676)。学术界这才如梦初醒：原来 Lamport 八年前锁进抽屉里的那个希腊笑话，竟然藏着异步容错共识的圣杯。
 
-1998 年，当 Keith Marzullo 接任 ACM TOCS 编委时，主动找上门请 Lamport 把当年的手稿原样拿出来发表。Lamport 这次不仅一字未删那些希腊议员，还颇具恶趣味地在正文末尾加了一段「注释」，一本正经地解释为什么八年前发掘出来的古希腊文献今天才正式刊印。1998 年 5 月，《The Part-Time Parliament》终于登上 ACM TOCS[[1]](https://doi.org/10.1145/279227.279229)——从 1989 年动笔算起，整整漂流了九年。
+1998 年，当 Keith Marzullo 接任 ACM TOCS 编委时，主动找上门请 Lamport 把当年的手稿原样拿出来发表。Lamport 这次不仅一字未删那些希腊议员，还颇具恶趣味地在正文末尾加了一段「注释」，一本正经地解释为什么八年前发掘出来的古希腊文献今天才正式刊印。1998 年 5 月，《The Part-Time Parliament》终于登上 ACM TOCS[[3]](https://doi.org/10.1145/279227.279229)——从 1989 年动笔算起，整整漂流了九年。
 
-故事的反转还没结束。论文正式见刊后，Lamport 原本以为大家终于能笑着读懂了，结果收件箱里却挤满了世界各地教授和工程师的抱怨邮件：那些弯弯绕绕的希腊词汇、议事簿编号、牧师与信使隐喻，反而成了比数学公式更厚的阅读壁垒，以至于江湖上开始流传「世上只有三个人懂 Paxos，而另外两个人已经忘了」的调侃。被问烦了的 Lamport 终于在 2001 年 12 月提笔写了一篇只有 11 页的短文，发表在 ACM SIGACT News 上，标题带着一股藏不住的无奈——《Paxos Made Simple》[[3]](https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)。文章摘要只有一句话：「The Paxos algorithm, when presented in plain English, is very simple.」（把 Paxos 算法用大白话写出来，其实非常简单。）
+故事的反转还没结束。论文正式见刊后，Lamport 原本以为大家终于能笑着读懂了，结果收件箱里却挤满了世界各地教授和工程师的抱怨邮件：那些弯弯绕绕的希腊词汇、议事簿编号、牧师与信使隐喻，反而成了比数学公式更厚的阅读壁垒，以至于江湖上开始流传「世上只有三个人懂 Paxos，而另外两个人已经忘了」的调侃。被问烦了的 Lamport 终于在 2001 年 12 月提笔写了一篇只有 11 页的短文，发表在 ACM SIGACT News 上，标题带着一股藏不住的无奈——《Paxos Made Simple》[[7]](https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)。文章摘要只有一句话：「The Paxos algorithm, when presented in plain English, is very simple.」（把 Paxos 算法用大白话写出来，其实非常简单。）
 
 ![Paxos 从希腊议会抽屉手稿到六代工业演进脉络](assets/04-paxos-origins/fig-01.svg)
 
@@ -57,7 +57,7 @@ Basic Paxos 要解决的问题非常克制：在一组通过异步不可靠网�
 - **Acceptor（接受者 / 投票者）**：负责保存持久化状态并对提案投票，构成集群的容错多数派核心。假设有 $`N`$ 个 Acceptor，只要严格多数派 $`Q = \lfloor N/2 \rfloor + 1`$ 个节点在线（可容忍 $`f = \lfloor (N-1)/2 \rfloor`$ 台宕机），系统就能推进。
 - **Learner（学习者）**：不参与投票，只负责获知最终哪个值被多数派选定，并应用到业务状态机。
 
-在此模型下，Basic Paxos 必须无条件守住三条安全性（Safety）红线[[3]](https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)：
+在此模型下，Basic Paxos 必须无条件守住三条安全性（Safety）红线[[7]](https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)：
 
 1. **合法性（Non-triviality）**：只有真正被某个 Proposer 提议过的值才可能被选定，系统不能凭空捏造默认值。
 2. **唯一性（Agreement）**：全集群最终至多只能选定一个值，绝不允许一半节点以为选定了 $`v_1`$、另一半以为选定了 $`v_2`$。
@@ -88,7 +88,7 @@ Basic Paxos 要解决的问题非常克制：在一组通过异步不可靠网�
 - `maxVBal`（也常写作 `accepted_n`）：本 Acceptor 迄今为止已经实际接受过的最高提案编号，初始为 0。
 - `maxVal`（也常写作 `accepted_v`）：与 `maxVBal` 对应的那个已接受提案值，初始为空 `nil`。
 
-完整的两阶段交互如下[[3]](https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)：
+完整的两阶段交互如下[[7]](https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)：
 
 **第一阶段：准备与承诺（Phase 1a Prepare / Phase 1b Promise）**
 
@@ -136,7 +136,7 @@ $$|Q_1 \cap Q_2| \ge |Q_1| + |Q_2| - N \ge 2\left(\left\lfloor \frac{N}{2} \righ
 
 盯紧这三份回复。在 P3 的视野里，`v1` 出现了 2 次，而真正被选定的 `v2` 只出现了 1 次。如果 P3 耍小聪明按「回复里出现次数最多」选了 `v1`，或者按「最早写入」选了 `v1`，它就会把 `v1` 推进到 `{A1, A2, A3}` 凑满 3 票——当场推翻已经合法选定的 `v2`，酿成双值脑裂。
 
-反过来，只要严格按 `maxVBal` 最大（$`2 > 1`$）选出 `v2`，结果就滴水不漏。把这套逻辑写成对提案编号 $`n`$ 的强归纳证明（即 Lamport 论文中的不变量 P2b / P2c）[[3]](https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)，不过短短四行：
+反过来，只要严格按 `maxVBal` 最大（$`2 > 1`$）选出 `v2`，结果就滴水不漏。把这套逻辑写成对提案编号 $`n`$ 的强归纳证明（即 Lamport 论文中的不变量 P2b / P2c）[[7]](https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)，不过短短四行：
 
 - 设 $`b`$ 是历史上第一个真正选定某值 $`v`$ 的提案编号（被多数派 $`Q_2`$ 接受）。我们要证明：对于一切 $`n > b`$，凡是发出的 `Accept(n, w)` 都必然满足 $`w = v`$。
 - 归纳假设：在区间 $`[b, n-1]`$ 内的所有已发出提案，只要编号不小于 $`b`$，其提案值全是 $`v`$。
@@ -174,11 +174,11 @@ Basic Paxos 把安全性修成了铜墙铁壁，但如果你直接照着上面�
 
 ### 3.2 跃迁到 Multi-Paxos：如何把 2 RTT 压成稳态 1 RTT
 
-真实业务几乎从来不只需要「一辈子只选一个值」；数据库、锁服务和消息队列需要的是一个源源不断追加的强一致命令日志——也就是 Fred Schneider 在 1990 年总结的复制状态机（Replicated State Machine, RSM）[[20]](https://doi.org/10.1145/98163.98167)：只要所有副本以完全相同的顺序执行完全相同的确定性命令序列，它们最终就会停在完全相同的状态。
+真实业务几乎从来不只需要「一辈子只选一个值」；数据库、锁服务和消息队列需要的是一个源源不断追加的强一致命令日志——也就是 Fred Schneider 在 1990 年总结的复制状态机（Replicated State Machine, RSM）[[2]](https://doi.org/10.1145/98163.98167)：只要所有副本以完全相同的顺序执行完全相同的确定性命令序列，它们最终就会停在完全相同的状态。
 
 最直白的思路，是给日志里的每一个槽位（Slot / Instance `#1, #2, #3, ...`）各跑一套独立的 Basic Paxos。但这在性能上太奢侈了：每写一条 SQL 都要先跑 1 RTT `Prepare`、再跑 1 RTT `Accept`，光是跨机房网络往返就要吃掉 2 RTT，还要白白多做一倍的 `fsync` 落盘。
 
-Lamport 在论文后半段指出了那步决定性的性能跃迁——Multi-Paxos[[3]](https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)。核心洞察非常锋利：Phase 1（Prepare）压根不携带具体的客户端提案值，它只负责确立提案者编号的权威并打探前朝遗留。既然集群里已经选出了一位相对稳定的主提案者（Leader），它完全没必要在槽位 `#101, #102, #103` 上一遍又一遍重复问 Acceptor「你承诺认我这个主了吗？」。
+Lamport 在论文后半段指出了那步决定性的性能跃迁——Multi-Paxos[[7]](https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)。核心洞察非常锋利：Phase 1（Prepare）压根不携带具体的客户端提案值，它只负责确立提案者编号的权威并打探前朝遗留。既然集群里已经选出了一位相对稳定的主提案者（Leader），它完全没必要在槽位 `#101, #102, #103` 上一遍又一遍重复问 Acceptor「你承诺认我这个主了吗？」。
 
 Multi-Paxos 把这一步彻底摊销掉了：
 
@@ -187,7 +187,7 @@ Multi-Paxos 把这一步彻底摊销掉了：
 
 ### 3.3 乱序填槽与日志空洞：Multi-Paxos 与 Raft 的结构分水岭
 
-把 Multi-Paxos 和后来居上的 Raft（参见 [DIST-06｜Raft 的可理解性革命](./06-raft-design.md)）放在同一张手术台上对照，最显眼的解剖学差异就在日志槽位的独立性上[[18]](https://www.usenix.org/conference/atc14/technical-sessions/presentation/ongaro)[[19]](https://doi.org/10.1145/3380787.3393681)。
+把 Multi-Paxos 和后来居上的 Raft（参见 [DIST-06｜Raft 的可理解性革命](./06-raft-design.md)）放在同一张手术台上对照，最显眼的解剖学差异就在日志槽位的独立性上[[8]](https://www.usenix.org/conference/atc14/technical-sessions/presentation/ongaro)[[9]](https://doi.org/10.1145/3380787.3393681)。
 
 Raft 强制要求日志严格连续追加，每次 `AppendEntries` 必须核验 `prevLogIndex` 与 `prevLogTerm`，绝不允许跳过 `#2` 先提交 `#3`。而经典 Multi-Paxos 天生把每个槽位视为独立的共识实例：
 
@@ -201,14 +201,14 @@ Raft 强制要求日志严格连续追加，每次 `AppendEntries` 必须核验 
 - 在上半部分（a）里，旧主 S1 挂掉时，`#1` 和 `#3` 已经提交，但 `#2` 在多数派 `{S2, S3}` 上是一片空白的空洞（Hole），`#4` 则只在 S3 上留下了未提交的半截记录 `set k=4`。此时尽管 `#3` 已经提交，状态机却绝不能跳过 `#2` 直接执行 `#3`（万一 `#2` 是修改了同一余额的前置操作，乱序执行会破坏状态机确定性），执行引擎被迫死死卡在 `#1` 后面干等。
 - 在下半部分（b）里，新主 S2 带着更高轮次 `B=2` 发起全局 `Prepare(B=2)`，一趟就把 S2 与 S3 上的所有未决槽位摸了个底朝天：对于 `#4`，因为 S3 回报了旧值 `set k=4`，S2 严格遵守 P2c 继承它并用 `B=2` 重新推送提交；对于在多数派里一片空白的 `#2`，S2 既不能凭空把后面的 `#3` 往前挪（`#3` 的槽位号已定），也不能留着洞不管，唯一的解法就是显式向 `#2` 写入一条无副作用的 `no-op` 空指令，走一轮 Phase 2 把空洞永久封死。`#2` 落定那一刻，`#2(no-op) → #3 → #4` 立刻像决堤的闸门一样按序回放给状态机。
 
-这正是工程师在读 Multi-Paxos 论文时最容易漏掉的隐形成本：允许乱序提交固然能榨出更高的流水线并发度、降低单槽网络抖动带来的队头阻塞，但也逼着实现方必须维护两套独立水位——共识层的「乱序已选定集合（Chosen Set）」与状态机层的「连续已执行水位（Applied Watermark）」，还要为新主扫洞、补 `no-op`、以及慢节点异步拉取缺失空洞（Catch-Up）编写大量边角逻辑。Robbert Van Renesse 与 Deniz Altinbuken 在 2015 年特意发表长篇综述《Paxos Made Moderately Complex》[[17]](https://doi.org/10.1145/2673577)，洋洋洒洒近四十页伪代码，就是为了把 Lamport 一笔带过的多槽窗口、垃圾回收、并发补洞和主切逻辑第一次完整地摊开在阳光下。
+这正是工程师在读 Multi-Paxos 论文时最容易漏掉的隐形成本：允许乱序提交固然能榨出更高的流水线并发度、降低单槽网络抖动带来的队头阻塞，但也逼着实现方必须维护两套独立水位——共识层的「乱序已选定集合（Chosen Set）」与状态机层的「连续已执行水位（Applied Watermark）」，还要为新主扫洞、补 `no-op`、以及慢节点异步拉取缺失空洞（Catch-Up）编写大量边角逻辑。Robbert Van Renesse 与 Deniz Altinbuken 在 2015 年特意发表长篇综述《Paxos Made Moderately Complex》[[10]](https://doi.org/10.1145/2673577)，洋洋洒洒近四十页伪代码，就是为了把 Lamport 一笔带过的多槽窗口、垃圾回收、并发补洞和主切逻辑第一次完整地摊开在阳光下。
 
 ### 3.4 Lamport 留给工业界的四道「课后习题」
 
 除了空洞治理之外，《Paxos Made Simple》还有四处关键工程空白，几乎每一家把 Multi-Paxos 搬进生产系统的团队都在这四道题上交过昂贵的学费：
 
 1. **日志压缩与快照（Log Compaction & Snapshot）**：共识日志不可能无限膨胀，必须定期把已连续执行到水位 $`k`$ 的状态机转储为快照（Snapshot / Checkpoint），然后截断释放 $`\le k`$ 的旧日志。一旦某台长期宕机的节点恢复归队，它缺失的日志区间早已被截断，系统就必须提供一套独立的快照传输与状态机重装通道，而不能只靠重放 Paxos 实例来追赶。
-2. **在线成员变更（Dynamic Reconfiguration）**：机器会报废、机房会迁移，如何在不停服的前提下把集群从 `{S1, S2, S3}` 换成 `{S1, S2, S4}`？Lamport 在论文末尾提出了一个巧妙但颇为抽象的窗口参数 $`\alpha`$：规定在槽位 $`i`$ 提交的成员配置命令，并不立刻生效，而是推迟到槽位 $`i + \alpha`$ 才开始启用，以此允许同时有最多 $`\alpha`$ 条命令在管道里并发飞行[[3]](https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)。可一旦落进生产代码，如果集群此刻业务流量冷清，发完配置变更后迟迟凑不够 $`\alpha`$ 条新业务写入，还得人工往管道里灌 $`\alpha`$ 条 `no-op` 去「推」配置生效；更棘手的是，新旧配置交接期若控制不好并发边界，极易触发双配置脑裂。Lamport、Malkhi 与 Zhou 后来不得不在 2010 年专门另写论文《Reconfiguring a State Machine》系统梳理 Stop-Sign、延迟激活与外部控制面三条路线[[11]](https://doi.org/10.1145/1753171.1753191)。
+2. **在线成员变更（Dynamic Reconfiguration）**：机器会报废、机房会迁移，如何在不停服的前提下把集群从 `{S1, S2, S3}` 换成 `{S1, S2, S4}`？Lamport 在论文末尾提出了一个巧妙但颇为抽象的窗口参数 $`\alpha`$：规定在槽位 $`i`$ 提交的成员配置命令，并不立刻生效，而是推迟到槽位 $`i + \alpha`$ 才开始启用，以此允许同时有最多 $`\alpha`$ 条命令在管道里并发飞行[[7]](https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)。可一旦落进生产代码，如果集群此刻业务流量冷清，发完配置变更后迟迟凑不够 $`\alpha`$ 条新业务写入，还得人工往管道里灌 $`\alpha`$ 条 `no-op` 去「推」配置生效；更棘手的是，新旧配置交接期若控制不好并发边界，极易触发双配置脑裂。Lamport、Malkhi 与 Zhou 后来不得不在 2010 年专门另写论文《Reconfiguring a State Machine》系统梳理 Stop-Sign、延迟激活与外部控制面三条路线[[11]](https://doi.org/10.1145/1753171.1753191)。
 3. **主节点租约与线性一致读（Leader Lease & Linearizable Reads）**：如果只靠纯 Paxos，连一次只读查询（`Get(x)`）都得包装成一条只读日志跑一轮 Phase 2 凑齐多数派，才能确保自己不是被网线隔离的旧主。这在读多写少的系统里代价惊人。要让主节点在本地 0 RTT 直接吐出强一致读结果，就必须给主节点引入基于有界时钟的「主租约（Master Lease）」，保证在旧主租约过期前，其他节点绝不会投票选出新主。
 4. **磁盘损坏与「失忆节点」防线（Disk Corruption & Amnesia）**：Basic Paxos 的安全证明默认硬盘永不丢失已经 `fsync` 的三元组。可现实机房里，RAID 卡缓存掉电、坏扇区静默损坏、运维误删数据目录重装空盘，每隔几个月就会真实上演。如果一台丢光本地磁盘状态的旧成员带着原节点 ID 直接重启入群，它在内存和硬盘里都以为 `maxBal = 0`，就会瞬间违背断电前许下的 Promise。生产系统必须专门为这种「失忆重启」设计识别与隔离机制。
 
@@ -233,18 +233,18 @@ Raft 强制要求日志严格连续追加，每次 `AppendEntries` 必须核验 
 
 ### 4.1 Google Chubby（*Paxos Made Live*）：工业界第一份坦白书
 
-在 2006 年 Mike Burrows 发表 Chubby 锁服务架构论文[[7]](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)的次年，负责具体编写 Chubby 底层容错数据库的 Tushar Chandra、Robert Griesemer 与 Joshua Redstone 在 ACM PODC 2007 上发表了那篇让无数分布式工程师产生强烈共鸣的传奇论文——《Paxos Made Live: An Engineering Perspective》[[8]](https://doi.org/10.1145/1281100.1281103)。
+在 2006 年 Mike Burrows 发表 Chubby 锁服务架构论文[[12]](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)的次年，负责具体编写 Chubby 底层容错数据库的 Tushar Chandra、Robert Griesemer 与 Joshua Redstone 在 ACM PODC 2007 上发表了那篇让无数分布式工程师产生强烈共鸣的传奇论文——《Paxos Made Live: An Engineering Perspective》[[13]](https://doi.org/10.1145/1281100.1281103)。
 
 文章一上来就毫不留情地戳破了学术界的幻想：「从 Paxos 算法的纸面描述到一套经得起真实机房考验的系统之间，存在巨大的鸿沟；最终跑在线上的代码建立在已被验证的协议之上，但为了填平所有工程缺口，它已经长成了另一套未经原论文完整证明的系统。」为了把 Chubby 的 Multi-Paxos 跑稳，团队一口气焊上了四道硬核补丁：
 
 - **Master Lease 撑起本地 0 RTT 强一致读**：Chubby 绝大多数流量都是读锁状态与元数据（如 GFS 和 Bigtable 的根表定位）。如果每次读都要走一遍 Paxos 多数派，吞吐会当场腰斩。Chubby 为主节点引入了租约机制：Acceptor 在响应主节点心跳时顺带续签租约，承诺在租约窗口内绝不响应其他竞选者的 `Prepare`。只要主节点本地单调时钟确认租约尚未过期，就直接从本地复制数据库回答读请求，彻底跳过网络往返。
 - **用 Epoch 编号管住成员变更，放弃晦涩的延迟窗口**：Chubby 没有在业务流里硬套复杂的延迟配置窗口，而是把所有成员变更指令当成普通数据库事务写入 Paxos 日志，并在每个提案里强制打上单调递增的「配置纪元号（Epoch Number）」。任何旧纪元飘过来的过期消息一露头就被拦截。
-- **用独立「观察者隔离期」解决磁盘损坏与失忆**：Chubby 团队在生产机房里真的遇到了磁盘静默损坏导致 Acceptor 丢失已落盘承诺的极端情况。他们的防线非常巧妙：首先对本地日志和数据库加校验和，一旦检测到坏块立刻视作彻底失忆；其次，失忆重启的节点绝不允许直接恢复投票权，必须先作为「非投票观察者」加入集群，静静追平日志并熬过一次完整的成员变更周期（确保它此前可能参与过的所有旧共识实例都已经彻底定型并被快照截断），才被重新放回投票队列[[8]](https://doi.org/10.1145/1281100.1281103)。
+- **用独立「观察者隔离期」解决磁盘损坏与失忆**：Chubby 团队在生产机房里真的遇到了磁盘静默损坏导致 Acceptor 丢失已落盘承诺的极端情况。他们的防线非常巧妙：首先对本地日志和数据库加校验和，一旦检测到坏块立刻视作彻底失忆；其次，失忆重启的节点绝不允许直接恢复投票权，必须先作为「非投票观察者」加入集群，静静追平日志并熬过一次完整的成员变更周期（确保它此前可能参与过的所有旧共识实例都已经彻底定型并被快照截断），才被重新放回投票队列[[13]](https://doi.org/10.1145/1281100.1281103)。
 - **专门为共识编写并发故障注入测试机**：Chubby 团队发现传统单元测试根本抓不出 Paxos 的深层状态机 Bug，于是专门写了一套模拟网络环境，用确定的随机种子疯狂注入丢包、乱序、进程挂起与重启——这套思想直接孕育了后来 FoundationDB 与 TigerBeetle 的确定性仿真测试（详见 DIST-18）。
 
 ### 4.2 Google Spanner：万级 Paxos Groups 与 TrueTime 租约不相交
 
-Chubby 虽然稳如磐石，但单个 Chubby 单元（Cell）本质上还是一个 5 节点的单 Paxos 组，写吞吐被死死按在单台主机的磁盘和网卡上限之内。五年后，当 Google 在 OSDI 2012 发布全球分布式数据库 Spanner 时[[9]](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)，它把 Multi-Paxos 从「单个协调器」彻底规模化成了「数据面万级分片集群」。
+Chubby 虽然稳如磐石，但单个 Chubby 单元（Cell）本质上还是一个 5 节点的单 Paxos 组，写吞吐被死死按在单台主机的磁盘和网卡上限之内。五年后，当 Google 在 OSDI 2012 发布全球分布式数据库 Spanner 时[[14]](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)，它把 Multi-Paxos 从「单个协调器」彻底规模化成了「数据面万级分片集群」。
 
 Spanner 的核心切分单位叫 Directory / Tablet，每一个 Tablet 背后都运行着一个独立的 Multi-Paxos 状态机（即 Paxos Group），数据日志统一持久化在底层的分布式文件系统 Colossus 上。一台 Spanner 服务器（Spanserver）同时承载成百上千个 Paxos Group，某个分片在北美机房当主、另一个分片在欧洲机房当主，彻底打破了单主吞吐天花板。
 
@@ -256,17 +256,17 @@ Spanner 对 Multi-Paxos 最精彩的改造在于把长生命周期 Leader 租约
 
 ### 4.3 OceanBase PALF：金融级关系数据库的异构副本与动态降级
 
-把目光转向关系数据库高并发事务处理（OLTP）与金融级同城/异地多活场景，OceanBase 在 PVLDB 2022 论文《OceanBase: A 707 Million tpmC Distributed Relational Database System》[[12]](https://doi.org/10.14778/3554821.3554830)及其开源代码库[[13]](https://github.com/oceanbase/oceanbase)中，交出了一份极具中国特色的 Multi-Paxos 工业演进答卷。
+把目光转向关系数据库高并发事务处理（OLTP）与金融级同城/异地多活场景，OceanBase 在 PVLDB 2022 论文《OceanBase: A 707 Million tpmC Distributed Relational Database System》[[15]](https://doi.org/10.14778/3554821.3554830)及其开源代码库[[16]](https://github.com/oceanbase/oceanbase)中，交出了一份极具中国特色的 Multi-Paxos 工业演进答卷。
 
 早期 OceanBase 和 Spanner 一样，为每个表分区建一个独立 Paxos 组，但随着集群里分区数量飙升到几十万乃至百万级，海量独立日志流带来的随机小 I/O 和心跳风暴成了性能瓶颈。在 OceanBase 4.0 架构里，团队把共识层彻底下沉抽象为一个独立的日志服务内核 PALF（Paxos-based Append-Only Log File），将同一节点上大量分区的事务日志合并进少数几个日志流（Log Stream）里顺序追加写盘，同时在共识协议内部做了三项关键工程创新：
 
 - **乱序接收、按序回调的并发流水线**：PALF 忠实保留了 Multi-Paxos 的并发红利——主节点对不同事务并发分配递增的日志编号（LSN）并流水线发送 `Accept`，从节点允许按网络到达顺序异步并发落盘（利用 NVMe SSD 的高队列深度压榨写带宽），但只向上层事务引擎按严格连续的 LSN 顺序触发提交回调，既不牺牲并发吞吐，又保住了数据库事务日志的严格偏序。
 - **三类异构副本精准控成本**：传统 3 副本或 5 副本 Multi-Paxos 要求每台投票节点都保存全量数据（内存 MemTable + 磁盘 SSTable），在三地五中心金融容灾里硬件账单惊人。OceanBase 在 Paxos 成员集里拆出了全功能副本（Full Replica，存数据+日志+投票）、只读副本（Read-Only Replica，不参与投票）以及日志型副本（Log-Only / Arbitration Replica，只存 Paxos 日志与参与投票，完全不建内存索引和全量数据表），用极低硬件成本就能凑齐跨城仲裁多数派，实现零数据丢失（RPO = 0）的机房级容灾。
-- **动态降级（Dynamic Degradation）破除「极端多数派失联」僵局**：标准 Paxos 的数学下界是多数派（如 3 副本挂 2 台或 2 副本挂 1 台时必须停写保安全）。OceanBase 在配备轻量化独立仲裁服务（Arbitration Service）的部署形态里，当检测到某副本彻底失联且仲裁节点确认其不可能双主时，允许在线把剩余存活副本动态降级成单副本成员集继续承接写入，在故障副本恢复并追平日志后再自动升回高可用多副本，极大拉升了中小规模两副本/三副本集群在极端网络割裂下的业务连续性[[12]](https://doi.org/10.14778/3554821.3554830)。
+- **动态降级（Dynamic Degradation）破除「极端多数派失联」僵局**：标准 Paxos 的数学下界是多数派（如 3 副本挂 2 台或 2 副本挂 1 台时必须停写保安全）。OceanBase 在配备轻量化独立仲裁服务（Arbitration Service）的部署形态里，当检测到某副本彻底失联且仲裁节点确认其不可能双主时，允许在线把剩余存活副本动态降级成单副本成员集继续承接写入，在故障副本恢复并追平日志后再自动升回高可用多副本，极大拉升了中小规模两副本/三副本集群在极端网络割裂下的业务连续性[[15]](https://doi.org/10.14778/3554821.3554830)。
 
 ### 4.4 微信 PhxPaxos：放弃「绝对强单主」的嵌入式 C++ 多组哲学
 
-与 Chubby、Spanner 和 OceanBase 普遍强调「强主节点序列化」不同，微信团队开源的 C++ 共识库 PhxPaxos[[14]](https://github.com/Tencent/phxpaxos) 走出了一条更具弹性、偏「弱中心化」的路线。
+与 Chubby、Spanner 和 OceanBase 普遍强调「强主节点序列化」不同，微信团队开源的 C++ 共识库 PhxPaxos[[17]](https://github.com/Tencent/phxpaxos) 走出了一条更具弹性、偏「弱中心化」的路线。
 
 微信后台有大量高并发键值存储、账号元数据与消息队列，对单点切换抖动极度敏感。如果严格按强单主模式运行，一旦主节点发生几百毫秒的网卡抖动或主备切换，所有挂在它上面的写请求都要经历超时、重选主、路由刷新一整套停顿。PhxPaxos 在设计上直接把「无强主并行」作为底层原语：
 
@@ -275,7 +275,7 @@ Spanner 对 Multi-Paxos 最精彩的改造在于把长生命周期 Leader 租约
 
 ### 4.5 Apache Cassandra LWT：唯一把纯 Basic Paxos 跑在数据热路径上的异类
 
-前面四家本质上都是 Multi-Paxos 的各色变体，而 Apache Cassandra 则干了一件让分布式教科书作者都拍案叫绝的事：它是工业界唯一大规模把「单值 Basic Paxos」（几乎没有全局多值日志）直接塞进在线数据热路径的明星系统[[15]](https://github.com/apache/cassandra)。
+前面四家本质上都是 Multi-Paxos 的各色变体，而 Apache Cassandra 则干了一件让分布式教科书作者都拍案叫绝的事：它是工业界唯一大规模把「单值 Basic Paxos」（几乎没有全局多值日志）直接塞进在线数据热路径的明星系统[[18]](https://github.com/apache/cassandra)。
 
 原因很现实。Cassandra 的底层架构脱胎于 Amazon Dynamo（参见 DIST-10），天生是一座彻底去中心化的 AP 无主集群——所有节点地位完全平等，没有主节点、没有中心协调器，随便连上哪台机器都能直接读写任意分片，靠可调法定人数（`R + W > N`）和最终一致反熵修复换取极致的写可用性与线性水平扩展。
 
@@ -290,11 +290,11 @@ Spanner 对 Multi-Paxos 最精彩的改造在于把长生命周期 Leader 租约
   2. **Read & Evaluate（1 RTT）**：读取该行当前最新数据，判断业务写的 `IF` 条件到底成不成立；
   3. **Propose / Accept（1 RTT）**：条件成立后，把新行数据作为提案值走 Basic Paxos Phase 2 写入多数派的 `system.paxos` 状态表；
   4. **Commit / Apply（1 RTT）**：多数派确认后，再把数据正式写入业务表并广播清理 Paxos 临时状态。
-- **热键活锁与 CEP-14（Paxos v2）的绝地优化**：因为完全没有 Leader 居中调度，只要十几个客户端同时对同一行主键跑 LWT，立刻就会重现本文第三节的 Dueling Proposers 噩梦，大把请求在 Prepare 和 Propose 之间互相踩踏、反复退避重试，P99 延迟轻轻松松飙到秒级。为了把这套无主单键 Paxos 救出泥潭，Cassandra 社区在 CEP-14: Paxos Improvements（随 Cassandra 4.1 正式落地）中进行了大刀阔斧的重构[[16]](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-14%3A+Paxos+Improvements)：一方面把 Read 阶段合并进 Prepare 响应里、并把最终 Commit 改为异步落盘捎带（让后续读顺手完成提交可见性），直接将无冲突条件写从 4 RTT 腰斩到 2 RTT、将 `SERIAL` 强一致读从 2 RTT 压回 1 RTT；另一方面引入了更精细的带抖动退避策略，专门遏制高并发热键下的双提案者互撕。即便如此，官方架构文档至今仍反复告诫用户：LWT 只适合低冲突单键约束，切忌拿它替代全功能分布式事务。
+- **热键活锁与 CEP-14（Paxos v2）的绝地优化**：因为完全没有 Leader 居中调度，只要十几个客户端同时对同一行主键跑 LWT，立刻就会重现本文第三节的 Dueling Proposers 噩梦，大把请求在 Prepare 和 Propose 之间互相踩踏、反复退避重试，P99 延迟轻轻松松飙到秒级。为了把这套无主单键 Paxos 救出泥潭，Cassandra 社区在 CEP-14: Paxos Improvements（随 Cassandra 4.1 正式落地）中进行了大刀阔斧的重构[[19]](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-14%3A+Paxos+Improvements)：一方面把 Read 阶段合并进 Prepare 响应里、并把最终 Commit 改为异步落盘捎带（让后续读顺手完成提交可见性），直接将无冲突条件写从 4 RTT 腰斩到 2 RTT、将 `SERIAL` 强一致读从 2 RTT 压回 1 RTT；另一方面引入了更精细的带抖动退避策略，专门遏制高并发热键下的双提案者互撕。即便如此，官方架构文档至今仍反复告诫用户：LWT 只适合低冲突单键约束，切忌拿它替代全功能分布式事务。
 
 ### 4.6 Microsoft Vertical Paxos：把成员变更踢出数据面的降维打击
 
-看完了五家各自苦战成员变更与空洞补齐的系统，最后一家代表直接掀了桌子——2009 年，Leslie Lamport 亲自联手微软研究院的 Dahlia Malkhi 与 Lidong Zhou，在 ACM PODC 上发表了《Vertical Paxos and Primary-Backup Replication》[[10]](https://doi.org/10.1145/1582716.1582783)，把微软在云存储与 Bing 搜索引擎背后打磨出的主备复制架构提炼成了一套全新范式。
+看完了五家各自苦战成员变更与空洞补齐的系统，最后一家代表直接掀了桌子——2009 年，Leslie Lamport 亲自联手微软研究院的 Dahlia Malkhi 与 Lidong Zhou，在 ACM PODC 上发表了《Vertical Paxos and Primary-Backup Replication》[[20]](https://doi.org/10.1145/1582716.1582783)，把微软在云存储与 Bing 搜索引擎背后打磨出的主备复制架构提炼成了一套全新范式。
 
 Vertical Paxos 的核心发问振聋发聩：传统 Multi-Paxos 之所以把成员变更做得如此痛苦，是因为它死磕「系统自己管自己的配置」（水平重配置），非要把换机器的元数据塞进同一条数据日志流里；可在一个大规模数据中心里，本来就已经存在一个高可用、低吞吐的外部元数据集群（比如 Chubby、ZooKeeper 或专门的配置主控 Configuration Master），为什么不把「谁是当前合法成员集合、谁是当前世代主节点」这个低频决策彻底外包给它？
 
@@ -309,7 +309,7 @@ Vertical Paxos 的核心发问振聋发聩：传统 Multi-Paxos 之所以把成�
 
 从 1989 年的希腊小岛一路走到 2020 年代的云原生存储，工程师在选型评审会上最常吵翻天的辩题，莫过于「今天新做一个强一致系统，到底该选 Multi-Paxos 还是 Raft，以及什么时候才该碰单键 Basic Paxos（LWT）」。
 
-在拍板之前，先用 2020 年 Heidi Howard 与 Richard Mortier 在 PaPoC 会议上的名作《Paxos vs Raft: Have we reached consensus on distributed consensus?》[[19]](https://doi.org/10.1145/3380787.3393681)帮大家拆掉两个流传最广的认知误区：
+在拍板之前，先用 2020 年 Heidi Howard 与 Richard Mortier 在 PaPoC 会议上的名作《Paxos vs Raft: Have we reached consensus on distributed consensus?》[[9]](https://doi.org/10.1145/3380787.3393681)帮大家拆掉两个流传最广的认知误区：
 
 - **误区一：「Multi-Paxos 在数学上比 Raft 更快。」** 并不成立。在标准的 3 节点或 5 节点单主稳态写入路径上，Multi-Paxos 的 `Accept/Accepted` 与 Raft 的 `AppendEntries` 都是 1 RTT + 多数派落盘，两者碰到的都是同一条光速与磁盘物理下界。Multi-Paxos 唯一能拉开性能差距的牌，是乱序并发填槽（以及结合 Flexible Quorum 缩小写多数派，见 DIST-08），但这需要你的业务层真的能消化乱序提交，且愿意为此承担更复杂的空洞修复代码。
 - **误区二：「Raft 已经彻底淘汰了 Paxos。」** 同样以偏概全。Raft 通过强单主与日志完备性选主限制，把状态空间砍小了一个数量级，成了 90% 通用基础设施的首选（见 [DIST-06](./06-raft-design.md) 与 [DIST-07](./07-raft-in-industry.md)）；但在需要脱离全局单主做局部 CAS（Cassandra LWT）、需要多核并发乱序写日志（OceanBase PALF / PhxPaxos）、或者需要外部控制面垂直切配置与非对称多数派（Vertical Paxos / Flexible Paxos）的深水区里，Paxos 家族依然握着 Raft 刻意放弃的自由度。
@@ -384,45 +384,45 @@ $$E[R] = \frac{1}{p} = \frac{1}{0.64} = 1.5625, \qquad R_{0.95} = \left\lceil \f
 
 ## 参考文献
 
-[1] Leslie Lamport, The Part-Time Parliament, ACM Transactions on Computer Systems (TOCS), 16(2):133–169, May 1998 [https://doi.org/10.1145/279227.279229](https://doi.org/10.1145/279227.279229)
+[1] Michael J. Fischer, Nancy A. Lynch, Michael S. Paterson, Impossibility of Distributed Consensus with One Faulty Process, Journal of the ACM, 32(2):374–382, April 1985 [https://doi.org/10.1145/3149.214121](https://doi.org/10.1145/3149.214121)
 
-[2] Leslie Lamport, My Writings: Commentary on The Part-Time Parliament [https://lamport.azurewebsites.net/pubs/pubs.html#lamport-paxos](https://lamport.azurewebsites.net/pubs/pubs.html#lamport-paxos)
+[2] Fred B. Schneider, Implementing Fault-Tolerant Services Using the State Machine Approach: A Tutorial, ACM Computing Surveys, 22(4):299–319, December 1990 [https://doi.org/10.1145/98163.98167](https://doi.org/10.1145/98163.98167)
 
-[3] Leslie Lamport, Paxos Made Simple, ACM SIGACT News, 32(4):51–58, December 2001 [https://lamport.azurewebsites.net/pubs/paxos-simple.pdf](https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)
+[3] Leslie Lamport, The Part-Time Parliament, ACM Transactions on Computer Systems (TOCS), 16(2):133–169, May 1998 [https://doi.org/10.1145/279227.279229](https://doi.org/10.1145/279227.279229)
 
-[4] Butler W. Lampson, How to Build a Highly Available System Using Consensus, Distributed Algorithms (WDAG 1996), LNCS 1151, pp. 1–17 [https://doi.org/10.1007/3-540-61769-8_1](https://doi.org/10.1007/3-540-61769-8_1)
+[4] Leslie Lamport, My Writings: Commentary on The Part-Time Parliament [https://lamport.azurewebsites.net/pubs/pubs.html#lamport-paxos](https://lamport.azurewebsites.net/pubs/pubs.html#lamport-paxos)
 
-[5] Roberto De Prisco, Butler Lampson, Nancy Lynch, Revisiting the Paxos Algorithm, Distributed Algorithms (WDAG 1997), LNCS 1320, pp. 111–125 [https://doi.org/10.1007/BFb0030676](https://doi.org/10.1007/BFb0030676)
+[5] Butler W. Lampson, How to Build a Highly Available System Using Consensus, Distributed Algorithms (WDAG 1996), LNCS 1151, pp. 1–17 [https://doi.org/10.1007/3-540-61769-8_1](https://doi.org/10.1007/3-540-61769-8_1)
 
-[6] Michael J. Fischer, Nancy A. Lynch, Michael S. Paterson, Impossibility of Distributed Consensus with One Faulty Process, Journal of the ACM, 32(2):374–382, April 1985 [https://doi.org/10.1145/3149.214121](https://doi.org/10.1145/3149.214121)
+[6] Roberto De Prisco, Butler Lampson, Nancy Lynch, Revisiting the Paxos Algorithm, Distributed Algorithms (WDAG 1997), LNCS 1320, pp. 111–125 [https://doi.org/10.1007/BFb0030676](https://doi.org/10.1007/BFb0030676)
 
-[7] Mike Burrows, The Chubby Lock Service for Loosely-Coupled Distributed Systems, USENIX OSDI 2006 [https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)
+[7] Leslie Lamport, Paxos Made Simple, ACM SIGACT News, 32(4):51–58, December 2001 [https://lamport.azurewebsites.net/pubs/paxos-simple.pdf](https://lamport.azurewebsites.net/pubs/paxos-simple.pdf)
 
-[8] Tushar D. Chandra, Robert Griesemer, Joshua Redstone, Paxos Made Live: An Engineering Perspective, ACM PODC 2007 [https://doi.org/10.1145/1281100.1281103](https://doi.org/10.1145/1281100.1281103)
+[8] Diego Ongaro, John Ousterhout, In Search of an Understandable Consensus Algorithm, USENIX ATC 2014 [https://www.usenix.org/conference/atc14/technical-sessions/presentation/ongaro](https://www.usenix.org/conference/atc14/technical-sessions/presentation/ongaro)
 
-[9] James C. Corbett et al., Spanner: Google's Globally-Distributed Database, USENIX OSDI 2012 [https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)
+[9] Heidi Howard, Richard Mortier, Paxos vs Raft: Have we reached consensus on distributed consensus?, PaPoC 2020 [https://doi.org/10.1145/3380787.3393681](https://doi.org/10.1145/3380787.3393681)
 
-[10] Leslie Lamport, Dahlia Malkhi, Lidong Zhou, Vertical Paxos and Primary-Backup Replication, ACM PODC 2009 [https://doi.org/10.1145/1582716.1582783](https://doi.org/10.1145/1582716.1582783)
+[10] Robbert Van Renesse, Deniz Altinbuken, Paxos Made Moderately Complex, ACM Computing Surveys, 47(3), Article 42, 2015 [https://doi.org/10.1145/2673577](https://doi.org/10.1145/2673577)
 
 [11] Leslie Lamport, Dahlia Malkhi, Lidong Zhou, Reconfiguring a State Machine, ACM SIGACT News, 41(1):63–73, March 2010 [https://doi.org/10.1145/1753171.1753191](https://doi.org/10.1145/1753171.1753191)
 
-[12] Zhenkun Yang et al., OceanBase: A 707 Million tpmC Distributed Relational Database System, PVLDB, 15(12):3385–3397, 2022 [https://doi.org/10.14778/3554821.3554830](https://doi.org/10.14778/3554821.3554830)
+[12] Mike Burrows, The Chubby Lock Service for Loosely-Coupled Distributed Systems, USENIX OSDI 2006 [https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems](https://www.usenix.org/conference/osdi-06/chubby-lock-service-loosely-coupled-distributed-systems)
 
-[13] OceanBase Official Repository (PALF Multi-Paxos Log Engine) [https://github.com/oceanbase/oceanbase](https://github.com/oceanbase/oceanbase)
+[13] Tushar D. Chandra, Robert Griesemer, Joshua Redstone, Paxos Made Live: An Engineering Perspective, ACM PODC 2007 [https://doi.org/10.1145/1281100.1281103](https://doi.org/10.1145/1281100.1281103)
 
-[14] Tencent WeChat Team, PhxPaxos: Open-Source Production-Grade C++ Paxos Library [https://github.com/Tencent/phxpaxos](https://github.com/Tencent/phxpaxos)
+[14] James C. Corbett et al., Spanner: Google's Globally-Distributed Database, USENIX OSDI 2012 [https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)
 
-[15] Apache Cassandra Official Repository (Lightweight Transactions / Paxos Implementation) [https://github.com/apache/cassandra](https://github.com/apache/cassandra)
+[15] Zhenkun Yang et al., OceanBase: A 707 Million tpmC Distributed Relational Database System, PVLDB, 15(12):3385–3397, 2022 [https://doi.org/10.14778/3554821.3554830](https://doi.org/10.14778/3554821.3554830)
 
-[16] Apache Cassandra Wiki, CEP-14: Paxos Improvements (Paxos v2) [https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-14%3A+Paxos+Improvements](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-14%3A+Paxos+Improvements)
+[16] OceanBase Official Repository (PALF Multi-Paxos Log Engine) [https://github.com/oceanbase/oceanbase](https://github.com/oceanbase/oceanbase)
 
-[17] Robbert Van Renesse, Deniz Altinbuken, Paxos Made Moderately Complex, ACM Computing Surveys, 47(3), Article 42, 2015 [https://doi.org/10.1145/2673577](https://doi.org/10.1145/2673577)
+[17] Tencent WeChat Team, PhxPaxos: Open-Source Production-Grade C++ Paxos Library [https://github.com/Tencent/phxpaxos](https://github.com/Tencent/phxpaxos)
 
-[18] Diego Ongaro, John Ousterhout, In Search of an Understandable Consensus Algorithm, USENIX ATC 2014 [https://www.usenix.org/conference/atc14/technical-sessions/presentation/ongaro](https://www.usenix.org/conference/atc14/technical-sessions/presentation/ongaro)
+[18] Apache Cassandra Official Repository (Lightweight Transactions / Paxos Implementation) [https://github.com/apache/cassandra](https://github.com/apache/cassandra)
 
-[19] Heidi Howard, Richard Mortier, Paxos vs Raft: Have we reached consensus on distributed consensus?, PaPoC 2020 [https://doi.org/10.1145/3380787.3393681](https://doi.org/10.1145/3380787.3393681)
+[19] Apache Cassandra Wiki, CEP-14: Paxos Improvements (Paxos v2) [https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-14%3A+Paxos+Improvements](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-14%3A+Paxos+Improvements)
 
-[20] Fred B. Schneider, Implementing Fault-Tolerant Services Using the State Machine Approach: A Tutorial, ACM Computing Surveys, 22(4):299–319, December 1990 [https://doi.org/10.1145/98163.98167](https://doi.org/10.1145/98163.98167)
+[20] Leslie Lamport, Dahlia Malkhi, Lidong Zhou, Vertical Paxos and Primary-Backup Replication, ACM PODC 2009 [https://doi.org/10.1145/1582716.1582783](https://doi.org/10.1145/1582716.1582783)
 
 ---
 

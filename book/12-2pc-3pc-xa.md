@@ -16,21 +16,21 @@
 
 把时间拨回 1970 年代末。单机关系型数据库刚刚借着预写日志（WAL）和两阶段锁（2PL）站稳脚跟，工程师们很快就被业务推向了下一个棘手场景：一笔跨行转账【示意】要从波士顿机房的账户表里扣掉 100 美元，同时给旧金山机房的账户表加上 100 美元。在单台主机上，这两条 `UPDATE` 共用同一个事务日志和同一个提交点，哪怕磁盘刚写一半遭遇停电，重启后回放 WAL 也能干脆地全留或全撤。可一旦两张表拆到了两台由不可靠网络相连的独立机器上，那个天然唯一的「原子提交点」凭空蒸发了。
 
-如果客户端自作聪明，先后向两台数据库各发一条本地 `COMMIT`，灾难马上就会登门拜访：波士顿节点顺利提交并释放了锁，旧金山节点却在收到命令前突然断电、磁盘写满或者触发了唯一索引约束回滚。结果钱从波士顿人间蒸发，旧金山查无此款，系统留下了永恒的撕裂状态。要堵住这个窟窿，必须在所有参与节点之间架起一套分布式原子提交协议（Atomic Commit Protocol, ACP），严格守住四条公理（形式化定义可溯源至经典恢复理论与 Guerraoui 的分析[[7]](https://doi.org/10.1007/s446-002-8027-4)）：
+如果客户端自作聪明，先后向两台数据库各发一条本地 `COMMIT`，灾难马上就会登门拜访：波士顿节点顺利提交并释放了锁，旧金山节点却在收到命令前突然断电、磁盘写满或者触发了唯一索引约束回滚。结果钱从波士顿人间蒸发，旧金山查无此款，系统留下了永恒的撕裂状态。要堵住这个窟窿，必须在所有参与节点之间架起一套分布式原子提交协议（Atomic Commit Protocol, ACP），严格守住四条公理（形式化定义可溯源至经典恢复理论与 Guerraoui 的分析[[1]](https://doi.org/10.1007/s446-002-8027-4)）：
 
 1. **一致性（Agreement）**：没有任何两个参与者可以做出相反的最终决定（绝不允许一个提交、一个回滚）。
 2. **合法性（Validity）**：若任意参与者投票 `NO`，最终决定必为 `ABORT`；若最终决定为 `COMMIT`，则必然所有参与者都投过 `YES`。
 3. **非平凡性（Non-Triviality）**：若所有参与者都投了 `YES` 且全程未发生任何故障，最终决定必为 `COMMIT`（堵死「不管三七二十一永远回滚」这种偷懒协议）。
 4. **终止性（Termination）**：在满足相应故障假设的前提下，每个存活的参与者最终都能得出明确裁决。
 
-1978 年，图灵奖得主 Jim Gray 在他那份后来被奉为数据库操作系统圣经的讲义《Notes on Data Base Operating Systems》里，首次系统梳理了工业界此前口耳相传的恢复与协调技巧，把「两阶段提交（Two-Phase Commit, 2PC）」正式写进了学术文献[[1]](https://doi.org/10.1007/3-540-08755-9_9)。几乎同一时期，Xerox PARC 的 Butler Lampson 与 Howard Sturgis 在 1979 年流传甚广的技术报告《Crash Recovery in a Distributed Data Storage System》里，从「稳定存储（Stable Storage）」与可重入崩溃恢复的第一性原理出发，独立推导出了等价的两阶段原子写协议[[2]](https://bwlampson.site/21-CrashRecovery/Abstract.html)。有趣的是，Lampson 与 Sturgis 的那份报告当年始终未以独立论文正式发表，却靠着打印复印件在学术界和工业界传阅了整整一代人。
+1978 年，图灵奖得主 Jim Gray 在他那份后来被奉为数据库操作系统圣经的讲义《Notes on Data Base Operating Systems》里，首次系统梳理了工业界此前口耳相传的恢复与协调技巧，把「两阶段提交（Two-Phase Commit, 2PC）」正式写进了学术文献[[2]](https://doi.org/10.1007/3-540-08755-9_9)。几乎同一时期，Xerox PARC 的 Butler Lampson 与 Howard Sturgis 在 1979 年流传甚广的技术报告《Crash Recovery in a Distributed Data Storage System》里，从「稳定存储（Stable Storage）」与可重入崩溃恢复的第一性原理出发，独立推导出了等价的两阶段原子写协议[[3]](https://bwlampson.site/21-CrashRecovery/Abstract.html)。有趣的是，Lampson 与 Sturgis 的那份报告当年始终未以独立论文正式发表，却靠着打印复印件在学术界和工业界传阅了整整一代人。
 
 2PC 的核心直觉像极了教堂婚礼上的神父宣誓，把一次「盲目提交」拆成「表态锁定」与「统一下锤」两轮通信：
 
 - **第一阶段（投票阶段 / Prepare Phase）**：引入一个中心角色——事务协调者（Coordinator，在标准体系里称事务管理器 TM）。事务的本地读写全部跑完后，协调者向所有参与者（Participant，即资源管理器 RM）广播 `Prepare(txn_id)`。每个参与者检查本地约束、写入全部重做日志（Redo）与撤销日志（Undo），并把一条 `Prepared` 状态记录通过 `fsync` 强制刷进磁盘，确保即便自己下一秒断电重启也不会失忆。做完这一切，参与者才能向协调者回复 `Vote-YES`；倘若本地校验不通过、锁冲突或超时，它直接回滚本地修改并回复 `Vote-NO`。
 - **第二阶段（决断阶段 / Commit Phase）**：协调者收集所有参与者的选票。只要拿到全员 `Vote-YES`，协调者便把全局 `COMMIT` 决策强刷到自己的持久化 WAL 里——这一声落盘的脆响就是整笔分布式事务真正的「原子提交点（Commit Point）」。随后协调者向所有参与者广播 `Commit`，参与者收到后将本地 `Commit` 记录落盘、释放事务持有的全部行锁，并回传 `ACK`。相反，只要哪怕有一位参与者投了 `Vote-NO` 或投票超时，协调者就记下 `ABORT` 并广播通知全员回滚。
 
-1991 年，行业标准组织 X/Open（后并入 The Open Group）把这套两阶段约定固化成了跨厂商的 C 语言接口规范《Distributed Transaction Processing: The XA Specification》（文档编号 C193）[[3]](https://pubs.opengroup.org/onlinepubs/009680699/toc.pdf)。XA 规范清晰切分了三个角色：应用程序（AP）、事务管理器（TM）与资源管理器（RM），用 `xa_start`、`xa_end`、`xa_prepare`、`xa_commit`、`xa_rollback` 与 `xa_recover` 一组函数，把异构关系型数据库、消息队列甚至老式大型机事务监控器强行拧进了同一把原子大伞之下。
+1991 年，行业标准组织 X/Open（后并入 The Open Group）把这套两阶段约定固化成了跨厂商的 C 语言接口规范《Distributed Transaction Processing: The XA Specification》（文档编号 C193）[[4]](https://pubs.opengroup.org/onlinepubs/009680699/toc.pdf)。XA 规范清晰切分了三个角色：应用程序（AP）、事务管理器（TM）与资源管理器（RM），用 `xa_start`、`xa_end`、`xa_prepare`、`xa_commit`、`xa_rollback` 与 `xa_recover` 一组函数，把异构关系型数据库、消息队列甚至老式大型机事务监控器强行拧进了同一把原子大伞之下。
 
 ![原子提交协议五十年演进：从 2PC 阻塞宿命到云原生无阻塞变种](assets/12-2pc-3pc-xa/fig-01.svg)
 
@@ -62,7 +62,7 @@
 
 有人或许会较真：「在刚才只有 `P1`、`P2` 两个参与者的例子里，如果 `P1` 和 `P2` 确认全员（无第三者）都在场且都处于 `Uncertain` 态，证明没人收到过 `Commit` 或 `Abort`，那岂不是能集体商量决定？」还是不行。因为即使所有参与者在场，只要协调者 `C` 可能已经把决定写进了自己那块还没修好的磁盘里（或者在死前已经给客户端返回了成功），参与者擅自反转就会在 `C` 复活后破坏一致性。就算把 `C` 只做记录、不向外部泄露的极端假设加上，只要有哪怕一个参与者在收到 `Commit` 后与 `C` 一同宕机，剩下的所有参与者依然无法分辨刚才那位失联同伴到底收没收到过 `Commit`。
 
-这正是 Dale Skeen 与 Michael Stonebraker 在 1983 年 IEEE TSE 论文里给出的「非阻塞充要条件」定理[[6]](https://doi.org/10.1109/TSE.1983.236608)：如果一个原子提交协议的状态转换图里，存在某个全局可达的并发状态集合 $`C(s)`$（意即当某节点处于本地状态 $`s`$ 时，其他节点可能同时所处的状态集合），既包含能单步走向 `COMMIT` 的状态，又包含能单步走向 `ABORT` 的状态，那么这个协议在节点崩溃时就必然阻塞。而在 2PC 中，`Uncertain` 状态的并发集合同时覆盖了 `Commit` 与 `Abort`（协调者可能已提交，也可能已回滚），因此 2PC 在结构上就被锁死为一种阻塞协议（Blocking Protocol）。
+这正是 Dale Skeen 与 Michael Stonebraker 在 1983 年 IEEE TSE 论文里给出的「非阻塞充要条件」定理[[5]](https://doi.org/10.1109/TSE.1983.236608)：如果一个原子提交协议的状态转换图里，存在某个全局可达的并发状态集合 $`C(s)`$（意即当某节点处于本地状态 $`s`$ 时，其他节点可能同时所处的状态集合），既包含能单步走向 `COMMIT` 的状态，又包含能单步走向 `ABORT` 的状态，那么这个协议在节点崩溃时就必然阻塞。而在 2PC 中，`Uncertain` 状态的并发集合同时覆盖了 `Commit` 与 `Abort`（协调者可能已提交，也可能已回滚），因此 2PC 在结构上就被锁死为一种阻塞协议（Blocking Protocol）。
 
 ### 2.2 WAL 强制刷盘铁律：少一次 `fsync` 就会酿成违约
 
@@ -83,7 +83,7 @@
 
 ## 三、向磁盘省出一条生路：IBM R* 的 Presumed Abort 与 Presumed Commit
 
-面对经典 2PC 昂贵的磁盘强制刷盘成本，1980 年代初 IBM 圣何塞研究实验室（IBM San Jose Research Laboratory）在研发全球最早一批真正落地的分布式关系型数据库 R*（System R 的分布式继承者）时，C. Mohan、Bruce Lindsay 与 Ron Obermarck 提出了一个拍案叫绝的优化思路，并于 1986 年正式发表在 ACM TODS 上[[4]](https://doi.org/10.1145/7239.7266)。
+面对经典 2PC 昂贵的磁盘强制刷盘成本，1980 年代初 IBM 圣何塞研究实验室（IBM San Jose Research Laboratory）在研发全球最早一批真正落地的分布式关系型数据库 R*（System R 的分布式继承者）时，C. Mohan、Bruce Lindsay 与 Ron Obermarck 提出了一个拍案叫绝的优化思路，并于 1986 年正式发表在 ACM TODS 上[[6]](https://doi.org/10.1145/7239.7266)。
 
 Mohan 团队盯着标准 2PC 的日志纸带看出了一个荒诞的浪费：在经典 2PC（他们戏称为 Presumed Nothing，即「啥也不假设」）里，只要协调者或参与者宕机重启，面对磁盘里查不到的事务 ID，协调者必须保守地留存完整记录直到全员确认完毕，导致哪怕一笔最终回滚的事务，协调者也要同步 `fsync` 一条 `Abort` 日志，并且傻等所有参与者回复 `ACK` 后才敢把事务从内存表里清掉。更离谱的是，对于压根没改过任何数据的只读参与者，标准 2PC 依然强迫它跟着跑完两轮通信、老老实实记日志。
 
@@ -95,7 +95,7 @@ Mohan 团队盯着标准 2PC 的日志纸带看出了一个荒诞的浪费：在
 
 Presumed Abort 的核心约定只有一句话：如果协调者在内存事务表和本地 WAL 里都查不到某个事务的记录，它一律向询查者回答 `ABORT`。
 
-别小看这句看似不起眼的缺省规则，它在协议里引发了一连串漂亮的连锁瘦身[[4]](https://doi.org/10.1145/7239.7266)：
+别小看这句看似不起眼的缺省规则，它在协议里引发了一连串漂亮的连锁瘦身[[6]](https://doi.org/10.1145/7239.7266)：
 
 - **回滚路径零强制刷盘、零 ACK**：当协调者因为收到某参与者的 `Vote-NO` 或等待超时决定回滚事务时，它根本不需要把 `Abort` 写进磁盘，只需直接删掉内存里的事务上下文，向所有投过 `YES` 的参与者群发一条 `Abort` 通知即可，甚至连参与者的 `ACK` 都不用等。万一某个参与者没收到这条 `Abort` 通知（或中途重启），它醒来后主动找协调者打听 `T1` 的结局，协调者查表发现「查无此人」，按 PA 约定立刻回复 `ABORT`——结果分毫不差。参与者收到 `Abort` 后本地回滚写一条非强制（异步）的 `Abort` 日志即可，也不用等刷盘就能释锁。
 - **只读分支一键退场（Read-Only Optimization）**：如果某个参与者在本地执行期间压根没有修改任何数据，收到 `Prepare` 后它完全不必写 `Prepared` 日志、也不必留在第二阶段凑热闹，而是直接释放读锁，向协调者回复一张特殊选票 `Vote-Read-Only`，从此退出该事务。协调者收到后立刻把它从参与者名单里划掉；倘若全员都是只读参与者，整笔事务甚至连第二阶段和任何一条强制 WAL 都不需要，一轮结束。
@@ -105,7 +105,7 @@ Presumed Abort 的核心约定只有一句话：如果协调者在内存事务�
 
 既然线上业务里成功提交的事务远远多于回滚的事务（往往高达 95% 以上），一个自然而然的反问浮出水面：为什么不把缺省语义反过来，约定「查无此记录一律推定为 `COMMIT`」，把省刷盘、省 ACK 的大红利让给占绝大多数的提交路径呢？
 
-这就是 R* 论文提出的另一套变体 Presumed Commit（PC）[[4]](https://doi.org/10.1145/7239.7266)。它的初衷很美好：在提交路径上，参与者收到 `Commit` 后只需写一条异步日志（省掉 1 次强制 `fsync`）且不需要向协调者回复 `ACK`，协调者发出 `Commit` 后即可忘却事务。
+这就是 R* 论文提出的另一套变体 Presumed Commit（PC）[[6]](https://doi.org/10.1145/7239.7266)。它的初衷很美好：在提交路径上，参与者收到 `Commit` 后只需写一条异步日志（省掉 1 次强制 `fsync`）且不需要向协调者回复 `ACK`，协调者发出 `Commit` 后即可忘却事务。
 
 可当你把崩溃恢复的边界推演一遍，就会发现 PC 藏着一个致命的「失忆陷阱」：假设协调者在发完 `Prepare` 之后、收齐选票之前突然宕机重启。它内存里的状态全丢了，本地磁盘里又还没来得及写任何决定。此时某个投过 `Vote-YES` 的参与者醒来问协调者：「`T1` 到底交还是撤？」如果协调者查不到记录就按 PC 规则盲目回答 `COMMIT`，而另一个参与者其实早就本地超时单方面回滚了，原子性当场爆炸。
 
@@ -127,13 +127,13 @@ Presumed Abort 的核心约定只有一句话：如果协调者在内存事务�
 
 ## 四、3PC 的悲情豪赌：Skeen 如何用超时换活性，又如何在分区里把安全输个精光
 
-其实早在 Mohan 发表 Presumed Abort 的五年前，1981 年加州大学伯克利分校的博士生 Dale Skeen（师从后来同获图灵奖的 Michael Stonebraker）就在 ACM SIGMOD 会议上发表了著名的《Nonblocking Commit Protocols》[[5]](https://doi.org/10.1145/582318.582339)，直指 2PC 最痛的那根神经——协调者阻塞。
+其实早在 Mohan 发表 Presumed Abort 的五年前，1981 年加州大学伯克利分校的博士生 Dale Skeen（师从后来同获图灵奖的 Michael Stonebraker）就在 ACM SIGMOD 会议上发表了著名的《Nonblocking Commit Protocols》[[7]](https://doi.org/10.1145/582318.582339)，直指 2PC 最痛的那根神经——协调者阻塞。
 
 Skeen 敏锐地发现了 2PC 之所以不敢超时自决的根本症结：在 2PC 里，从 `Uncertain`（`Prepared`）到 `Committed` 之间没有缓冲隔离带。这意味着当参与者 `P1` 停在 `Uncertain` 态时，它无法排除「另一个节点此刻已经完成提交」的可能性，同时也无法排除「另一边根本没凑齐 `YES` 票」的可能性。两种结局直接贴脸，谁也不敢迈出第一步。
 
 ### 4.1 拆开贴脸的两种命运：引入 `Pre-Commit` 缓冲层
 
-Skeen 的破局思路极具数学美感：既然 `Prepared` 和 `Committed` 之间缺一道隔离墙，那就硬生生插进第三个阶段，把原来的两阶段拉长成三阶段提交（Three-Phase Commit, 3PC）[[5]](https://doi.org/10.1145/582318.582339)：
+Skeen 的破局思路极具数学美感：既然 `Prepared` 和 `Committed` 之间缺一道隔离墙，那就硬生生插进第三个阶段，把原来的两阶段拉长成三阶段提交（Three-Phase Commit, 3PC）[[7]](https://doi.org/10.1145/582318.582339)：
 
 1. **阶段一（CanCommit）**：协调者询问所有参与者能否提交（`CanCommit?`），参与者检查本地锁与约束条件后回复 `Vote-YES`（进入 `Ready` / `Waiting` 态）或 `Vote-NO`（直接中止）。注意，此时仅做可行性表态，尚未把状态推进到不可逆的提交边缘。
 2. **阶段二（PreCommit）**：只有收齐全员 `Vote-YES`，协调者才向所有人广播 `PreCommit`。参与者收到后将状态持久化推进至 `Pre-Commit` 态，并回传 `ACK`。如果协调者在阶段一超时或收到任意 `NO`，直接广播 `Abort`。
@@ -162,7 +162,7 @@ Skeen 的破局思路极具数学美感：既然 `Prepared` 和 `Committed` 之�
    - **分区 B 的 `P2`**：死死盯着本地的 `Ready` 状态，迟迟没等到 `PreCommit`，心想「协调者肯定是在阶段一就放弃了或者挂了，按规则我超时自动执行 `ABORT`」——于是干脆利落地回滚了本地所有修改。
 4. 几分钟后交换机重启，网络分区愈合。可数据库已经陷入了最可怕的境地：同一笔事务在 `P1` 永久生效，在 `P2` 彻底撤销，原子性（Agreement）被当场击穿。
 
-更耐人寻味的是，哪怕在 3PC 里引入所谓的「终止协议（Termination Protocol）」——规定超时后先在存活节点间选出新协调者、收集所有存活节点的状态再裁决——在网络分区下依然无济于事：分区 A 里的节点互相通信，选出新协调者 A，只看得到处于 `Pre-Commit` 的 `P1`，果断下令提交；分区 B 里的节点自成一派，选出新协调者 B，只看得到处于 `Ready` 的 `P2`，果断下令回滚。哪怕进一步强加「只有占全局多数派 $`> N/2`$ 的分区才允许做裁决」的 Quorum 约束（Skeen 自己在后续论文里也讨论过 Quorum 终止协议[[6]](https://doi.org/10.1109/TSE.1983.236608)），结果又是什么呢？一旦发生对称分区或者节点数不足多数派，少数派依然被迫阻塞，而且在 `Pre-Commit` 未能复制到多数派的情况下，新协调者照样要面临到底怎么在异步环境下达成全局共识的老问题——兜了一大圈，其实已经撞进了 Paxos 共识的大门。
+更耐人寻味的是，哪怕在 3PC 里引入所谓的「终止协议（Termination Protocol）」——规定超时后先在存活节点间选出新协调者、收集所有存活节点的状态再裁决——在网络分区下依然无济于事：分区 A 里的节点互相通信，选出新协调者 A，只看得到处于 `Pre-Commit` 的 `P1`，果断下令提交；分区 B 里的节点自成一派，选出新协调者 B，只看得到处于 `Ready` 的 `P2`，果断下令回滚。哪怕进一步强加「只有占全局多数派 $`> N/2`$ 的分区才允许做裁决」的 Quorum 约束（Skeen 自己在后续论文里也讨论过 Quorum 终止协议[[5]](https://doi.org/10.1109/TSE.1983.236608)），结果又是什么呢？一旦发生对称分区或者节点数不足多数派，少数派依然被迫阻塞，而且在 `Pre-Commit` 未能复制到多数派的情况下，新协调者照样要面临到底怎么在异步环境下达成全局共识的老问题——兜了一大圈，其实已经撞进了 Paxos 共识的大门。
 
 这就解释了分布式系统史上一个著名的讽刺现象：
 
@@ -224,44 +224,44 @@ Paxos Commit 最让工程师拍案的，是它在无故障路径上的惊人效�
 
 很多团队在分库分表初期，第一反应都是打开 MySQL 或 PostgreSQL 自带的 XA / 两阶段提交功能，觉得「数据库原生支持，肯定万无一失」。真到了线上高并发和机房抖动场景，三个极其现实的暗坑很快就会教人做人：
 
-1. **MySQL XA 的十年历史暗坑与写放大**：在 MySQL InnoDB 引擎内部，哪怕是一笔单机本地事务，为了保证 InnoDB Redo Log 与 Server 层 Binlog 之间崩溃一致，底层其实已经跑了一套内部 2PC（Prepare 写 Redo → 写 Binlog 刷盘 → Commit 写 Redo）。当你再在外部套上一层分布式 `XA START` / `XA PREPARE` / `XA COMMIT` 时，单次提交变成了双层刷盘叠加，同步 `fsync` 延迟和吞吐衰减非常可观[[17]](https://dev.mysql.com/doc/refman/8.4/en/xa.html)。更让人捏把汗的是一桩载入 MySQL 史册的【开源缺陷】——MySQL Bug #12161（提交于 2005 年 7 月，直到整整十年后的 2015 年 4 月才在 MySQL 5.7.7 彻底关闭）[[18]](https://bugs.mysql.com/bug.php?id=12161)：在 MySQL 5.7.7 之前，如果客户端刚执行完 `XA PREPARE`（相当于已经向外部协调者投了 `Vote-YES`）就不小心断开连接或者服务正常重启，MySQL 竟然会自作主张把处于 `PREPARED` 状态的事务直接回滚掉，重连后执行 `XA RECOVER` 返回空集。这意味着在长达十年的版本窗口里，MySQL 的外部 XA 在断连场景下公然违背了 2PC 的持久化承诺。即便 5.7.7 借由两阶段 Binlog（`XA_prepare_log_event`）修补了断连回滚问题，后续 2016 年又曝出断连时虽然保住了行锁却释放了表级元数据锁（MDL）、导致其他会话可以 `DROP`/`ALTER` 表的连环缺陷，直到 MySQL 8.0.13 才最终封堵[[18]](https://bugs.mysql.com/bug.php?id=12161)。
-2. **PostgreSQL `PREPARE TRANSACTION` 的 VACUUM 杀手效应**：PostgreSQL 提供 SQL 级的 `PREPARE TRANSACTION 'gid'` 与 `COMMIT PREPARED 'gid'` 原语，持久化状态落进 `pg_twophase` 目录与 WAL，规范程度极高。但 PostgreSQL 官方文档在最显眼的位置竖起了一块红色警告牌：除非你在编写外部事务管理器，否则严禁手动使用该命令[[19]](https://www.postgresql.org/docs/current/sql-prepare-transaction.html)。根源直指 2PC 的 `Uncertain` 阻塞宿命与 PostgreSQL MVCC 机制的致命耦合——一旦外部 TM 宕机留下一条悬挂的预备事务，它不仅无限期死锁所修改的行，还会死死卡住全局最老活跃事务号（`xmin`），导致整库 `AUTOVACUUM` 无法清理此后产生的所有死元组（Dead Tuples），轻则表体积暴涨数倍、查询雪崩，重则逼近 32 位事务 ID 回卷（Transaction ID Wraparound）触发全库只读停摆。
-3. **Oracle 与传统 XA TM（Tuxedo / Narayana / Seata XA）的「启发式决策」无奈妥协**：作为老牌商业数据库，Oracle 对分布式 2PC 的工程打磨极为完备：不仅实现了 R* Presumed Abort、支持配置 `COMMIT_POINT_STRENGTH` 把最可靠或最核心的节点推举为首选提交点，还内置了后台恢复守护进程 `RECO` 自动重连解析 `DBA_2PC_PENDING` 中的悬疑事务[[20]](https://docs.oracle.com/en/database/oracle/oracle-database/19/admin/managing-distributed-transactions.html)。可即便强大如 Oracle，一旦遇到协调者彻底损毁、网络断联数小时，热点行被悬疑事务锁死导致业务大面积抛出 `ORA-01591: lock held by in-doubt distributed transaction` 错误时，DBA 别无选择，只能祭出 X/Open XA 规范里留的最后一根逃生绳——启发式决策（Heuristic Decision）：在本地强行敲下 `COMMIT FORCE` 或 `ROLLBACK FORCE` 砸开锁[[20]](https://docs.oracle.com/en/database/oracle/oracle-database/19/admin/managing-distributed-transactions.html)。而一旦人为猜错了远端协调者的真实结局，系统便产生了「混合结果（Mixed Outcome）」，只能靠人工查 `DBA_2PC_PENDING.MIXED` 标志和业务对账单一点点善后。此外，所有异构 XA 方案都有一个常被忽视的盲区：XA 只保证原子提交，不提供跨数据库的全局一致读快照——在 `P1` 已提交而 `P2` 尚在提交路上的几毫秒窗口里，并发读事务能同时看到 `P1` 的新值和 `P2` 的旧值（跨库读偏斜）。
+1. **MySQL XA 的十年历史暗坑与写放大**：在 MySQL InnoDB 引擎内部，哪怕是一笔单机本地事务，为了保证 InnoDB Redo Log 与 Server 层 Binlog 之间崩溃一致，底层其实已经跑了一套内部 2PC（Prepare 写 Redo → 写 Binlog 刷盘 → Commit 写 Redo）。当你再在外部套上一层分布式 `XA START` / `XA PREPARE` / `XA COMMIT` 时，单次提交变成了双层刷盘叠加，同步 `fsync` 延迟和吞吐衰减非常可观[[9]](https://dev.mysql.com/doc/refman/8.4/en/xa.html)。更让人捏把汗的是一桩载入 MySQL 史册的【开源缺陷】——MySQL Bug #12161（提交于 2005 年 7 月，直到整整十年后的 2015 年 4 月才在 MySQL 5.7.7 彻底关闭）[[10]](https://bugs.mysql.com/bug.php?id=12161)：在 MySQL 5.7.7 之前，如果客户端刚执行完 `XA PREPARE`（相当于已经向外部协调者投了 `Vote-YES`）就不小心断开连接或者服务正常重启，MySQL 竟然会自作主张把处于 `PREPARED` 状态的事务直接回滚掉，重连后执行 `XA RECOVER` 返回空集。这意味着在长达十年的版本窗口里，MySQL 的外部 XA 在断连场景下公然违背了 2PC 的持久化承诺。即便 5.7.7 借由两阶段 Binlog（`XA_prepare_log_event`）修补了断连回滚问题，后续 2016 年又曝出断连时虽然保住了行锁却释放了表级元数据锁（MDL）、导致其他会话可以 `DROP`/`ALTER` 表的连环缺陷，直到 MySQL 8.0.13 才最终封堵[[10]](https://bugs.mysql.com/bug.php?id=12161)。
+2. **PostgreSQL `PREPARE TRANSACTION` 的 VACUUM 杀手效应**：PostgreSQL 提供 SQL 级的 `PREPARE TRANSACTION 'gid'` 与 `COMMIT PREPARED 'gid'` 原语，持久化状态落进 `pg_twophase` 目录与 WAL，规范程度极高。但 PostgreSQL 官方文档在最显眼的位置竖起了一块红色警告牌：除非你在编写外部事务管理器，否则严禁手动使用该命令[[11]](https://www.postgresql.org/docs/current/sql-prepare-transaction.html)。根源直指 2PC 的 `Uncertain` 阻塞宿命与 PostgreSQL MVCC 机制的致命耦合——一旦外部 TM 宕机留下一条悬挂的预备事务，它不仅无限期死锁所修改的行，还会死死卡住全局最老活跃事务号（`xmin`），导致整库 `AUTOVACUUM` 无法清理此后产生的所有死元组（Dead Tuples），轻则表体积暴涨数倍、查询雪崩，重则逼近 32 位事务 ID 回卷（Transaction ID Wraparound）触发全库只读停摆。
+3. **Oracle 与传统 XA TM（Tuxedo / Narayana / Seata XA）的「启发式决策」无奈妥协**：作为老牌商业数据库，Oracle 对分布式 2PC 的工程打磨极为完备：不仅实现了 R* Presumed Abort、支持配置 `COMMIT_POINT_STRENGTH` 把最可靠或最核心的节点推举为首选提交点，还内置了后台恢复守护进程 `RECO` 自动重连解析 `DBA_2PC_PENDING` 中的悬疑事务[[12]](https://docs.oracle.com/en/database/oracle/oracle-database/19/admin/managing-distributed-transactions.html)。可即便强大如 Oracle，一旦遇到协调者彻底损毁、网络断联数小时，热点行被悬疑事务锁死导致业务大面积抛出 `ORA-01591: lock held by in-doubt distributed transaction` 错误时，DBA 别无选择，只能祭出 X/Open XA 规范里留的最后一根逃生绳——启发式决策（Heuristic Decision）：在本地强行敲下 `COMMIT FORCE` 或 `ROLLBACK FORCE` 砸开锁[[12]](https://docs.oracle.com/en/database/oracle/oracle-database/19/admin/managing-distributed-transactions.html)。而一旦人为猜错了远端协调者的真实结局，系统便产生了「混合结果（Mixed Outcome）」，只能靠人工查 `DBA_2PC_PENDING.MIXED` 标志和业务对账单一点点善后。此外，所有异构 XA 方案都有一个常被忽视的盲区：XA 只保证原子提交，不提供跨数据库的全局一致读快照——在 `P1` 已提交而 `P2` 尚在提交路上的几毫秒窗口里，并发读事务能同时看到 `P1` 的新值和 `P2` 的旧值（跨库读偏斜）。
 
 ### 6.2 Google Spanner：2PC-over-Paxos 彻底拔掉协调者单点
 
-2012 年，Google 在 USENIX OSDI 发表了改变分布式数据库版图的论文《Spanner: Google's Globally-Distributed Database》[[9]](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)。面对横跨全球数据中心的数百万个数据分片，Spanner 没有嫌弃 2PC，也没有去碰脆弱的 3PC，而是把 Gray 与 Lamport 的共识思想落地成了工程界最经典的范式——2PC-over-Paxos。
+2012 年，Google 在 USENIX OSDI 发表了改变分布式数据库版图的论文《Spanner: Google's Globally-Distributed Database》[[13]](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)。面对横跨全球数据中心的数百万个数据分片，Spanner 没有嫌弃 2PC，也没有去碰脆弱的 3PC，而是把 Gray 与 Lamport 的共识思想落地成了工程界最经典的范式——2PC-over-Paxos。
 
-在 Spanner 的架构里，每个分片（Directory / Tablet）本身就是一个多副本 Paxos 共识组（见 DIST-04）。当一笔读写事务只触及单个 Paxos 组时，直接走该组 Leader 本地提交，零 2PC 开销；只有跨越多个 Paxos 组时，客户端才挑选其中一个参与组担任协调者组（Coordinator Group），其余组担任参与者组（Participant Groups）[[9]](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)：
+在 Spanner 的架构里，每个分片（Directory / Tablet）本身就是一个多副本 Paxos 共识组（见 DIST-04）。当一笔读写事务只触及单个 Paxos 组时，直接走该组 Leader 本地提交，零 2PC 开销；只有跨越多个 Paxos 组时，客户端才挑选其中一个参与组担任协调者组（Coordinator Group），其余组担任参与者组（Participant Groups）[[13]](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)：
 
 1. **消除单点阻塞**：无论是参与者写入 `Prepared` 记录，还是协调者写入最终 `COMMIT` 决策，均不再只落单机本地磁盘，改作为状态机日志经由 Paxos 复制到对应副本组的多数派节点上。哪怕协调者组当前的 Leader 机房突然断电，组内剩余的多数派副本在几百毫秒内就会选出新 Leader，从复制日志里无缝读出原封不动的 `COMMIT` 决策或继续完成投票推进——传统 2PC 那道令人窒息的「协调者宕机阻塞窗口」，只要 Paxos 组多数派存活便被彻底抹平。
-2. **用 TrueTime 封堵跨组读偏斜**：Spanner 借由原子钟与 GPS 构成的 TrueTime API（误差上界 $`\varepsilon`$ 通常在 1–7 ms，详见 DIST-02），在协调者写下 `COMMIT` 时间戳 $`s`$ 后强制执行 Commit Wait，等待真实物理时间确定越过 $`s + \varepsilon`$ 后才释放锁并向客户端返回成功[[9]](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)。这样不仅彻底消灭了跨分片 2PC 的读偏斜，还一举拿下了最强的「外部一致性（External Consistency）」。
+2. **用 TrueTime 封堵跨组读偏斜**：Spanner 借由原子钟与 GPS 构成的 TrueTime API（误差上界 $`\varepsilon`$ 通常在 1–7 ms，详见 DIST-02），在协调者写下 `COMMIT` 时间戳 $`s`$ 后强制执行 Commit Wait，等待真实物理时间确定越过 $`s + \varepsilon`$ 后才释放锁并向客户端返回成功[[13]](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)。这样不仅彻底消灭了跨分片 2PC 的读偏斜，还一举拿下了最强的「外部一致性（External Consistency）」。
 
 Spanner 解决了 2PC 的「阻塞死结」与「跨组快照隔离」，却留下了一个显眼的延迟痛点：跨组 2PC 仍需串行等待 2 个跨区域 Paxos RTT（先等所有参与者组完成 Prepare 的 Paxos 多数派复制，协调者组才能启动 Commit 记录的 Paxos 多数派复制），再叠加上 TrueTime 的 Commit Wait。如果跨洲部署一次 RTT 耗时 60 ms，一笔普通读写事务就要白白等掉超过 120 ms。
 
 ### 6.3 CockroachDB Parallel Commits：用 `STAGING` 状态把 2 RTT 压成 1 RTT
 
-既然 Spanner 的 2PC-over-Paxos 已经把阻塞问题解决干净了，下一代分布式 SQL 引擎的战场自然转向了压榨延迟。2019 年，CockroachDB 在 19.2 版本中正式推出 Parallel Commits（并于 SIGMOD 2020 论文中完整阐述[[10]](https://doi.org/10.1145/3318464.3386134)[[11]](https://www.cockroachlabs.com/blog/parallel-commits/)），把跨 Range 分布式事务的提交关键路径从 2 轮共识直接腰斩到 1 轮共识。
+既然 Spanner 的 2PC-over-Paxos 已经把阻塞问题解决干净了，下一代分布式 SQL 引擎的战场自然转向了压榨延迟。2019 年，CockroachDB 在 19.2 版本中正式推出 Parallel Commits（并于 SIGMOD 2020 论文中完整阐述[[14]](https://doi.org/10.1145/3318464.3386134)[[15]](https://www.cockroachlabs.com/blog/parallel-commits/)），把跨 Range 分布式事务的提交关键路径从 2 轮共识直接腰斩到 1 轮共识。
 
 传统 Percolator 或 Spanner 风格的 2PC 之所以必须串行跑两轮，是因为它们遵循一条看似天经地义的先后顺序：必须先确认所有分片的写入意图（Write Intents / Prewrite）全都复制成功，才敢把事务记录（Transaction Record）改成 `COMMITTED`。如果还没等 Intent 落盘就提前把事务记录写成 `COMMITTED`，万一中途某个 Intent 写入失败，事务记录已经覆水难收。
 
-CockroachDB 的工程师把这条规则拆开重构，往事务记录的状态机（原本只有 `PENDING`、`COMMITTED`、`ABORTED` 三态）里巧妙插进了一个第四态——`STAGING`[[12]](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer.html)：
+CockroachDB 的工程师把这条规则拆开重构，往事务记录的状态机（原本只有 `PENDING`、`COMMITTED`、`ABORTED` 三态）里巧妙插进了一个第四态——`STAGING`[[16]](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer.html)：
 
 1. **并行发车**：当 SQL 事务发来 `COMMIT` 请求时，网关协调节点不等前一批写入意图完成复制，立刻把最后一批 Write Intents 和一条将事务记录更新为 `STAGING` 的请求并发发往各自所属的 Raft 组。关键细节在于：这条 `STAGING` 记录里完整附带了所有尚未确认的飞行中写入键（In-Flight Write Keys）的清单。
 2. **隐式提交判据（Implicit Commit）**：CockroachDB 定义了一条极具巧思的原子提交判据——一笔事务在逻辑上已经永久提交，当且仅当它的事务记录处于 `STAGING` 态，并且它清单里列出的所有写入意图均已在各自所属的 Raft 组完成持久化复制。
-3. **1 RTT 立刻返回**：只要这并发发出的一轮请求（所有 Intent 写 + 1 条 `STAGING` 记录写）全部在各自的 Raft 组达成多数派共识并传回成功，网关节点便确信「隐式提交条件 100% 满足」，立刻向客户端返回 `COMMIT` 成功，耗时只有 1 个跨区域共识 RTT。至于把事务记录正式翻成 `COMMITTED` 以及清理各个 Intent 锁标，全部丢进后台异步慢慢跑[[11]](https://www.cockroachlabs.com/blog/parallel-commits/)。
+3. **1 RTT 立刻返回**：只要这并发发出的一轮请求（所有 Intent 写 + 1 条 `STAGING` 记录写）全部在各自的 Raft 组达成多数派共识并传回成功，网关节点便确信「隐式提交条件 100% 满足」，立刻向客户端返回 `COMMIT` 成功，耗时只有 1 个跨区域共识 RTT。至于把事务记录正式翻成 `COMMITTED` 以及清理各个 Intent 锁标，全部丢进后台异步慢慢跑[[15]](https://www.cockroachlabs.com/blog/parallel-commits/)。
 4. **崩溃恢复确定性**：万一网关节点在这并行 1 RTT 的半路突然宕机，后续任何读/写冲突方撞上这些残余的 Intent，只需去主 Range 查事务记录。如果看到 `STAGING`，就顺着记录里附带的键清单去逐一探测各分片的 Intent：只要清单里所有 Intent 都齐刷刷躺在各自 Raft 组里，说明事务已隐式提交，冲突方直接帮它把状态推进到 `COMMITTED`；只要发现哪怕缺了一个 Intent，说明原事务压根没满足隐式提交条件，冲突方先尝试抢占改写或直接帮它翻转成 `ABORTED`。
 
-为了确保这套绕开串行第二阶段的技巧没有任何幽灵角落，Cockroach Labs 工程师甚至专门为 Parallel Commits 编写了 TLA+ 形式化规约（`ParallelCommits.tla`），用模型检测器穷举验证了「一旦事务满足隐式提交条件，无论此后发生何种宕机与恢复交错，它永远不可能再被回滚（`Committed => []Committed`）」[[13]](https://github.com/cockroachdb/cockroach/blob/master/docs/tla-plus/ParallelCommits/ParallelCommits.tla)。当然，它也不是免费的午餐：虽然客户端看到的提交延迟减半，但 Intent 真正被异步清理释放锁的耗时仍是 2 轮共识，因此在极高冲突的单一热点行争用下，吞吐提升会弱于常规并发负载[[12]](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer.html)。
+为了确保这套绕开串行第二阶段的技巧没有任何幽灵角落，Cockroach Labs 工程师甚至专门为 Parallel Commits 编写了 TLA+ 形式化规约（`ParallelCommits.tla`），用模型检测器穷举验证了「一旦事务满足隐式提交条件，无论此后发生何种宕机与恢复交错，它永远不可能再被回滚（`Committed => []Committed`）」[[17]](https://github.com/cockroachdb/cockroach/blob/master/docs/tla-plus/ParallelCommits/ParallelCommits.tla)。当然，它也不是免费的午餐：虽然客户端看到的提交延迟减半，但 Intent 真正被异步清理释放锁的耗时仍是 2 轮共识，因此在极高冲突的单一热点行争用下，吞吐提升会弱于常规并发负载[[16]](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer.html)。
 
 ### 6.4 TiDB / TiKV 的 Async Commit 与 1PC：Percolator 的二次进化
 
-几乎在同一赛道上，源自 Google Percolator 两阶段模型（详见 DIST-13）的开源分布式数据库 TiDB / TiKV[[14]](https://doi.org/10.14778/3415478.3415535)，也长期受困于传统 Percolator 2PC 的两次跨节点串行 RTT：第一阶段并发 Prewrite 写 Primary Lock 与所有 Secondary Lock（每个 Region 走 Raft 多数派），结束后向 PD 获取全局单调递增的 `commit_ts`，第二阶段再发一次请求同步提交 Primary Key 才敢给客户端回成功。
+几乎在同一赛道上，源自 Google Percolator 两阶段模型（详见 DIST-13）的开源分布式数据库 TiDB / TiKV[[18]](https://doi.org/10.14778/3415478.3415535)，也长期受困于传统 Percolator 2PC 的两次跨节点串行 RTT：第一阶段并发 Prewrite 写 Primary Lock 与所有 Secondary Lock（每个 Region 走 Raft 多数派），结束后向 PD 获取全局单调递增的 `commit_ts`，第二阶段再发一次请求同步提交 Primary Key 才敢给客户端回成功。
 
-2021 年 TiDB 5.0 发布的 Async Commit 与 One-Phase Commit（1PC），用异曲同工但又极具 Percolator 特色的设计，把同步提交阶段直接从关键路径里抽离了出来[[15]](https://www.pingcap.com/blog/async-commit-the-accelerator-for-transaction-commit-in-tidb-5-0/)：
+2021 年 TiDB 5.0 发布的 Async Commit 与 One-Phase Commit（1PC），用异曲同工但又极具 Percolator 特色的设计，把同步提交阶段直接从关键路径里抽离了出来[[19]](https://www.pingcap.com/blog/async-commit-the-accelerator-for-transaction-commit-in-tidb-5-0/)：
 
-- **Async Commit（跨 Region 折叠为 1 RTT）**：开启 `tidb_enable_async_commit = ON` 后[[16]](https://docs.pingcap.com/tidb/stable/system-variables/)，TiDB 在第一阶段 Prewrite 时就把所有 Secondary Key 的列表塞进 Primary Lock 里，并将事务是否提交的决定点前移到「所有 Key 均成功 Prewrite」。最棘手的问题在于：如果不走第二阶段再去 PD 拿 `commit_ts`，怎么保证事务时间戳不破坏快照隔离和线性一致？TiKV 给出的解法极其漂亮——每个 TiKV 节点在本地维护一个读取水位 `max_ts`，处理 Prewrite 时返回自己计算出的 `min_commit_ts`（取本地 `max_ts + 1`、`start_ts + 1` 等值的上界）；TiDB 收集齐所有 Prewrite 成功响应后，取全体 `min_commit_ts` 的最大值作为最终 `commit_ts`，当即向客户端返回成功，把正式写入 `Commit` 记录的整个第二阶段彻底丢到后台异步执行[[15]](https://www.pingcap.com/blog/async-commit-the-accelerator-for-transaction-commit-in-tidb-5-0/)。在 PingCAP 官方公布的 TiDB 5.0 基准测试（64 线程 Sysbench `update_index`）中，打开 Async Commit 后平均事务延迟从 12.04 ms 直降至 7.01 ms，降幅达到 41.7%[[15]](https://www.pingcap.com/blog/async-commit-the-accelerator-for-transaction-commit-in-tidb-5-0/)。如果事务涉及的 Key 过多（撑爆 Primary Lock 体积）或计算出的 `min_commit_ts` 越过安全上限 `max_commit_ts`，引擎会自动无感回退到标准 2PC[[16]](https://docs.pingcap.com/tidb/stable/system-variables/)。
-- **1PC（单 Region 零锁一步到位）**：顺着 Async Commit 的基础设施，TiDB 5.0 顺势补上了 `tidb_enable_1pc`[[16]](https://docs.pingcap.com/tidb/stable/system-variables/)：一旦 TiDB 发现某笔事务修改的所有 Key 恰好全部落在同一个 TiKV Region 内，连 Lock 都不必单独写，直接在单次 Raft 提案里把数据和提交版本一步落盘，把第二阶段连同后台异步清理一并省去。
+- **Async Commit（跨 Region 折叠为 1 RTT）**：开启 `tidb_enable_async_commit = ON` 后[[20]](https://docs.pingcap.com/tidb/stable/system-variables/)，TiDB 在第一阶段 Prewrite 时就把所有 Secondary Key 的列表塞进 Primary Lock 里，并将事务是否提交的决定点前移到「所有 Key 均成功 Prewrite」。最棘手的问题在于：如果不走第二阶段再去 PD 拿 `commit_ts`，怎么保证事务时间戳不破坏快照隔离和线性一致？TiKV 给出的解法极其漂亮——每个 TiKV 节点在本地维护一个读取水位 `max_ts`，处理 Prewrite 时返回自己计算出的 `min_commit_ts`（取本地 `max_ts + 1`、`start_ts + 1` 等值的上界）；TiDB 收集齐所有 Prewrite 成功响应后，取全体 `min_commit_ts` 的最大值作为最终 `commit_ts`，当即向客户端返回成功，把正式写入 `Commit` 记录的整个第二阶段彻底丢到后台异步执行[[19]](https://www.pingcap.com/blog/async-commit-the-accelerator-for-transaction-commit-in-tidb-5-0/)。在 PingCAP 官方公布的 TiDB 5.0 基准测试（64 线程 Sysbench `update_index`）中，打开 Async Commit 后平均事务延迟从 12.04 ms 直降至 7.01 ms，降幅达到 41.7%[[19]](https://www.pingcap.com/blog/async-commit-the-accelerator-for-transaction-commit-in-tidb-5-0/)。如果事务涉及的 Key 过多（撑爆 Primary Lock 体积）或计算出的 `min_commit_ts` 越过安全上限 `max_commit_ts`，引擎会自动无感回退到标准 2PC[[20]](https://docs.pingcap.com/tidb/stable/system-variables/)。
+- **1PC（单 Region 零锁一步到位）**：顺着 Async Commit 的基础设施，TiDB 5.0 顺势补上了 `tidb_enable_1pc`[[20]](https://docs.pingcap.com/tidb/stable/system-variables/)：一旦 TiDB 发现某笔事务修改的所有 Key 恰好全部落在同一个 TiKV Region 内，连 Lock 都不必单独写，直接在单次 Raft 提案里把数据和提交版本一步落盘，把第二阶段连同后台异步清理一并省去。
 
 ### 6.5 六大工业原子提交实现横向对照
 
@@ -269,12 +269,12 @@ CockroachDB 的工程师把这条规则拆开重构，往事务记录的状态�
 
 | 系统 / 协议实现 | 协调者高可用机制 | 提交路径 RTT 与 WAL 代价 | 阻塞窗口与悬挂恢复 | 典型工程局限与适用边界 |
 |---|---|---|---|---|
-| **MySQL XA（InnoDB）**[[17]](https://dev.mysql.com/doc/refman/8.4/en/xa.html)[[18]](https://bugs.mysql.com/bug.php?id=12161) | 自身仅作 RM，依赖外部应用或 TM | 2 轮网络 RTT + 内部 Binlog/Redo 2PC 叠加外部 XA 强刷 | 5.7.7 起断连保留 Prepared 锁；TM 宕机则永久阻塞需 `XA RECOVER` | 跨实例无全局快照隔离（存在读偏斜）；高并发下双层刷盘吞吐骤降 |
-| **PostgreSQL PREPARE**[[19]](https://www.postgresql.org/docs/current/sql-prepare-transaction.html) | 仅提供 SQL 级预备事务原语，无内置 TM | 2 轮网络 RTT + `pg_twophase` 状态与 WAL 同步 `fsync` | 悬挂事务死守行锁并冻结 `xmin`，阻断 `AUTOVACUUM` 回收 | 官方警告非外部 TM 严禁手动调用；必须配严格悬挂超时监控与清理策略 |
-| **Oracle / 传统 XA TM**[[20]](https://docs.oracle.com/en/database/oracle/oracle-database/19/admin/managing-distributed-transactions.html) | 外部 TM 依赖共享持久化日志或主备切换 | 默认 Presumed Abort 省回滚盘，提交仍需 2 RTT + 强刷 | `RECO` 自动追查；超长阻塞迫使人工 `COMMIT/ROLLBACK FORCE` | 启发式自决可能制造混合结果（破坏原子性），需事后对账与 `PURGE_MIXED` |
-| **Google Spanner**[[9]](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett) | 协调者与参与者均为 Paxos 副本组 | 2 轮跨组 Paxos 复制 + TrueTime Commit Wait（$`2\varepsilon`$ 约 1–7 ms） | 协调者组多数派存活即可秒级换主续跑，彻底消除单机阻塞 | 跨洲部署 2 轮 WAN RTT 延迟仍偏高；强外部一致依赖高精度物理时钟源 |
-| **CockroachDB**[[10]](https://doi.org/10.1145/3318464.3386134)[[11]](https://www.cockroachlabs.com/blog/parallel-commits/) | 事务记录落入主 Range 的 Raft 组 | 并发写 Intent 与 `STAGING` 记录，关键路径压至 1 轮共识 RTT | 冲突方查 `STAGING` 清单探测所有 Intent，确定性推演隐式提交或回滚 | 异步锁清理仍需第 2 轮时间，极高热键冲突下收益收窄 |
-| **TiDB / TiKV**[[14]](https://doi.org/10.14778/3415478.3415535)[[15]](https://www.pingcap.com/blog/async-commit-the-accelerator-for-transaction-commit-in-tidb-5-0/) | Primary Lock 落入 TiKV Raft 组 | Async Commit 借 `min_commit_ts` 1 RTT 返回；单 Region 1PC 一步提交 | 冲突方扫 Primary 携带的 Secondary 清单，确定性补齐或回滚 | 大事务受 Primary 键列表上限约束自动回退 2PC；开启 Binlog 时禁用 |
+| **MySQL XA（InnoDB）**[[9]](https://dev.mysql.com/doc/refman/8.4/en/xa.html)[[10]](https://bugs.mysql.com/bug.php?id=12161) | 自身仅作 RM，依赖外部应用或 TM | 2 轮网络 RTT + 内部 Binlog/Redo 2PC 叠加外部 XA 强刷 | 5.7.7 起断连保留 Prepared 锁；TM 宕机则永久阻塞需 `XA RECOVER` | 跨实例无全局快照隔离（存在读偏斜）；高并发下双层刷盘吞吐骤降 |
+| **PostgreSQL PREPARE**[[11]](https://www.postgresql.org/docs/current/sql-prepare-transaction.html) | 仅提供 SQL 级预备事务原语，无内置 TM | 2 轮网络 RTT + `pg_twophase` 状态与 WAL 同步 `fsync` | 悬挂事务死守行锁并冻结 `xmin`，阻断 `AUTOVACUUM` 回收 | 官方警告非外部 TM 严禁手动调用；必须配严格悬挂超时监控与清理策略 |
+| **Oracle / 传统 XA TM**[[12]](https://docs.oracle.com/en/database/oracle/oracle-database/19/admin/managing-distributed-transactions.html) | 外部 TM 依赖共享持久化日志或主备切换 | 默认 Presumed Abort 省回滚盘，提交仍需 2 RTT + 强刷 | `RECO` 自动追查；超长阻塞迫使人工 `COMMIT/ROLLBACK FORCE` | 启发式自决可能制造混合结果（破坏原子性），需事后对账与 `PURGE_MIXED` |
+| **Google Spanner**[[13]](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett) | 协调者与参与者均为 Paxos 副本组 | 2 轮跨组 Paxos 复制 + TrueTime Commit Wait（$`2\varepsilon`$ 约 1–7 ms） | 协调者组多数派存活即可秒级换主续跑，彻底消除单机阻塞 | 跨洲部署 2 轮 WAN RTT 延迟仍偏高；强外部一致依赖高精度物理时钟源 |
+| **CockroachDB**[[14]](https://doi.org/10.1145/3318464.3386134)[[15]](https://www.cockroachlabs.com/blog/parallel-commits/) | 事务记录落入主 Range 的 Raft 组 | 并发写 Intent 与 `STAGING` 记录，关键路径压至 1 轮共识 RTT | 冲突方查 `STAGING` 清单探测所有 Intent，确定性推演隐式提交或回滚 | 异步锁清理仍需第 2 轮时间，极高热键冲突下收益收窄 |
+| **TiDB / TiKV**[[18]](https://doi.org/10.14778/3415478.3415535)[[19]](https://www.pingcap.com/blog/async-commit-the-accelerator-for-transaction-commit-in-tidb-5-0/) | Primary Lock 落入 TiKV Raft 组 | Async Commit 借 `min_commit_ts` 1 RTT 返回；单 Region 1PC 一步提交 | 冲突方扫 Primary 携带的 Secondary 清单，确定性补齐或回滚 | 大事务受 Primary 键列表上限约束自动回退 2PC；开启 Binlog 时禁用 |
 
 ---
 
@@ -339,45 +339,45 @@ python3 tools/sim.py tpc
 
 ## 参考文献
 
-[1] Jim Gray, Notes on Data Base Operating Systems, Operating Systems: An Advanced Course, LNCS 60, Springer, 1978, pp. 393-481 [https://doi.org/10.1007/3-540-08755-9_9](https://doi.org/10.1007/3-540-08755-9_9)
+[1] Rachid Guerraoui, Non-Blocking Atomic Commit in Asynchronous Distributed Systems with Failure Detectors, Distributed Computing 15(1), 2002, pp. 17-25 [https://doi.org/10.1007/s446-002-8027-4](https://doi.org/10.1007/s446-002-8027-4)
 
-[2] Butler W. Lampson, Howard E. Sturgis, Crash Recovery in a Distributed Data Storage System, Xerox PARC Technical Report, 1979 [https://bwlampson.site/21-CrashRecovery/Abstract.html](https://bwlampson.site/21-CrashRecovery/Abstract.html)
+[2] Jim Gray, Notes on Data Base Operating Systems, Operating Systems: An Advanced Course, LNCS 60, Springer, 1978, pp. 393-481 [https://doi.org/10.1007/3-540-08755-9_9](https://doi.org/10.1007/3-540-08755-9_9)
 
-[3] X/Open (The Open Group), Distributed Transaction Processing: The XA Specification (C193), 1991 [https://pubs.opengroup.org/onlinepubs/009680699/toc.pdf](https://pubs.opengroup.org/onlinepubs/009680699/toc.pdf)
+[3] Butler W. Lampson, Howard E. Sturgis, Crash Recovery in a Distributed Data Storage System, Xerox PARC Technical Report, 1979 [https://bwlampson.site/21-CrashRecovery/Abstract.html](https://bwlampson.site/21-CrashRecovery/Abstract.html)
 
-[4] C. Mohan, Bruce G. Lindsay, Ron Obermarck, Transaction Management in the R* Distributed Database Management System, ACM Transactions on Database Systems (TODS) 11(4), 1986, pp. 378-396 [https://doi.org/10.1145/7239.7266](https://doi.org/10.1145/7239.7266)
+[4] X/Open (The Open Group), Distributed Transaction Processing: The XA Specification (C193), 1991 [https://pubs.opengroup.org/onlinepubs/009680699/toc.pdf](https://pubs.opengroup.org/onlinepubs/009680699/toc.pdf)
 
-[5] Dale Skeen, Nonblocking Commit Protocols, Proceedings of the 1981 ACM SIGMOD International Conference on Management of Data, 1981, pp. 133-142 [https://doi.org/10.1145/582318.582339](https://doi.org/10.1145/582318.582339)
+[5] Dale Skeen, Michael Stonebraker, A Formal Model of Crash Recovery in a Distributed System, IEEE Transactions on Software Engineering SE-9(3), 1983, pp. 219-228 [https://doi.org/10.1109/TSE.1983.236608](https://doi.org/10.1109/TSE.1983.236608)
 
-[6] Dale Skeen, Michael Stonebraker, A Formal Model of Crash Recovery in a Distributed System, IEEE Transactions on Software Engineering SE-9(3), 1983, pp. 219-228 [https://doi.org/10.1109/TSE.1983.236608](https://doi.org/10.1109/TSE.1983.236608)
+[6] C. Mohan, Bruce G. Lindsay, Ron Obermarck, Transaction Management in the R* Distributed Database Management System, ACM Transactions on Database Systems (TODS) 11(4), 1986, pp. 378-396 [https://doi.org/10.1145/7239.7266](https://doi.org/10.1145/7239.7266)
 
-[7] Rachid Guerraoui, Non-Blocking Atomic Commit in Asynchronous Distributed Systems with Failure Detectors, Distributed Computing 15(1), 2002, pp. 17-25 [https://doi.org/10.1007/s446-002-8027-4](https://doi.org/10.1007/s446-002-8027-4)
+[7] Dale Skeen, Nonblocking Commit Protocols, Proceedings of the 1981 ACM SIGMOD International Conference on Management of Data, 1981, pp. 133-142 [https://doi.org/10.1145/582318.582339](https://doi.org/10.1145/582318.582339)
 
 [8] Jim Gray, Leslie Lamport, Consensus on Transaction Commit, ACM Transactions on Database Systems (TODS) 31(1), 2006, pp. 133-160 [https://doi.org/10.1145/1132863.1132867](https://doi.org/10.1145/1132863.1132867)
 
-[9] James C. Corbett et al., Spanner: Google's Globally-Distributed Database, USENIX OSDI 2012 [https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)
+[9] MySQL 8.4 Reference Manual, XA Transactions [https://dev.mysql.com/doc/refman/8.4/en/xa.html](https://dev.mysql.com/doc/refman/8.4/en/xa.html)
 
-[10] Rebecca Taft et al., CockroachDB: The Resilient Geo-Distributed SQL Database, ACM SIGMOD 2020 [https://doi.org/10.1145/3318464.3386134](https://doi.org/10.1145/3318464.3386134)
+[10] MySQL Bug #12161, XA recovery and client disconnection (2005-2015, fixed in MySQL 5.7.7) [https://bugs.mysql.com/bug.php?id=12161](https://bugs.mysql.com/bug.php?id=12161)
 
-[11] Nathan VanBenschoten (Cockroach Labs), Parallel Commits: An Atomic Commit Protocol for Globally Distributed Transactions, 2019 [https://www.cockroachlabs.com/blog/parallel-commits/](https://www.cockroachlabs.com/blog/parallel-commits/)
+[11] PostgreSQL Documentation, PREPARE TRANSACTION [https://www.postgresql.org/docs/current/sql-prepare-transaction.html](https://www.postgresql.org/docs/current/sql-prepare-transaction.html)
 
-[12] CockroachDB Documentation, Architecture: Transaction Layer [https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer.html](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer.html)
+[12] Oracle Database 19c Administrator's Guide, Managing Distributed Transactions [https://docs.oracle.com/en/database/oracle/oracle-database/19/admin/managing-distributed-transactions.html](https://docs.oracle.com/en/database/oracle/oracle-database/19/admin/managing-distributed-transactions.html)
 
-[13] CockroachDB, TLA+ Specification for Parallel Commits [https://github.com/cockroachdb/cockroach/blob/master/docs/tla-plus/ParallelCommits/ParallelCommits.tla](https://github.com/cockroachdb/cockroach/blob/master/docs/tla-plus/ParallelCommits/ParallelCommits.tla)
+[13] James C. Corbett et al., Spanner: Google's Globally-Distributed Database, USENIX OSDI 2012 [https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett](https://www.usenix.org/conference/osdi12/technical-sessions/presentation/corbett)
 
-[14] Dongxu Huang et al., TiDB: A Raft-based HTAP Database, Proceedings of the VLDB Endowment (PVLDB) 13(12), 2020, pp. 3072-3084 [https://doi.org/10.14778/3415478.3415535](https://doi.org/10.14778/3415478.3415535)
+[14] Rebecca Taft et al., CockroachDB: The Resilient Geo-Distributed SQL Database, ACM SIGMOD 2020 [https://doi.org/10.1145/3318464.3386134](https://doi.org/10.1145/3318464.3386134)
 
-[15] Yilin Chen (PingCAP), Async Commit, the Accelerator for Transaction Commit in TiDB 5.0, 2021 [https://www.pingcap.com/blog/async-commit-the-accelerator-for-transaction-commit-in-tidb-5-0/](https://www.pingcap.com/blog/async-commit-the-accelerator-for-transaction-commit-in-tidb-5-0/)
+[15] Nathan VanBenschoten (Cockroach Labs), Parallel Commits: An Atomic Commit Protocol for Globally Distributed Transactions, 2019 [https://www.cockroachlabs.com/blog/parallel-commits/](https://www.cockroachlabs.com/blog/parallel-commits/)
 
-[16] PingCAP TiDB Documentation, System Variables (tidb_enable_async_commit & tidb_enable_1pc) [https://docs.pingcap.com/tidb/stable/system-variables/](https://docs.pingcap.com/tidb/stable/system-variables/)
+[16] CockroachDB Documentation, Architecture: Transaction Layer [https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer.html](https://www.cockroachlabs.com/docs/stable/architecture/transaction-layer.html)
 
-[17] MySQL 8.4 Reference Manual, XA Transactions [https://dev.mysql.com/doc/refman/8.4/en/xa.html](https://dev.mysql.com/doc/refman/8.4/en/xa.html)
+[17] CockroachDB, TLA+ Specification for Parallel Commits [https://github.com/cockroachdb/cockroach/blob/master/docs/tla-plus/ParallelCommits/ParallelCommits.tla](https://github.com/cockroachdb/cockroach/blob/master/docs/tla-plus/ParallelCommits/ParallelCommits.tla)
 
-[18] MySQL Bug #12161, XA recovery and client disconnection (2005-2015, fixed in MySQL 5.7.7) [https://bugs.mysql.com/bug.php?id=12161](https://bugs.mysql.com/bug.php?id=12161)
+[18] Dongxu Huang et al., TiDB: A Raft-based HTAP Database, Proceedings of the VLDB Endowment (PVLDB) 13(12), 2020, pp. 3072-3084 [https://doi.org/10.14778/3415478.3415535](https://doi.org/10.14778/3415478.3415535)
 
-[19] PostgreSQL Documentation, PREPARE TRANSACTION [https://www.postgresql.org/docs/current/sql-prepare-transaction.html](https://www.postgresql.org/docs/current/sql-prepare-transaction.html)
+[19] Yilin Chen (PingCAP), Async Commit, the Accelerator for Transaction Commit in TiDB 5.0, 2021 [https://www.pingcap.com/blog/async-commit-the-accelerator-for-transaction-commit-in-tidb-5-0/](https://www.pingcap.com/blog/async-commit-the-accelerator-for-transaction-commit-in-tidb-5-0/)
 
-[20] Oracle Database 19c Administrator's Guide, Managing Distributed Transactions [https://docs.oracle.com/en/database/oracle/oracle-database/19/admin/managing-distributed-transactions.html](https://docs.oracle.com/en/database/oracle/oracle-database/19/admin/managing-distributed-transactions.html)
+[20] PingCAP TiDB Documentation, System Variables (tidb_enable_async_commit & tidb_enable_1pc) [https://docs.pingcap.com/tidb/stable/system-variables/](https://docs.pingcap.com/tidb/stable/system-variables/)
 
 ---
 

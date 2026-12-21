@@ -22,13 +22,13 @@
 
 VR 当年没能一战封神，原因非常现实：论文里的共识算法被死死缝进了一个分布式数据库系统里。1988 年原版论文的研究背景是 MIT 的 Argus 分布式编程语言与高可用事务存储，作者把复制协议、两阶段提交（2PC）、锁管理、持久化事务日志混写在同一个叙事框架里[[1]](https://doi.org/10.1145/62546.62549)。对于只想给集群找个元数据协调器的系统工程师来说，要想从这篇论文里抽出纯共识核心，就好比从一道已经炖烂的佛跳墙里单挑出高汤配方——既难剥离，又生怕漏掉某味调料导致整套协议漏气。
 
-反观 Lamport 的路线，Paxos 虽然因为希腊小岛的文言文比喻被审稿人冷落了九年，但它把问题提纯到了极致的数学抽象：「多个节点如何就单个值达成一致」。这种与数据库事务彻底绝缘的纯粹性，让 Paxos 在 2000 年代中期被 Google Chubby 团队发掘后迅速封神[[18]](https://doi.org/10.1145/1281100.1281103)。直到 2012 年，Barbara Liskov 与博士生 James Cowling 终于坐不住了，发表了著名的技术报告 *Viewstamped Replication Revisited*（简称 VRR）[[2]](https://pmg.csail.mit.edu/papers/vr-revisited.pdf)。这一次，他们用一把干脆的手术刀把数据库事务彻底切掉，把 VR 还原成了一套通用、独立、甚至比 Multi-Paxos 更贴近代码落地的复制状态机协议。很多工程师在 2012 年读完 VRR 后的第一反应都是拍大腿：这不就是大家梦寐以求的「可实现版 Multi-Paxos」吗。
+反观 Lamport 的路线，Paxos 虽然因为希腊小岛的文言文比喻被审稿人冷落了九年，但它把问题提纯到了极致的数学抽象：「多个节点如何就单个值达成一致」。这种与数据库事务彻底绝缘的纯粹性，让 Paxos 在 2000 年代中期被 Google Chubby 团队发掘后迅速封神[[2]](https://doi.org/10.1145/1281100.1281103)。直到 2012 年，Barbara Liskov 与博士生 James Cowling 终于坐不住了，发表了著名的技术报告 *Viewstamped Replication Revisited*（简称 VRR）[[3]](https://pmg.csail.mit.edu/papers/vr-revisited.pdf)。这一次，他们用一把干脆的手术刀把数据库事务彻底切掉，把 VR 还原成了一套通用、独立、甚至比 Multi-Paxos 更贴近代码落地的复制状态机协议。很多工程师在 2012 年读完 VRR 后的第一反应都是拍大腿：这不就是大家梦寐以求的「可实现版 Multi-Paxos」吗。
 
 ![Paxos 两侧的两条暗线：从 1988 年 VR 到 ZAB 与无主 EPaxos 的演进谱系](assets/05-vr-zab-epaxos/fig-01.svg)
 
 ### 1.2 VR Revisited 的四块骨架：确定性轮换主与无盘优化
 
-把 VRR 的协议拆开来看，它由四个界限分明的子协议组成，每一个都在后来影响了一整代工业系统[[2]](https://pmg.csail.mit.edu/papers/vr-revisited.pdf)：
+把 VRR 的协议拆开来看，它由四个界限分明的子协议组成，每一个都在后来影响了一整代工业系统[[3]](https://pmg.csail.mit.edu/papers/vr-revisited.pdf)：
 
 1. **稳态复制（Normal Operation）**：集群包含 $`N = 2f + 1`$ 个副本，按固定配置列表编号为 $`0, 1, \dots, N-1`$。当前视图编号 `view-number` 为 $`v`$ 时，谁是主节点（Primary）不需要投票抢夺，直接由确定性公式 $`p = v \bmod N`$ 指定。主节点收到客户端请求后，自增全局操作序号 `op-number`，将请求追加到本地日志并向所有备节点（Backup）广播 `Prepare(v, m, n, k)`（其中 $`k`$ 是主节点已知的最新提交号 `commit-number`）。备节点必须按 `op-number` 严格连续追加日志，落盘（或写内存）后回复 `PrepareOk(v, n, i)`。只要主节点攒够 $`f`$ 份来自不同备节点的 `PrepareOk`（连同自己共 $`f + 1`$ 个节点，即严格多数派），就立即将 `commit-number` 推进到 $`n`$、执行状态机并把结果返回客户端。下次心跳或下一条 `Prepare` 顺带把新的 $`k`$ 捎给备节点，整个稳态写入干脆利落，只需 1 个网络 RTT。
 2. **视图切换（View Change）**：如果备节点在超时窗口内没收到主节点消息，它不会像 Raft 那样随机睡一会儿再拉票，而是直接把本地 `view-number` 加 1 进入新视图 $`v'`$，把自身状态切为 `view-change`（拒绝处理常规请求），并广播 `StartViewChange(v', i)`。一旦某节点收齐来自至少 $`f`$ 个同伴的 `StartViewChange(v', *)`，它就向新视图的法定主节点 $`p' = v' \bmod N`$ 发送 `DoViewChange(v', l, v_{\text{last}}, n, k, i)`，把自己的日志摘要、最近一次处于正常态的视图号 $`v_{\text{last}}`$、最新操作号 $`n`$ 与提交号 $`k`$ 一股脑交上去。新主 $`p'`$ 收齐含自己在内的 $`f + 1`$ 份 `DoViewChange` 后，直接按字典序 `(v_last, n)` 挑出最新的一份日志作为新视图的权威基线，把 `commit-number` 更新为收到的最大 $`k`$，再向全体同伴广播 `StartView(v', l, n, k)`，全集群随即无缝恢复正常服务。
@@ -40,19 +40,19 @@ VR 当年没能一战封神，原因非常现实：论文里的共识算法被�
 把 2012 年的 VR Revisited 与两年后诞生的 Raft（见 DIST-06）并排放在显微镜下，你会发现两者惊人地相似：都有单调递增的朝代编号（`view` 对应 `term`）、都有严格的连续日志编号（`op-number` 对应 `index`）、都是强单主单向流、都要防网络分区下的孤立旧主。它们最精妙的两处结构差异，正好体现了两种不同的工程取舍：
 
 - **选主靠「排班表」还是靠「抢话筒」**：VR 用 $`v \bmod N`$ 确定性轮换主节点，彻底消灭了分票活锁（Split Vote），不需要靠随机超时撞大运；但它的隐性代价是，如果排在下一顺位的节点恰好也宕机了，集群就得再等一个超时周期才能跳过它切到 $`(v + 2) \bmod N`$，且在单主切换期间，准主必须通过 `DoViewChange` 把缺失的日志从多数派搬过来。Raft 则反过来，用随机超时抢话筒，并加上「日志不够新就不给票」的选举限制，省掉了新主向上游反向搬运日志的麻烦。
-- **无盘恢复的边界隐患**：VRR 的无盘恢复建立在一个极强的假设上——全集群绝不会发生「跨机房整体掉电」或「单机磁盘静默损坏但进程没崩溃」。一旦机房市电瞬间拉闸导致超过半数节点同时重启，或者某台机器的 SSD 固件静默丢弃了刚写进缓存的日志块，内存态的承诺就会烟消云散，全集群可能退回到历史更早的视图甚至彻底丢失已提交数据。正是为了堵住这个漏洞，十年后的 TigerBeetle 团队把 VRR 的骨架与现代存储故障模型重新熔铸，走出了后文第六节要细拆的工业变种 VSR[[3]](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/internals/vsr.md)。
+- **无盘恢复的边界隐患**：VRR 的无盘恢复建立在一个极强的假设上——全集群绝不会发生「跨机房整体掉电」或「单机磁盘静默损坏但进程没崩溃」。一旦机房市电瞬间拉闸导致超过半数节点同时重启，或者某台机器的 SSD 固件静默丢弃了刚写进缓存的日志块，内存态的承诺就会烟消云散，全集群可能退回到历史更早的视图甚至彻底丢失已提交数据。正是为了堵住这个漏洞，十年后的 TigerBeetle 团队把 VRR 的骨架与现代存储故障模型重新熔铸，走出了后文第六节要细拆的工业变种 VSR[[4]](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/internals/vsr.md)。
 
 ---
 
 ## 二、主序原子广播的岔路：Apache ZooKeeper 的 ZAB 为什么不用 Paxos
 
-当 MIT 还在打磨 VR 的时候，硅谷的 Yahoo! Research 正在为海量互联网服务搭建一套中心化的协调引擎——Apache ZooKeeper[[6]](https://www.usenix.org/conference/usenix-atc-10/zookeeper-wait-free-coordination-internet-scale-systems)。ZooKeeper 承担着分布式锁、配置下发、命名服务与主备切换的咽喉职责，任何一次脑裂都会把上层成百上千个业务节点拖进雪崩。
+当 MIT 还在打磨 VR 的时候，硅谷的 Yahoo! Research 正在为海量互联网服务搭建一套中心化的协调引擎——Apache ZooKeeper[[5]](https://www.usenix.org/conference/usenix-atc-10/zookeeper-wait-free-coordination-internet-scale-systems)。ZooKeeper 承担着分布式锁、配置下发、命名服务与主备切换的咽喉职责，任何一次脑裂都会把上层成百上千个业务节点拖进雪崩。
 
-按常理说，既然 Google 刚在 2006–2007 年凭着 Paxos 做出了 Chubby[[18]](https://doi.org/10.1145/1281100.1281103)，ZooKeeper 团队照抄一遍 Multi-Paxos 岂不省事？但核心作者 Benjamin Reed 与 Flavio Junqueira 在动手设计时，却敏锐地踩下刹车：ZooKeeper 的内部复制模型，和教科书里的 Multi-Paxos 有一个看似微小、实则要命的语义错位。
+按常理说，既然 Google 刚在 2006–2007 年凭着 Paxos 做出了 Chubby[[2]](https://doi.org/10.1145/1281100.1281103)，ZooKeeper 团队照抄一遍 Multi-Paxos 岂不省事？但核心作者 Benjamin Reed 与 Flavio Junqueira 在动手设计时，却敏锐地踩下刹车：ZooKeeper 的内部复制模型，和教科书里的 Multi-Paxos 有一个看似微小、实则要命的语义错位。
 
 ### 2.1 增量状态转移的反例：为什么 Multi-Paxos 的乱序空洞会毁掉主备状态机
 
-在标准状态机复制（SMR）模型里，日志里存的是「客户端输入的确定性操作指令」（比如 `set(k, v)`），只要所有副本按同一顺序把指令重放一遍，大家的状态必然一致。但在追求高写吞吐的 ZooKeeper 内部，架构采用了更贴近数据库的主备增量复制（Primary-Backup State Transfer）：客户端发来一个带条件的写请求（如「仅当 `/config` 版本号等于 5 时将其改为 6」，或依次发送「创建 `/app`」「创建 `/app/node1`」），Leader 在本地先根据当前内存树计算出幂等的增量状态变更（Transaction），再把这个增量补丁广播给所有 Follower，Follower 照单全收地贴到自己的内存树上[[5]](https://doi.org/10.1109/DSN.2011.5958223)。
+在标准状态机复制（SMR）模型里，日志里存的是「客户端输入的确定性操作指令」（比如 `set(k, v)`），只要所有副本按同一顺序把指令重放一遍，大家的状态必然一致。但在追求高写吞吐的 ZooKeeper 内部，架构采用了更贴近数据库的主备增量复制（Primary-Backup State Transfer）：客户端发来一个带条件的写请求（如「仅当 `/config` 版本号等于 5 时将其改为 6」，或依次发送「创建 `/app`」「创建 `/app/node1`」），Leader 在本地先根据当前内存树计算出幂等的增量状态变更（Transaction），再把这个增量补丁广播给所有 Follower，Follower 照单全收地贴到自己的内存树上[[6]](https://doi.org/10.1109/DSN.2011.5958223)。
 
 现在构造一个【示意】反例，看看如果不加额外约束直接套用标准 Multi-Paxos 会发生什么灾难：
 
@@ -62,17 +62,17 @@ VR 当年没能一战封神，原因非常现实：论文里的共识算法被�
 4. 新主 $`L_2`$ 接管集群，按 Multi-Paxos 的标准恢复流程扫描每个槽位：槽位 2 已经有了多数派认可的 $`T_2`$，必须保留提交；而槽位 1 没人见过 $`T_1`$，于是 $`L_2`$ 合法地往槽位 1 填了一个空操作 `no-op`。
 5. 结果惨案发生了：全集群副本先执行了槽位 1 的 `no-op`，紧接着执行了槽位 2 的增量事务「创建 `/app/node1`」——可是父目录 `/app` 压根不存在，依赖前置增量状态的内存树瞬间损坏。
 
-这正是 Junqueira、Reed 与 Marco Serafini 在 IEEE DSN 2011 论文《Zab: High-performance broadcast for primary-backup systems》中抛出的核心论断[[5]](https://doi.org/10.1109/DSN.2011.5958223)：通用共识协议只保证「每个槽位最终选出同一个值」，并不原生保证主序（Primary Order）——即如果同一主节点先后广播了增量状态 $`T_1`$ 与 $`T_2`$，那么集群绝不允许跳过 $`T_1`$ 而单独提交 $`T_2`$；如果主节点 $`L_1`$ 提交了 $`T_1`$ 后崩溃，新主 $`L_2`$ 提出的任何增量 $`T_3`$ 都必须在 $`T_1`$ 之后按序投递，且绝对不能留着前朝已放弃的孤儿增量污染后续状态。
+这正是 Junqueira、Reed 与 Marco Serafini 在 IEEE DSN 2011 论文《Zab: High-performance broadcast for primary-backup systems》中抛出的核心论断[[6]](https://doi.org/10.1109/DSN.2011.5958223)：通用共识协议只保证「每个槽位最终选出同一个值」，并不原生保证主序（Primary Order）——即如果同一主节点先后广播了增量状态 $`T_1`$ 与 $`T_2`$，那么集群绝不允许跳过 $`T_1`$ 而单独提交 $`T_2`$；如果主节点 $`L_1`$ 提交了 $`T_1`$ 后崩溃，新主 $`L_2`$ 提出的任何增量 $`T_3`$ 都必须在 $`T_1`$ 之后按序投递，且绝对不能留着前朝已放弃的孤儿增量污染后续状态。
 
 ### 2.2 `zxid = (epoch, counter)` 与三阶段严谨状态机
 
-为了在保持高吞吐流水线的同时，用铁链把主序死死锁住，ZAB 设计了一枚精巧的 64 位全局事务标识符 `zxid`（ZooKeeper Transaction ID）[[5]](https://doi.org/10.1109/DSN.2011.5958223)[[7]](https://cwiki.apache.org/confluence/display/ZOOKEEPER/Zab1.0)：
+为了在保持高吞吐流水线的同时，用铁链把主序死死锁住，ZAB 设计了一枚精巧的 64 位全局事务标识符 `zxid`（ZooKeeper Transaction ID）[[6]](https://doi.org/10.1109/DSN.2011.5958223)[[7]](https://cwiki.apache.org/confluence/display/ZOOKEEPER/Zab1.0)：
 
 $$\text{zxid} = \langle e, c \rangle = (\underbrace{\text{epoch}}_{\text{高 32 位}} \ll 32) \;\mid\; \underbrace{\text{counter}}_{\text{低 32 位}}$$
 
 高 32 位 `epoch` 代表「纪元号」，全集群每经历一次选主更迭就严格加 1，用来把不同朝代的主节点斩断；低 32 位 `counter` 是本纪元内的单调递增流水号，每产生一条新事务就加 1，换主后归零重启。任意两条事务的先后全序，只需做一次 64 位无符号整数比较就能一目了然。
 
-围绕 `zxid`，ZAB 把节点的生命周期拆成清晰的四个阶段（选主 Phase 0 + 恢复两阶段 + 广播稳态）[[5]](https://doi.org/10.1109/DSN.2011.5958223)[[7]](https://cwiki.apache.org/confluence/display/ZOOKEEPER/Zab1.0)：
+围绕 `zxid`，ZAB 把节点的生命周期拆成清晰的四个阶段（选主 Phase 0 + 恢复两阶段 + 广播稳态）[[6]](https://doi.org/10.1109/DSN.2011.5958223)[[7]](https://cwiki.apache.org/confluence/display/ZOOKEEPER/Zab1.0)：
 
 ![ZAB 协议三阶段状态机：Discovery、Synchronization 与 zxid 主序广播](assets/05-vr-zab-epaxos/fig-02.svg)
 
@@ -91,7 +91,7 @@ $$\text{zxid} = \langle e, c \rangle = (\underbrace{\text{epoch}}_{\text{高 32 
 
 答案藏在两个极微妙的细节里：
 
-- 第一，Raft 在选出新主后立刻进入正常日志复制状态，旧任期的日志依然带着旧的 `term` 标签躺在日志里，所以新主在成功把一条本任期日志复制到多数派之前，绝不能仅凭副本数去提交旧任期日志；而 ZAB 在进入 Phase 3 广播之前，硬生生插了一道全集群同步的 Phase 2 闸门——`NEWLEADER` 消息把整份初始历史连同新纪元 `currentEpoch = e'` 一起打包，在多数派落盘确认 `ACK-LD` 并下发 `COMMIT` 之后，这份历史里的每一条旧提案都已经被锁进了新纪元 $`e'`$ 的多数派承诺里。此后任何想在未来发起选主的候选人，在 Phase 1 Discovery 阶段必定会撞上这个多数派里的至少一位证人，拿到 `currentEpoch >= e'` 的完整历史，绝无可能翻出更旧朝代的残余分支把它覆盖掉[[5]](https://doi.org/10.1109/DSN.2011.5958223)。
+- 第一，Raft 在选出新主后立刻进入正常日志复制状态，旧任期的日志依然带着旧的 `term` 标签躺在日志里，所以新主在成功把一条本任期日志复制到多数派之前，绝不能仅凭副本数去提交旧任期日志；而 ZAB 在进入 Phase 3 广播之前，硬生生插了一道全集群同步的 Phase 2 闸门——`NEWLEADER` 消息把整份初始历史连同新纪元 `currentEpoch = e'` 一起打包，在多数派落盘确认 `ACK-LD` 并下发 `COMMIT` 之后，这份历史里的每一条旧提案都已经被锁进了新纪元 $`e'`$ 的多数派承诺里。此后任何想在未来发起选主的候选人，在 Phase 1 Discovery 阶段必定会撞上这个多数派里的至少一位证人，拿到 `currentEpoch >= e'` 的完整历史，绝无可能翻出更旧朝代的残余分支把它覆盖掉[[6]](https://doi.org/10.1109/DSN.2011.5958223)。
 - 第二，作为硬币的另一面，ZAB 这道「先全量同步再开门营业」的闸门也带来了明确的可用性代价：每逢 Leader 宕机或网络抖动触发重选，整个集群在 `Phase 0 + Phase 1 + Phase 2` 期间完全拒绝一切写请求（在旧版 ZooKeeper 中甚至连挂在重连 Follower 上的读都会中断）。如果集群快照体积达到数 GB 且正好有落后节点走 `SNAP` 同步，或者选主期间网络持续抖动，不可写窗口很容易从几百毫秒拖长到数秒乃至数十秒。同时，ZAB 与 VR、Multi-Paxos、Raft 一样，依然被困在「唯一主节点」的物理牢笼里——只要一迈出同城机房，跨洲光速的铁壁就会迎面撞来。
 
 ---
@@ -124,7 +124,7 @@ $$\text{zxid} = \langle e, c \rangle = (\underbrace{\text{epoch}}_{\text{高 32 
 
 ### 4.1 Fast Paxos（Lamport 2006）：省掉一次转发，但要交 $`\lceil 3N/4 \rceil`$ 保护费
 
-2005–2006 年，再次出手破局的正是 Leslie Lamport 本人。他在 *Distributed Computing* 期刊上发表了《Fast Paxos》[[10]](https://doi.org/10.1007/s00446-006-0005-x)，思路极其锐利：经典 Multi-Paxos 之所以从客户端发出到学习者获知结果需要 3 个消息延迟（Client → Leader → Acceptors → Learners），是因为多了一步「向 Leader 汇报」。如果协调者提前把某一轮（Round）标记为「快速轮（Fast Round）」，广播一声「这一轮大伙直接听客户端的，不用找我中转」，那么客户端就可以直接把值 `v` 广播给所有 Acceptor，Acceptor 落盘后直接回复客户端（或 Learner）——从 3 步压成 2 步，正好砍掉 1 个 WAN RTT。
+2005–2006 年，再次出手破局的正是 Leslie Lamport 本人。他在 *Distributed Computing* 期刊上发表了《Fast Paxos》[[9]](https://doi.org/10.1007/s00446-006-0005-x)，思路极其锐利：经典 Multi-Paxos 之所以从客户端发出到学习者获知结果需要 3 个消息延迟（Client → Leader → Acceptors → Learners），是因为多了一步「向 Leader 汇报」。如果协调者提前把某一轮（Round）标记为「快速轮（Fast Round）」，广播一声「这一轮大伙直接听客户端的，不用找我中转」，那么客户端就可以直接把值 `v` 广播给所有 Acceptor，Acceptor 落盘后直接回复客户端（或 Learner）——从 3 步压成 2 步，正好砍掉 1 个 WAN RTT。
 
 听上去毫无破绽，可分布式世界里从来没有免费的午餐。只要允许多个客户端不经过单一协调者、并发向 Acceptor 群组直写不同值，就必然会发生碰撞（Collision）。
 
@@ -135,7 +135,7 @@ $$\text{zxid} = \langle e, c \rangle = (\underbrace{\text{epoch}}_{\text{高 32 
 - 紧接着网络抖动触发了新一轮经典恢复（Classic Round $`r + 1`$），协调者在 Phase 1 联系了一个合法的经典多数派 $`Q_c = \{A_3, A_4, A_5\}`$。
 - 协调者盯着收上来的三份选票傻眼了：`A3` 投了 $`v_1`$，`A4` 和 `A5` 投了 $`v_2`$——在协调者眼里，$`v_2`$ 居然拿到 2 票占了上风，$`v_1`$ 只有可怜的 1 票。如果协调者按多数规则选了 $`v_2`$，就把刚刚已经告诉客户端 1 提交成功的 $`v_1`$ 当场覆盖；如果协调者不敢选，全集群就此卡死。
 
-到底要把快速法定人数 $`Q_f`$ 抬到多大，才能让协调者在碰撞恢复时，永远能从杂讯里一眼认出那个唯一可能已被选定的值？Lamport 给出了优雅的三重交集定理[[10]](https://doi.org/10.1007/s00446-006-0005-x)：要使任意一个快速轮中可能提交的值 $`v_1`$ 在恢复阶段压倒任何竞争者 $`v_2`$，必须满足任意两个快速法定人数与任意一个经典恢复多数派三者交集非空，也就是：
+到底要把快速法定人数 $`Q_f`$ 抬到多大，才能让协调者在碰撞恢复时，永远能从杂讯里一眼认出那个唯一可能已被选定的值？Lamport 给出了优雅的三重交集定理[[9]](https://doi.org/10.1007/s00446-006-0005-x)：要使任意一个快速轮中可能提交的值 $`v_1`$ 在恢复阶段压倒任何竞争者 $`v_2`$，必须满足任意两个快速法定人数与任意一个经典恢复多数派三者交集非空，也就是：
 
 $$Q_f + Q_f + Q_c > 2N \iff 2 Q_f + Q_c > 2N$$
 
@@ -158,7 +158,7 @@ $$2 Q_f > 2N - \left(\left\lfloor \frac{N}{2} \right\rfloor + 1\right) \implies 
 
 ### 4.2 Mencius（Mao et al. OSDI 2008）：把日志条分田到户，却败给一只慢节点
 
-Fast Paxos 撞车的根源，在于全球客户端都在抢同一个槽位编号。2008 年，加州大学圣迭戈分校（UCSD）的 Yanhua Mao、Keith Marzullo 与 Yahoo! Research 的 Flavio Junqueira（正是 ZAB 的作者之一）在 USENIX OSDI 发表了以中国思想家命名的协议——Mencius（孟子）[[11]](https://www.usenix.org/conference/osdi-08/mencius-building-efficient-replicated-state-machines-wans)。取名「孟子」，寓意「众节点平等分权，各司其职」，不再搞单主独裁。
+Fast Paxos 撞车的根源，在于全球客户端都在抢同一个槽位编号。2008 年，加州大学圣迭戈分校（UCSD）的 Yanhua Mao、Keith Marzullo 与 Yahoo! Research 的 Flavio Junqueira（正是 ZAB 的作者之一）在 USENIX OSDI 发表了以中国思想家命名的协议——Mencius（孟子）[[10]](https://www.usenix.org/conference/osdi-08/mencius-building-efficient-replicated-state-machines-wans)。取名「孟子」，寓意「众节点平等分权，各司其职」，不再搞单主独裁。
 
 Mencius 的点子非常直白，甚至带着几分分田到户的朴素智慧：既然集群有 $`N`$ 个副本（编号 $`0, 1, \dots, N-1`$），干脆把无穷长的全局日志条按取模切成 $`N`$ 份——副本 $`0`$ 专管槽位 $`0, N, 2N, \dots`$，副本 $`1`$ 专管槽位 $`1, N+1, 2N+1, \dots`$，以此类推。
 
@@ -169,27 +169,27 @@ Mencius 的点子非常直白，甚至带着几分分田到户的朴素智慧：
 
 那如果东京深夜没人写请求，而美东正值白天流量高峰，美东把槽位 1、4、7、10 全写满了，东京专属的槽位 0、3、6、9 一直空着怎么办？状态机必须按 `0, 1, 2, 3, ...` 严格顺序执行，前面有洞后面就得干等。
 
-Mencius 对此准备了 `SKIP` 机制：当空闲节点收到远方同伴的更高槽位提案时，立刻顺手搭便车广播一条 `SKIP` 消息，宣告「我名下从 $`a`$ 到 $`b`$ 这些空槽位都跳过不写了」；如果某台机器干脆宕机失联，其他节点在超时后可以依法启动 Paxos 撤销机制，替宕机节点往它留下的空槽位里填入 `SKIP` 把洞封死[[11]](https://www.usenix.org/conference/osdi-08/mencius-building-efficient-replicated-state-machines-wans)。
+Mencius 对此准备了 `SKIP` 机制：当空闲节点收到远方同伴的更高槽位提案时，立刻顺手搭便车广播一条 `SKIP` 消息，宣告「我名下从 $`a`$ 到 $`b`$ 这些空槽位都跳过不写了」；如果某台机器干脆宕机失联，其他节点在超时后可以依法启动 Paxos 撤销机制，替宕机节点往它留下的空槽位里填入 `SKIP` 把洞封死[[10]](https://www.usenix.org/conference/osdi-08/mencius-building-efficient-replicated-state-machines-wans)。
 
 听起来天衣无缝，直到它遇上了分布式系统里最讨厌的反派——慢节点（Straggler）。宕机其实最好处理，痛痛快快死了，同伴替你填 `SKIP` 就完事；最致命的是「没死但半死不活」的节点：某地域遭遇跨洲网络拥塞、本地磁盘 I/O 抖动或者长时间 GC 停顿，每隔几百毫秒还能勉强回一两个心跳（不触发宕机接管），却迟迟吐不出自己专属槽位的提案或 `SKIP`。结果整条全局日志的执行指针就像高速路上三条车道里最前面突然停了辆龟速拖拉机，后面另外两个健康大洲哪怕每毫秒提交一万条写请求，也全部堵死在执行队列里寸步难行——全集群的响应延迟退化为最慢那一台机器的延迟。
 
 ### 4.3 EPaxos（Moraru et al. SOSP 2013）：把全局全序拆成按需偏序图 + Tarjan SCC 破环
 
-Fast Paxos 怕并发碰撞和 3N/4 高门槛，Mencius 怕慢节点卡住全局编号。2013 年，卡内基梅隆大学（CMU）与 Intel Labs 的 Iulian Moraru、David G. Andersen 和 Michael Kaminsky 在操作系统顶会 ACM SOSP 上祭出了一篇惊艳四座的论文《There Is More Consensus in Egalitarian Parliaments》，正式推出 EPaxos（Egalitarian Paxos，平等主义 Paxos）[[12]](https://doi.org/10.1145/2517349.2517350)。
+Fast Paxos 怕并发碰撞和 3N/4 高门槛，Mencius 怕慢节点卡住全局编号。2013 年，卡内基梅隆大学（CMU）与 Intel Labs 的 Iulian Moraru、David G. Andersen 和 Michael Kaminsky 在操作系统顶会 ACM SOSP 上祭出了一篇惊艳四座的论文《There Is More Consensus in Egalitarian Parliaments》，正式推出 EPaxos（Egalitarian Paxos，平等主义 Paxos）[[11]](https://doi.org/10.1145/2517349.2517350)。
 
 EPaxos 的破局洞察直接打在了七寸上：为什么东京用户改账户 A，非要等法兰克福用户改账户 B 先排好全局序号？两条操作压根不碰同一份数据，先执行谁、后执行谁，对最终状态和线性一致性毫无影响。只有真正读写同一个键的「冲突命令（Interfering Commands）」才需要彼此定序。
 
-基于这一洞察，EPaxos 彻底抛弃了全局一维日志条，改用二维实例矩阵（每个副本 $`R`$ 独立拥有一行无限递增的槽位 $`R.1, R.2, \dots`$），并用一套精妙的两阶段机制把「达成共识」与「确定执行顺序」彻底解耦[[12]](https://doi.org/10.1145/2517349.2517350)：
+基于这一洞察，EPaxos 彻底抛弃了全局一维日志条，改用二维实例矩阵（每个副本 $`R`$ 独立拥有一行无限递增的槽位 $`R.1, R.2, \dots`$），并用一套精妙的两阶段机制把「达成共识」与「确定执行顺序」彻底解耦[[11]](https://doi.org/10.1145/2517349.2517350)：
 
 1. **就近接单与 `PreAccept`（Phase 1）**：任意地域的客户端直接把命令 $`\gamma`$ 交给身边最近的副本 $`L`$，$`L`$ 当场成为这条命令的「命令主（Command Leader）」，在自己那一行划出一个新实例槽位 $`L.i`$。$`L`$ 扫描自己本地已知的所有与 $`\gamma`$ 冲突（操作键有交集）的实例，打包成初始依赖集合 `deps`，算出初始序号 `seq = 1 + max(deps 中所有实例的 seq)`，然后向一个快速法定人数 $`F_{\text{quorum}}`$ 广播 `PreAccept(γ, seq, deps, L.i)`。
 2. **同伴核对与快速路径（1 WAN RTT 提交）**：每个收到 `PreAccept` 的副本 $`R`$ 同样扫描自己本地与 $`\gamma`$ 冲突的实例，把自己看到的补充进去，算出一份合并后的 `(seq_R, deps_R)` 并回复 `PreAcceptOK`。接下来就是见证奇迹的时刻：如果命令主 $`L`$ 收齐了快速法定人数的回复，且所有回复返回的 `(seq_R, deps_R)` 完全一致（说明在跨洲传播窗口里，没有其他大洲并发撞上同一个键），$`L`$ 立刻判定走快速路径——直接给该实例打上 `Committed` 标记、在满足依赖条件后返回客户端成功，并异步向所有同伴发送 `Commit` 通知。全程严格只需 1 WAN RTT。
-3. **快速法定人数的数学黑魔法**：更令学术界惊叹的是，EPaxos 优化版把 $`N = 2F + 1`$ 集群上的快速法定人数压缩到了比 Fast Paxos 和 Generalized Paxos 都少 1 席的理论紧下界[[12]](https://doi.org/10.1145/2517349.2517350)：
+3. **快速法定人数的数学黑魔法**：更令学术界惊叹的是，EPaxos 优化版把 $`N = 2F + 1`$ 集群上的快速法定人数压缩到了比 Fast Paxos 和 Generalized Paxos 都少 1 席的理论紧下界[[11]](https://doi.org/10.1145/2517349.2517350)：
    $$Q_{\text{fast}}^{\text{EPaxos}} = F + \left\lfloor \frac{F + 1}{2} \right\rfloor \quad (\text{含命令主自身})$$
    把工程上最常见的两种集群规模代进去算一下：
    - 当 $`N = 3\,(F = 1)`$ 时：$`Q_{\text{fast}} = 1 + \lfloor 2/2 \rfloor = 2`$（恰好等于简单多数派 $`2/3`$）；
    - 当 $`N = 5\,(F = 2)`$ 时：$`Q_{\text{fast}} = 2 + \lfloor 3/2 \rfloor = 3`$（恰好等于简单多数派 $`3/5`$，连 Fast Paxos 的 $`4/5`$ 保护费都免了；不过论文同时指出，为了大幅简化故障恢复路径，也可以退而采用 $`2F = N - 1`$ 作为简化版快速法定人数）。
 4. **冲突慢路径（2 WAN RTT）**：如果另一大洲恰好并发写入了同一个键 `x`（比如东京 `R1.1: W(x, 1)` 和美东 `R2.1: W(x, 2)`），仲裁同伴 `R3` 在给 `R1.1` 回 `PreAcceptOK` 时会把已经看到的 `R2.1` 塞进 `deps`，导致收上来的回复出现分歧。此时命令主 $`L`$ 自动切入慢路径：把所有同伴返回的 `deps` 取并集、`seq` 取最大值，再补发一轮经典 `Paxos-Accept(γ, seq_final, deps_final, L.i)`，等普通多数派 $`F + 1`$ 确认后宣布提交（共 2 WAN RTT），然后异步广播 `Commit`。
-5. **Tarjan 强连通分量（SCC）确定性破环**：慢路径一跑完，一个耐人寻味的现象出现了——`R1.1` 的最终依赖里躺着 `R2.1`，而 `R2.1` 的最终依赖里也躺着 `R1.1`。两个已提交实例在有向依赖图里拧成了一个双向死环 `R1.1 <-> R2.1`。没有全局主节点居中拍板，怎么保证东京、美东、法兰克福三地按完全一致的顺序执行它们？EPaxos 给所有副本装上了同一套纯确定性的图执行引擎（论文 Algorithm 2）[[12]](https://doi.org/10.1145/2517349.2517350)：
+5. **Tarjan 强连通分量（SCC）确定性破环**：慢路径一跑完，一个耐人寻味的现象出现了——`R1.1` 的最终依赖里躺着 `R2.1`，而 `R2.1` 的最终依赖里也躺着 `R1.1`。两个已提交实例在有向依赖图里拧成了一个双向死环 `R1.1 <-> R2.1`。没有全局主节点居中拍板，怎么保证东京、美东、法兰克福三地按完全一致的顺序执行它们？EPaxos 给所有副本装上了同一套纯确定性的图执行引擎（论文 Algorithm 2）[[11]](https://doi.org/10.1145/2517349.2517350)：
    - 对目标已提交实例 $`u`$，递归沿 `deps` 找出所有可达祖先实例（若有祖先尚未 `Committed`，先阻塞等待它提交，必要时主动触发显式恢复接管）；
    - 在这张全已提交的有限子图上运行经典的 Tarjan 强连通分量（SCC）算法，把所有互相纠缠的环各自缩成一个超节点，天然得到一张无环有向图（DAG）；
    - 按拓扑逆序（先执行没有前置依赖的超节点）逐个消费；对于同一个 SCC 超节点内部的多个实例，全集群统一按字典序 `(seq, replica_id, instance_id)` 从小到大逐一执行。
@@ -201,11 +201,11 @@ EPaxos 的破局洞察直接打在了七寸上：为什么东京用户改账户 
 
 2013 年 EPaxos 论文一出，整个分布式社区几乎沸腾了：无需单主、5 节点只需 3 票、无冲突 1 WAN RTT、天生免疫单机慢节点（慢节点只要不和当前键冲突，完全不影响其他大洲提交和执行）。按理说，它应该在三年内席卷全球多活数据库。可十年过去，生产环境里主流的分布式基础设施依然是 Raft 和 Multi-Paxos，EPaxos 却成了「论文神作、线上稀有动物」。这背后是学术界后来泼出的两盆透心凉的冷水。
 
-第一记冷水来自形式化验证的利剑（【开源缺陷】）：EPaxos 稳态流程已经够绕了，但真正令人头皮发麻的是显式故障恢复（Explicit Prepare）——当某条命令的命令主在 `PreAccept` 半路崩溃，另一台副本必须接手替它收拾残局，不仅要判断原命令有没有可能已经走快速路径提交，还要在缺少部分副本响应的残缺信息里，推导出所有潜在的依赖集合交集。2020 年，法国 Télécom SudParis 的学者 Pierre Sutra 在 *Information Processing Letters* 发表《On the correctness of Egalitarian Paxos》[[13]](https://doi.org/10.1016/j.ipl.2019.105901)，一针见血地指出：EPaxos 不仅参考代码里藏着 Bug，连原论文附带的 TLA+ 形式化规约本身都存在安全性缺陷——当恢复流程在不同 Ballot 之间切换并重算依赖集合时，新恢复者可能漏掉某个曾在旧 Ballot 被部分副本记录的依赖关系，导致不同副本在极端并发交错下计算出不一致的执行序，直接击穿线性一致性。这个发现给所有想手撸 EPaxos 的团队敲响了警钟：连原作者写了 TLA+ 都能看走眼的恢复状态机，普通工程团队的维护风险高得惊人。
+第一记冷水来自形式化验证的利剑（【开源缺陷】）：EPaxos 稳态流程已经够绕了，但真正令人头皮发麻的是显式故障恢复（Explicit Prepare）——当某条命令的命令主在 `PreAccept` 半路崩溃，另一台副本必须接手替它收拾残局，不仅要判断原命令有没有可能已经走快速路径提交，还要在缺少部分副本响应的残缺信息里，推导出所有潜在的依赖集合交集。2020 年，法国 Télécom SudParis 的学者 Pierre Sutra 在 *Information Processing Letters* 发表《On the correctness of Egalitarian Paxos》[[12]](https://doi.org/10.1016/j.ipl.2019.105901)，一针见血地指出：EPaxos 不仅参考代码里藏着 Bug，连原论文附带的 TLA+ 形式化规约本身都存在安全性缺陷——当恢复流程在不同 Ballot 之间切换并重算依赖集合时，新恢复者可能漏掉某个曾在旧 Ballot 被部分副本记录的依赖关系，导致不同副本在极端并发交错下计算出不一致的执行序，直接击穿线性一致性。这个发现给所有想手撸 EPaxos 的团队敲响了警钟：连原作者写了 TLA+ 都能看走眼的恢复状态机，普通工程团队的维护风险高得惊人。
 
-第二记冷水来自真实广域网的性能复盘：2021 年，斯坦福大学与 MIT 团队（Sarah Tollman、Seo Jin Park 与 Raft 作者之一 John Ousterhout）在 USENIX NSDI 发表了重磅论文《EPaxos Revisited》[[14]](https://www.usenix.org/conference/nsdi21/presentation/tollman)。他们把 EPaxos 与 Multi-Paxos 拉到真实的跨洲广域网与更贴近业务的冲突负载下重新做了全面体检，揭开了两个当年论文基准测试没完全暴露的残酷事实：
+第二记冷水来自真实广域网的性能复盘：2021 年，斯坦福大学与 MIT 团队（Sarah Tollman、Seo Jin Park 与 Raft 作者之一 John Ousterhout）在 USENIX NSDI 发表了重磅论文《EPaxos Revisited》[[13]](https://www.usenix.org/conference/nsdi21/presentation/tollman)。他们把 EPaxos 与 Multi-Paxos 拉到真实的跨洲广域网与更贴近业务的冲突负载下重新做了全面体检，揭开了两个当年论文基准测试没完全暴露的残酷事实：
 
-1. **尾延迟（p99）惨遭反杀 4 倍以上**：EPaxos 的快速提交只是把操作写进了依赖图，客户端要拿到执行结果（尤其是带返回值的读改写或线性读），必须等图里所有前置依赖全部提交并按 SCC 跑完。当真实业务里出现中等比例冲突或跨洲热点键时，后来的命令会不断挂在前序未提交命令的尾巴上，拉出长达十几跳的依赖链条（Dependency Chains）甚至巨型 SCC。只要链条最前端有一条命令走了 2 RTT 慢路径或撞上跨洲抖动，整串依赖链上的命令就全部阻塞在「已提交但无法执行」的悬空状态里。实测显示，广域网负载下 EPaxos 的尾延迟比 Multi-Paxos 恶化了 4 倍以上[[14]](https://www.usenix.org/conference/nsdi21/presentation/tollman)。
+1. **尾延迟（p99）惨遭反杀 4 倍以上**：EPaxos 的快速提交只是把操作写进了依赖图，客户端要拿到执行结果（尤其是带返回值的读改写或线性读），必须等图里所有前置依赖全部提交并按 SCC 跑完。当真实业务里出现中等比例冲突或跨洲热点键时，后来的命令会不断挂在前序未提交命令的尾巴上，拉出长达十几跳的依赖链条（Dependency Chains）甚至巨型 SCC。只要链条最前端有一条命令走了 2 RTT 慢路径或撞上跨洲抖动，整串依赖链上的命令就全部阻塞在「已提交但无法执行」的悬空状态里。实测显示，广域网负载下 EPaxos 的尾延迟比 Multi-Paxos 恶化了 4 倍以上[[13]](https://www.usenix.org/conference/nsdi21/presentation/tollman)。
 2. **执行活锁与高冲突退化**：在多地域持续争抢热门键的极端场景下，新命令源源不断地把自己缝进旧命令的依赖环里，导致 SCC 迟迟无法闭合，出现类似「饿死」的执行阻塞。作者在论文里尝试引入同步物理时钟（在本地适当延迟几毫秒处理跨洲消息，让各副本按更接近真实时间顺序看到命令），确实把冲突率砍掉了一半以上、平均延迟降了最多 7.5%，但这恰恰从侧面证明：单靠无主逻辑图并不能白嫖低延迟，越想压住长尾，越得请回物理时钟或中心化定序。
 
 ---
@@ -265,7 +265,7 @@ python3 tools/sim.py quorum
    - **Fast Paxos 5 节点门槛**：`fast_paxos_quorum_5nodes = 4` 严格印证了公式 $`\lceil 3 \times 5 / 4 \rceil = 4`$，意味着在 5 洲部署下 Fast Paxos 必须等待第 4 快的洲确认，比经典 3/5 多数派多扛一段跨洲长尾。
 
 2. **为什么不能只盯着均值就盲目上无主（模型边界诚实说明）**：
-   - 上述仿真刻意聚焦于单操作提交阶段（Commit Latency）的独立采样均值，没有叠加真实广域网里的两个放大器：一是上一节提到的依赖链执行阻塞（Commit-to-Execute Latency），当冲突率越过 5%–10% 且键访问服从 Zipf 热点分布时，多条慢路径命令会串成雪球般的 SCC 阻塞链，虽然平均提交时延看起来还在 96.3 ms 或 119.1 ms 优于 Multi-Paxos 的 160.0 ms，但客户端真正感受到的 p99 端到端完成时延却可能飙到 400–600 ms 以上[[14]](https://www.usenix.org/conference/nsdi21/presentation/tollman)；二是物理网络的不对称 RTT——如果主节点本身就部署在流量最集中的核心大洲，Multi-Paxos 对绝大多数本地请求其实只需要 1 RTT，只有少数跨洋流量才付 2 RTT。仿真均值是判断理论上限的尺子，落到架构评审里必须叠加冲突分布与地域流量占比一起算。
+   - 上述仿真刻意聚焦于单操作提交阶段（Commit Latency）的独立采样均值，没有叠加真实广域网里的两个放大器：一是上一节提到的依赖链执行阻塞（Commit-to-Execute Latency），当冲突率越过 5%–10% 且键访问服从 Zipf 热点分布时，多条慢路径命令会串成雪球般的 SCC 阻塞链，虽然平均提交时延看起来还在 96.3 ms 或 119.1 ms 优于 Multi-Paxos 的 160.0 ms，但客户端真正感受到的 p99 端到端完成时延却可能飙到 400–600 ms 以上[[13]](https://www.usenix.org/conference/nsdi21/presentation/tollman)；二是物理网络的不对称 RTT——如果主节点本身就部署在流量最集中的核心大洲，Multi-Paxos 对绝大多数本地请求其实只需要 1 RTT，只有少数跨洋流量才付 2 RTT。仿真均值是判断理论上限的尺子，落到架构评审里必须叠加冲突分布与地域流量占比一起算。
 
 ---
 
@@ -287,43 +287,43 @@ python3 tools/sim.py quorum
 
 ### 6.1 TigerBeetle VSR：为什么现代金融总账复活了 1988 年的 VR
 
-当绝大部分新项目默认抓起 Raft 开干时，专门做高性能双录金融记账数据库的 TigerBeetle 却反其道而行之，直接基于 Liskov 与 Cowling 的 *Viewstamped Replication Revisited* 从零写了一套 Zig 语言的 VSR 内核[[3]](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/internals/vsr.md)。他们之所以做出这个看似复古的选择，背后藏着三条硬核的工程考量：
+当绝大部分新项目默认抓起 Raft 开干时，专门做高性能双录金融记账数据库的 TigerBeetle 却反其道而行之，直接基于 Liskov 与 Cowling 的 *Viewstamped Replication Revisited* 从零写了一套 Zig 语言的 VSR 内核[[4]](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/internals/vsr.md)。他们之所以做出这个看似复古的选择，背后藏着三条硬核的工程考量：
 
-- **向「磁盘永不撒谎」的经典故障模型宣战**：传统 Paxos、Raft 乃至原版 VRR 都运行在「崩溃-恢复（Crash-Recovery）」模型下——假设节点要么好好的，要么干净地死机，绝不假设磁盘会静默损坏、丢扇区或发生位翻转。然而威斯康星大学团队在 USENIX FAST 2018 最佳论文《Protocol-Aware Recovery for Consensus-Based Storage》中用实验狠狠打脸：只要给 ZooKeeper 或 LogCabin 的本地日志注入一个极常见的单块磁盘损坏，传统副本要么盲目截断丢数据，要么把坏状态传播出去导致整个多数派丢弃已提交记录[[4]](https://www.usenix.org/conference/fast18/presentation/alagappan)。TigerBeetle 把这篇论文提出的 CTRL（Corruption-Tolerant Replication）协议感知恢复直接焊进了 VSR：抛弃了原版 VRR 的无盘恢复，改用磁盘上多份冗余的 `superblock` 持久化视图元信息，把 WAL 做成双环形缓冲区，在视图切换（TigerBeetle 将消息更名为更直白的 `ExitView` / `JoinView` / `View`）期间引入 `nack`（显式否定确认）机制，使副本能精准区分「我从未见过这条日志」与「我的本地磁盘弄丢了这条日志」，从而只在安全证明成立时截断日志，坏块则从健康同伴处按校验和自动修复[[3]](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/internals/vsr.md)。
-- **链式复制与 6 节点灵活法定人数**：普通单主共识里，Leader 要把每批数据分别发给 $`N - 1`$ 个 Follower，主节点出口网卡很快打满。TigerBeetle VSR 把副本连成一条复制链（Replication Chain）：主节点只发给链上下一家，每个备节点一边把 `prepare` 写进本地 WAL，一边立刻转发给链上下一个同伴，写盘完毕再把轻量的 `prepare_ok` 回传主节点，把带宽压力均摊到全集群；同时采用偶数 6 节点部署，配合灵活法定人数（Replication Quorum = 3/6，View-Change Quorum = 4/6，满足 $`3 + 4 > 6`$），在保持极低写延迟的同时兼顾单机房多盘容错（关于灵活法定人数的完整理论详见 DIST-08）[[3]](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/internals/vsr.md)。
+- **向「磁盘永不撒谎」的经典故障模型宣战**：传统 Paxos、Raft 乃至原版 VRR 都运行在「崩溃-恢复（Crash-Recovery）」模型下——假设节点要么好好的，要么干净地死机，绝不假设磁盘会静默损坏、丢扇区或发生位翻转。然而威斯康星大学团队在 USENIX FAST 2018 最佳论文《Protocol-Aware Recovery for Consensus-Based Storage》中用实验狠狠打脸：只要给 ZooKeeper 或 LogCabin 的本地日志注入一个极常见的单块磁盘损坏，传统副本要么盲目截断丢数据，要么把坏状态传播出去导致整个多数派丢弃已提交记录[[14]](https://www.usenix.org/conference/fast18/presentation/alagappan)。TigerBeetle 把这篇论文提出的 CTRL（Corruption-Tolerant Replication）协议感知恢复直接焊进了 VSR：抛弃了原版 VRR 的无盘恢复，改用磁盘上多份冗余的 `superblock` 持久化视图元信息，把 WAL 做成双环形缓冲区，在视图切换（TigerBeetle 将消息更名为更直白的 `ExitView` / `JoinView` / `View`）期间引入 `nack`（显式否定确认）机制，使副本能精准区分「我从未见过这条日志」与「我的本地磁盘弄丢了这条日志」，从而只在安全证明成立时截断日志，坏块则从健康同伴处按校验和自动修复[[4]](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/internals/vsr.md)。
+- **链式复制与 6 节点灵活法定人数**：普通单主共识里，Leader 要把每批数据分别发给 $`N - 1`$ 个 Follower，主节点出口网卡很快打满。TigerBeetle VSR 把副本连成一条复制链（Replication Chain）：主节点只发给链上下一家，每个备节点一边把 `prepare` 写进本地 WAL，一边立刻转发给链上下一个同伴，写盘完毕再把轻量的 `prepare_ok` 回传主节点，把带宽压力均摊到全集群；同时采用偶数 6 节点部署，配合灵活法定人数（Replication Quorum = 3/6，View-Change Quorum = 4/6，满足 $`3 + 4 > 6`$），在保持极低写延迟的同时兼顾单机房多盘容错（关于灵活法定人数的完整理论详见 DIST-08）[[4]](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/internals/vsr.md)。
 - **确定性仿真器 VOPR 压测**：TigerBeetle 把时钟、网络与磁盘 I/O 全部抽象为确定性接口，靠自研仿真器 VOPR 每天替 VSR 跑相当于数千年真实运行时间的分区、丢包、乱序与磁盘位翻转注入，用工业级工程手段把 VR 的安全不变量锤打得固若金汤。
 
 ### 6.2 Apache ZooKeeper ZAB 1.0：理论三阶段的务实瘦身与读语义取舍
 
-对照 DSN 2011 论文与 Apache ZooKeeper 线上源码，可以清楚看到理论向生产妥协的痕迹[[5]](https://doi.org/10.1109/DSN.2011.5958223)[[7]](https://cwiki.apache.org/confluence/display/ZOOKEEPER/Zab1.0)[[8]](https://zookeeper.apache.org/doc/current/zookeeperInternals.html)：
+对照 DSN 2011 论文与 Apache ZooKeeper 线上源码，可以清楚看到理论向生产妥协的痕迹[[6]](https://doi.org/10.1109/DSN.2011.5958223)[[7]](https://cwiki.apache.org/confluence/display/ZOOKEEPER/Zab1.0)[[8]](https://zookeeper.apache.org/doc/current/zookeeperInternals.html)：
 
 - **从全量历史到 `DIFF / TRUNC / SNAP` 增量同步**：理论论文里为了简化证明，Phase 1/2 直接在消息里塞整份历史 $`h_f`$；生产代码在百万级 znode 内存树上绝不能这么干，因此 Zab 1.0 改为只交换最新的 `lastZxid`，再由主节点按 `minCommittedLog` 与 `maxCommittedLog` 窗口分类下发 `DIFF` 增量、`TRUNC` 截断或 `SNAP` 快照。
-- **弱化默认读一致性换超高读吞吐**：ZooKeeper 面向「读多写少（如 10:1 甚至 100:1）」的协调场景，因此允许客户端直接向任意 Follower 发起本地零网络开销读取，只保证单客户端会话内的单调读与 FIFO 顺序，不默认保证跨客户端线性一致；若业务需要绝对最新的强一致读，必须先发一次异步 `sync()` 屏障把该 Follower 追平到主节点进度[[6]](https://www.usenix.org/conference/usenix-atc-10/zookeeper-wait-free-coordination-internet-scale-systems)。
-- **补课形式化验证**：由于工程实现的 Zab 1.0 与 DSN 2011 理论论文存在若干细节偏差（如纪元号从 `zxid` 提取的边界、Follower 重连并发窗口），社区专门在主仓库维护了 `zookeeper-specifications` TLA+ 规约集[[9]](https://github.com/apache/zookeeper/tree/master/zookeeper-specifications)，用来持续捕捉隐藏在恢复状态机里的微小死角。
+- **弱化默认读一致性换超高读吞吐**：ZooKeeper 面向「读多写少（如 10:1 甚至 100:1）」的协调场景，因此允许客户端直接向任意 Follower 发起本地零网络开销读取，只保证单客户端会话内的单调读与 FIFO 顺序，不默认保证跨客户端线性一致；若业务需要绝对最新的强一致读，必须先发一次异步 `sync()` 屏障把该 Follower 追平到主节点进度[[5]](https://www.usenix.org/conference/usenix-atc-10/zookeeper-wait-free-coordination-internet-scale-systems)。
+- **补课形式化验证**：由于工程实现的 Zab 1.0 与 DSN 2011 理论论文存在若干细节偏差（如纪元号从 `zxid` 提取的边界、Follower 重连并发窗口），社区专门在主仓库维护了 `zookeeper-specifications` TLA+ 规约集[[15]](https://github.com/apache/zookeeper/tree/master/zookeeper-specifications)，用来持续捕捉隐藏在恢复状态机里的微小死角。
 
 ### 6.3 Apache Cassandra Accord（CEP-15）：无主思想的第二次工业冲锋
 
-EPaxos 在 NSDI 2021 挨了冷水之后，无主共识是不是就此判了死刑？并没有。Apache Cassandra 社区在 CEP-15（General Purpose Transactions）中推出的 Accord 协议[[15]](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15:+General+Purpose+Transactions)[[16]](https://github.com/apache/cassandra-accord)，可以说是对 EPaxos 基因最彻底的一次现代工程化重写。
+EPaxos 在 NSDI 2021 挨了冷水之后，无主共识是不是就此判了死刑？并没有。Apache Cassandra 社区在 CEP-15（General Purpose Transactions）中推出的 Accord 协议[[16]](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15:+General+Purpose+Transactions)[[17]](https://github.com/apache/cassandra-accord)，可以说是对 EPaxos 基因最彻底的一次现代工程化重写。
 
-Cassandra 原本用经典的 Paxos LWT（Lightweight Transactions）支撑单分区条件更新，不仅一次写入要耗 4 个消息往返（2 WAN RTT），还压根做不了跨分区的 ACID 事务。Accord 团队（由 Benedict Elliott Smith、Blake Eggleston 等人领衔）把目标拔高到了一个极有野心的高度：在完全无主的多活集群里，以 1 WAN RTT 快速路径实现跨分区、任意多键的严格可串行化（Strict Serializability）通用事务[[15]](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15:+General+Purpose+Transactions)。
+Cassandra 原本用经典的 Paxos LWT（Lightweight Transactions）支撑单分区条件更新，不仅一次写入要耗 4 个消息往返（2 WAN RTT），还压根做不了跨分区的 ACID 事务。Accord 团队（由 Benedict Elliott Smith、Blake Eggleston 等人领衔）把目标拔高到了一个极有野心的高度：在完全无主的多活集群里，以 1 WAN RTT 快速路径实现跨分区、任意多键的严格可串行化（Strict Serializability）通用事务[[16]](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15:+General+Purpose+Transactions)。
 
 为了避开当年 EPaxos 踩过的深坑，Accord 在三个关键机制上做了手术级改造：
 
 - **用逻辑时间戳替代纯依赖环，消除复杂 SCC 死结**：EPaxos 之所以在执行期必须反复跑 Tarjan SCC 拆环，是因为两个冲突命令可能算出相同的 `seq` 互相咬死。Accord 为每笔事务赋予一个由全局唯一时间戳构成的拟议执行时间 `ExecuteAt`（融合节点 ID 打破平局，天然全序）：`PreAccept` 阶段各分区副本返回各自看到的冲突事务集与建议时间戳；若所有快速派副本同意原 `ExecuteAt` 且没有更新的冲突，1 WAN RTT 直接进 `Commit`；一旦发生冲突，协调者取最大时间戳更新 `ExecuteAt`，跑一轮 `Accept`（2 WAN RTT）冻结最终时间戳与依赖。由于 `ExecuteAt` 本身严格全序，所有跨分区副本只需按时间戳顺序等待前置依赖执行即可，彻底告别了大范围 SCC 破环与循环依赖死锁。
-- **把共识层独立解耦并暴力仿真**：吸取了 EPaxos 恢复路径极易写错的教训，团队将 Accord 抽成独立零依赖的 Java 协议库 `apache/cassandra-accord`[[16]](https://github.com/apache/cassandra-accord)，内置类似 FoundationDB / TigerBeetle 风格的确定性模拟测试框架（Burn Tests），在合并进 Cassandra 主干之前就用海量随机网络延迟、时钟跳变与分区交错反复拷打协议不变量。
+- **把共识层独立解耦并暴力仿真**：吸取了 EPaxos 恢复路径极易写错的教训，团队将 Accord 抽成独立零依赖的 Java 协议库 `apache/cassandra-accord`[[17]](https://github.com/apache/cassandra-accord)，内置类似 FoundationDB / TigerBeetle 风格的确定性模拟测试框架（Burn Tests），在合并进 Cassandra 主干之前就用海量随机网络延迟、时钟跳变与分区交错反复拷打协议不变量。
 - **坦然承认冲突代价**：即便架构大幅净化，Accord 依然服从物理定律——无冲突跨洲事务可以痛快地吃下 1 WAN RTT 红利，可一旦全球多个大洲高频争抢同一行热数据，它同样会退化为 2 WAN RTT 慢路径并在执行队列产生排队。
 
 ### 6.4 CockroachDB Multi-Region 与 Multi-Paxos：用「数据局部性」优雅绕开无主战争
 
-如果不想背负无主协议沉重的恢复状态机，难道跨洲数据库就只能乖乖忍受 2 WAN RTT 吗？CockroachDB 给出了工程界最务实的第三种答案：别和物理定律硬碰硬，把单主拆成十万个微小的分片主，再把每个分片主搬到离用户最近的那个大洲去[[17]](https://www.cockroachlabs.com/docs/stable/multiregion-overview)。
+如果不想背负无主协议沉重的恢复状态机，难道跨洲数据库就只能乖乖忍受 2 WAN RTT 吗？CockroachDB 给出了工程界最务实的第三种答案：别和物理定律硬碰硬，把单主拆成十万个微小的分片主，再把每个分片主搬到离用户最近的那个大洲去[[18]](https://www.cockroachlabs.com/docs/stable/multiregion-overview)。
 
-在 CockroachDB 的多地域架构里，底层依然死守稳定好修的 Multi-Raft，但上层在 SQL 建表语句里把数据按访问特征分成三类局部性（Table Localities）[[17]](https://www.cockroachlabs.com/docs/stable/multiregion-overview)：
+在 CockroachDB 的多地域架构里，底层依然死守稳定好修的 Multi-Raft，但上层在 SQL 建表语句里把数据按访问特征分成三类局部性（Table Localities）[[18]](https://www.cockroachlabs.com/docs/stable/multiregion-overview)：
 
 - **`REGIONAL BY ROW`（按行归属地域）**：一张全球用户表，欧洲用户的行自动把分片 Leaseholder 钉在法兰克福，亚洲用户的行钉在东京，美东用户的行钉在弗吉尼亚。95% 以上用户平时都在自己所在大洲读写自己的数据，既保留了单主 Raft 的简单与强一致，又直接享受 0 RTT 租约本地读与 1 RTT 近端复制写。
 - **`REGIONAL BY TABLE`（按表归属地域）**：只在单一业务区活跃的表，全部副本或主租约集中在主地域。
 - **`GLOBAL`（全局只读热点表）**：国家代码、汇率、商品类目这类极少修改但全球高频读取的表，写入时主动支付昂贵的跨洲同步延迟（叠加时钟偏移等待窗口），换取全球任意大洲毫秒级本地强一致读。
 
-对比之下，经典 Multi-Paxos（如 Google Chubby 与 Spanner 的复制基础设施[[18]](https://doi.org/10.1145/1281100.1281103)）采取的也是同一套哲学：通过精细的分片调度把绝大多数写入钉在近端 Leader，在少数不得不跨洲强一致协调的元数据场景里，宁愿稳稳当当付 2 WAN RTT，也不去赌高冲突下无主协议失控的 p99 长尾。
+对比之下，经典 Multi-Paxos（如 Google Chubby 与 Spanner 的复制基础设施[[2]](https://doi.org/10.1145/1281100.1281103)）采取的也是同一套哲学：通过精细的分片调度把绝大多数写入钉在近端 Leader，在少数不得不跨洲强一致协调的元数据场景里，宁愿稳稳当当付 2 WAN RTT，也不去赌高冲突下无主协议失控的 p99 长尾。
 
 ---
 
@@ -353,39 +353,39 @@ Cassandra 原本用经典的 Paxos LWT（Lightweight Transactions）支撑单分
 
 [1] Brian M. Oki, Barbara H. Liskov, Viewstamped Replication: A New Primary Copy Method to Support Highly-Available Distributed Systems, ACM PODC 1988 [https://doi.org/10.1145/62546.62549](https://doi.org/10.1145/62546.62549)
 
-[2] Barbara Liskov, James Cowling, Viewstamped Replication Revisited, MIT CSAIL Technical Report MIT-CSAIL-TR-2012-021, 2012 [https://pmg.csail.mit.edu/papers/vr-revisited.pdf](https://pmg.csail.mit.edu/papers/vr-revisited.pdf)
+[2] Tushar Deepak Chandra, Robert Griesemer, Joshua Redstone, Paxos Made Live: An Engineering Perspective, ACM PODC 2007 [https://doi.org/10.1145/1281100.1281103](https://doi.org/10.1145/1281100.1281103)
 
-[3] TigerBeetle Documentation, Viewstamped Replication Internals (docs/internals/vsr.md) [https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/internals/vsr.md](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/internals/vsr.md)
+[3] Barbara Liskov, James Cowling, Viewstamped Replication Revisited, MIT CSAIL Technical Report MIT-CSAIL-TR-2012-021, 2012 [https://pmg.csail.mit.edu/papers/vr-revisited.pdf](https://pmg.csail.mit.edu/papers/vr-revisited.pdf)
 
-[4] Ramnatthan Alagappan, Aishwarya Ganesan, Eric Lee, Aws Albarghouthi, Vijay Chidambaram, Andrea C. Arpaci-Dusseau, Remzi H. Arpaci-Dusseau, Protocol-Aware Recovery for Consensus-Based Storage, USENIX FAST 2018 [https://www.usenix.org/conference/fast18/presentation/alagappan](https://www.usenix.org/conference/fast18/presentation/alagappan)
+[4] TigerBeetle Documentation, Viewstamped Replication Internals (docs/internals/vsr.md) [https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/internals/vsr.md](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/internals/vsr.md)
 
-[5] Flavio Paiva Junqueira, Benjamin C. Reed, Marco Serafini, Zab: High-performance broadcast for primary-backup systems, IEEE/IFIP DSN 2011 [https://doi.org/10.1109/DSN.2011.5958223](https://doi.org/10.1109/DSN.2011.5958223)
+[5] Patrick Hunt, Mahadev Konar, Flavio P. Junqueira, Benjamin Reed, ZooKeeper: Wait-free Coordination for Internet-scale Systems, USENIX ATC 2010 [https://www.usenix.org/conference/usenix-atc-10/zookeeper-wait-free-coordination-internet-scale-systems](https://www.usenix.org/conference/usenix-atc-10/zookeeper-wait-free-coordination-internet-scale-systems)
 
-[6] Patrick Hunt, Mahadev Konar, Flavio P. Junqueira, Benjamin Reed, ZooKeeper: Wait-free Coordination for Internet-scale Systems, USENIX ATC 2010 [https://www.usenix.org/conference/usenix-atc-10/zookeeper-wait-free-coordination-internet-scale-systems](https://www.usenix.org/conference/usenix-atc-10/zookeeper-wait-free-coordination-internet-scale-systems)
+[6] Flavio Paiva Junqueira, Benjamin C. Reed, Marco Serafini, Zab: High-performance broadcast for primary-backup systems, IEEE/IFIP DSN 2011 [https://doi.org/10.1109/DSN.2011.5958223](https://doi.org/10.1109/DSN.2011.5958223)
 
 [7] Apache ZooKeeper Wiki, Zab 1.0 Specification [https://cwiki.apache.org/confluence/display/ZOOKEEPER/Zab1.0](https://cwiki.apache.org/confluence/display/ZOOKEEPER/Zab1.0)
 
 [8] Apache ZooKeeper Documentation, ZooKeeper Internals [https://zookeeper.apache.org/doc/current/zookeeperInternals.html](https://zookeeper.apache.org/doc/current/zookeeperInternals.html)
 
-[9] Apache ZooKeeper Repository, Official TLA+ Specifications (zookeeper-specifications) [https://github.com/apache/zookeeper/tree/master/zookeeper-specifications](https://github.com/apache/zookeeper/tree/master/zookeeper-specifications)
+[9] Leslie Lamport, Fast Paxos, Distributed Computing 19(2), 2006 [https://doi.org/10.1007/s00446-006-0005-x](https://doi.org/10.1007/s00446-006-0005-x)
 
-[10] Leslie Lamport, Fast Paxos, Distributed Computing 19(2), 2006 [https://doi.org/10.1007/s00446-006-0005-x](https://doi.org/10.1007/s00446-006-0005-x)
+[10] Yanhua Mao, Flavio P. Junqueira, Keith Marzullo, Mencius: Building Efficient Replicated State Machines for WANs, USENIX OSDI 2008 [https://www.usenix.org/conference/osdi-08/mencius-building-efficient-replicated-state-machines-wans](https://www.usenix.org/conference/osdi-08/mencius-building-efficient-replicated-state-machines-wans)
 
-[11] Yanhua Mao, Flavio P. Junqueira, Keith Marzullo, Mencius: Building Efficient Replicated State Machines for WANs, USENIX OSDI 2008 [https://www.usenix.org/conference/osdi-08/mencius-building-efficient-replicated-state-machines-wans](https://www.usenix.org/conference/osdi-08/mencius-building-efficient-replicated-state-machines-wans)
+[11] Iulian Moraru, David G. Andersen, Michael Kaminsky, There Is More Consensus in Egalitarian Parliaments, ACM SOSP 2013 [https://doi.org/10.1145/2517349.2517350](https://doi.org/10.1145/2517349.2517350)
 
-[12] Iulian Moraru, David G. Andersen, Michael Kaminsky, There Is More Consensus in Egalitarian Parliaments, ACM SOSP 2013 [https://doi.org/10.1145/2517349.2517350](https://doi.org/10.1145/2517349.2517350)
+[12] Pierre Sutra, On the correctness of Egalitarian Paxos, Information Processing Letters 156, 2020 [https://doi.org/10.1016/j.ipl.2019.105901](https://doi.org/10.1016/j.ipl.2019.105901)
 
-[13] Pierre Sutra, On the correctness of Egalitarian Paxos, Information Processing Letters 156, 2020 [https://doi.org/10.1016/j.ipl.2019.105901](https://doi.org/10.1016/j.ipl.2019.105901)
+[13] Sarah Tollman, Seo Jin Park, John Ousterhout, EPaxos Revisited, USENIX NSDI 2021 [https://www.usenix.org/conference/nsdi21/presentation/tollman](https://www.usenix.org/conference/nsdi21/presentation/tollman)
 
-[14] Sarah Tollman, Seo Jin Park, John Ousterhout, EPaxos Revisited, USENIX NSDI 2021 [https://www.usenix.org/conference/nsdi21/presentation/tollman](https://www.usenix.org/conference/nsdi21/presentation/tollman)
+[14] Ramnatthan Alagappan, Aishwarya Ganesan, Eric Lee, Aws Albarghouthi, Vijay Chidambaram, Andrea C. Arpaci-Dusseau, Remzi H. Arpaci-Dusseau, Protocol-Aware Recovery for Consensus-Based Storage, USENIX FAST 2018 [https://www.usenix.org/conference/fast18/presentation/alagappan](https://www.usenix.org/conference/fast18/presentation/alagappan)
 
-[15] Apache Cassandra Wiki, CEP-15: General Purpose Transactions (Accord) [https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15:+General+Purpose+Transactions](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15:+General+Purpose+Transactions)
+[15] Apache ZooKeeper Repository, Official TLA+ Specifications (zookeeper-specifications) [https://github.com/apache/zookeeper/tree/master/zookeeper-specifications](https://github.com/apache/zookeeper/tree/master/zookeeper-specifications)
 
-[16] Apache Cassandra, Accord Consensus Library (apache/cassandra-accord) [https://github.com/apache/cassandra-accord](https://github.com/apache/cassandra-accord)
+[16] Apache Cassandra Wiki, CEP-15: General Purpose Transactions (Accord) [https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15:+General+Purpose+Transactions](https://cwiki.apache.org/confluence/display/CASSANDRA/CEP-15:+General+Purpose+Transactions)
 
-[17] CockroachDB Documentation, Multi-Region Capabilities Overview [https://www.cockroachlabs.com/docs/stable/multiregion-overview](https://www.cockroachlabs.com/docs/stable/multiregion-overview)
+[17] Apache Cassandra, Accord Consensus Library (apache/cassandra-accord) [https://github.com/apache/cassandra-accord](https://github.com/apache/cassandra-accord)
 
-[18] Tushar Deepak Chandra, Robert Griesemer, Joshua Redstone, Paxos Made Live: An Engineering Perspective, ACM PODC 2007 [https://doi.org/10.1145/1281100.1281103](https://doi.org/10.1145/1281100.1281103)
+[18] CockroachDB Documentation, Multi-Region Capabilities Overview [https://www.cockroachlabs.com/docs/stable/multiregion-overview](https://www.cockroachlabs.com/docs/stable/multiregion-overview)
 
 ---
 

@@ -135,6 +135,34 @@ class TestCheckBook(unittest.TestCase):
         self.assertEqual(errs, [])
         self.assertEqual(warns, [])
 
+    def test_text_link_and_out_of_order_citations_fail(self):
+        p = self.root / "book" / "01-demo.md"
+        p.write_text(
+            self._valid_md().replace(
+                "[https://example.org/p1](https://example.org/p1)",
+                "[Paper One](https://example.org/p1)",
+            ),
+            encoding="utf-8",
+        )
+        errs, _ = cb.check_article(p)
+        self.assertTrue(any("must end with [url](url)" in e for e in errs), errs)
+
+        out_of_order = (
+            self._valid_md()
+            .replace(
+                "[[1]](https://example.org/p1)",
+                "[[2]](https://example.org/p2) [[1]](https://example.org/p1)",
+            )
+            .replace(
+                "[1] Paper One [https://example.org/p1](https://example.org/p1)\n\n",
+                "[1] Paper One [https://example.org/p1](https://example.org/p1)\n\n"
+                "[2] Paper Two [https://example.org/p2](https://example.org/p2)\n\n",
+            )
+        )
+        p.write_text(out_of_order, encoding="utf-8")
+        errs, _ = cb.check_article(p)
+        self.assertTrue(any("order of first appearance" in e for e in errs), errs)
+
 
 if __name__ == "__main__":
     unittest.main()
