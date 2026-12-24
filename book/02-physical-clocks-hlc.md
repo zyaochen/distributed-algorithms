@@ -165,7 +165,6 @@ def on_local_or_send_event(l: int, c: int, pt: int) -> tuple[int, int]:
         c_new = 0              # 物理时钟已追上并超越，逻辑位清零
     return l_new, c_new
 
-
 def on_receive_message(
     l: int, c: int, l_m: int, c_m: int, pt: int
 ) -> tuple[int, int]:

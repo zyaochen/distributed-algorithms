@@ -87,6 +87,3 @@
 - **补齐理论地基与反例直觉**：`DIST-01` → `DIST-02` → `DIST-03` → `DIST-04` → `DIST-05` → `DIST-11` → `DIST-18`。
 - **聚焦大规模集群与数据架构**：`DIST-09` → `DIST-10` → `DIST-14` → `DIST-15` → `DIST-16` → `DIST-17`。
 
-## 与兄弟书的分工
-
-本书专注算法起源、数学不变量、反例推导与企业级源码分叉，刻意不收录值班 Runbook、告警阈值或运维调优命令。如果你需要 etcd `bbolt` 配额扩容、ZooKeeper 会话抖动、MySQL 复制延迟或分布式存储值班排障清单，可直接配合阅读 [SRE-Data](https://zyaochen.github.io/sre-data/)。
