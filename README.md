@@ -13,7 +13,7 @@
   - 同一算法在不同工业系统中的源码级分叉：例如专章拆解同一篇 2014 Raft 论文如何在 `etcd/raft`、`TiKV/raft-rs`、`CockroachDB`、`HashiCorp Raft`、`MongoDB PV1`、`Apache Kafka KRaft`、`SOFAJRaft/braft`、`ClickHouse Keeper/NuRaft` 中演化出八种截然不同的架构。
   - 动手实践与交互体验：用纯 Python 确定性仿真器（`labs/mini-dst/`）自动猎杀 ClickHouse `#134150` 风格脑裂、用真实 TLA+/TLC（`labs/tla/`）检验 TiKV 休眠与 CockroachDB Parallel Commits 保护机制，并在浏览器手绘游乐场里单步回放每条反例。
 - **不写什么**：
-  - 不收录值班排障 Runbook、Prometheus 告警规则或磁盘/JVM 参数调优；这类内容归在兄弟书 [SRE-Data](https://zyaochen.github.io/sre-data/)。
+  - 不收录值班排障 Runbook、Prometheus 告警规则或磁盘/JVM 参数调优；这类内容归在兄弟书 SRE-Data。
   - 只使用公开论文、开源仓库、官方架构文档与公开事故报告；教学算例统一标注 `【示意】`。
 
 ## 快速体验仿真与工程实战
